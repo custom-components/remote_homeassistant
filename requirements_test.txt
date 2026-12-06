@@ -1,0 +1,5 @@
+pytest-homeassistant==2026.12.0
+# camera platform: requirements of the camera and stream components
+PyTurboJPEG==1.8.3
+av==19.0.2
+numpy==2.3.2
