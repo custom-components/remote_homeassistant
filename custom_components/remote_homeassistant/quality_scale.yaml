@@ -1,0 +1,89 @@
+# Where the integration stands on Home Assistant's integration quality scale:
+# https://developers.home-assistant.io/docs/core/integration-quality-scale/
+# The scale is only graded for core integrations; this is our own checklist.
+# tests/test_quality_scale.py fails when a rule of the tier reached is still "todo".
+tier: bronze
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: Nothing is polled, the remote pushes its states over the websocket.
+  brands: done
+  common-modules:
+    status: exempt
+    comment: No coordinator (push); the connection sensor and the cameras share no base entity.
+  config-flow: done
+  config-flow-test-coverage:
+    status: done
+    comment: Three defensive lines of the options flow cannot be reached from a form.
+  dependency-transparency:
+    status: exempt
+    comment: No requirement outside Home Assistant.
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: The integration has no condition.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration has no trigger.
+  entity-event-setup: done
+  entity-unique-id:
+    status: done
+    comment: >
+      Connection sensor and cameras. The other relayed states are written to the
+      state machine without an entity; their registry entry has a unique ID.
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: exempt
+    comment: >
+      The link connects in the background and retries: a remote that is switched
+      off or out of reach is the normal case, and must not fail the setup.
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: todo
+  config-entry-unloading: todo
+  docs-configuration-parameters: todo
+  docs-installation-parameters: todo
+  entity-unavailable: todo
+  integration-owner: done
+  log-when-unavailable: todo
+  parallel-updates: done
+  reauthentication-flow: todo
+  test-coverage: todo
+
+  # Gold
+  devices: todo
+  diagnostics: done
+  discovery: done
+  discovery-update-info: todo
+  docs-data-update: todo
+  docs-examples: todo
+  docs-known-limitations: todo
+  docs-supported-devices: todo
+  docs-supported-functions: todo
+  docs-troubleshooting: done
+  docs-use-cases: todo
+  dynamic-devices: todo
+  entity-category: todo
+  entity-device-class: todo
+  entity-disabled-by-default: todo
+  entity-translations: todo
+  exception-translations: todo
+  icon-translations: todo
+  reconfiguration-flow: todo
+  repair-issues: todo
+  stale-devices: todo
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: No dependency.
+  inject-websession: done
+  strict-typing: todo

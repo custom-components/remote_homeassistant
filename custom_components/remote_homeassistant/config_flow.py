@@ -24,6 +24,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers.instance_id import async_get
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 from homeassistant.util import slugify
 
 from . import async_yaml_to_config_entry, describe_error
@@ -39,7 +40,6 @@ from .const import (
     CONF_MAIN,
     CONF_OPTIONS,
     CONF_REMOTE,
-    CONF_REMOTE_CONNECTION,
     CONF_SECURE,
     CONF_SERVICE_PREFIX,
     CONF_SERVICES,
@@ -63,6 +63,19 @@ _LOGGER = logging.getLogger(__name__)
 ADD_NEW_EVENT = "add_new_event"
 
 FILTER_OPTIONS = [CONF_ENTITY_ID, CONF_UNIT_OF_MEASUREMENT, CONF_ABOVE, CONF_BELOW]
+
+
+def _multi_select(options) -> SelectSelector:
+    """A list that also accepts values it does not offer.
+
+    The choices come from the remote as it is now. A saved value it no longer
+    lists (a removed entity or service) must not block the form (#362).
+    """
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=list(options), multiple=True, custom_value=True, mode=SelectSelectorMode.DROPDOWN
+        )
+    )
 
 
 def _filter_str(index: int, filter_conf: Mapping[str, str | float]) -> str:
@@ -274,9 +287,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             domains + self.config_entry.options.get(CONF_LOAD_COMPONENTS, [])
         )
 
-        remote = self.hass.data[DOMAIN][self.config_entry.entry_id][
-            CONF_REMOTE_CONNECTION
-        ]
+        remote = self.config_entry.runtime_data
 
         return self.async_show_form(
             step_id="init",
@@ -301,7 +312,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_LOAD_COMPONENTS,
                         default=self._default(CONF_LOAD_COMPONENTS),
-                    ): cv.multi_select(sorted(domains)),
+                    ): _multi_select(sorted(domains)),
                     vol.Required(
                         CONF_SERVICE_PREFIX,
                         default=self.config_entry.options.get(CONF_SERVICE_PREFIX)
@@ -310,7 +321,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_SERVICES,
                         default=self._default(CONF_SERVICES),
-                    ): cv.multi_select(remote.proxy_services.services),
+                    ): _multi_select(remote.proxy_services.services),
                 }
             ),
         )
@@ -329,19 +340,19 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_INCLUDE_DOMAINS,
                         default=self._default(CONF_INCLUDE_DOMAINS),
-                    ): cv.multi_select(domains),
+                    ): _multi_select(domains),
                     vol.Optional(
                         CONF_INCLUDE_ENTITIES,
                         default=self._default(CONF_INCLUDE_ENTITIES),
-                    ): cv.multi_select(entities),
+                    ): _multi_select(entities),
                     vol.Optional(
                         CONF_EXCLUDE_DOMAINS,
                         default=self._default(CONF_EXCLUDE_DOMAINS),
-                    ): cv.multi_select(domains),
+                    ): _multi_select(domains),
                     vol.Optional(
                         CONF_EXCLUDE_ENTITIES,
                         default=self._default(CONF_EXCLUDE_ENTITIES),
-                    ): cv.multi_select(entities),
+                    ): _multi_select(entities),
                 }
             ),
         )
@@ -434,9 +445,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 
     def _domains_and_entities(self):
         """Return all entities and domains exposed by remote instance."""
-        remote = self.hass.data[DOMAIN][self.config_entry.entry_id][
-            CONF_REMOTE_CONNECTION
-        ]
+        remote = self.config_entry.runtime_data
 
         # Include entities we have in the config explicitly, otherwise they will be
         # pre-selected and not possible to remove if they are no longer present on

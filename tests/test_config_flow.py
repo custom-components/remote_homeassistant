@@ -3,12 +3,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import voluptuous as vol
 from homeassistant import config_entries, data_entry_flow
+from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 from homeassistant.setup import async_setup_component
 
+from custom_components.remote_homeassistant import config_flow
 from custom_components.remote_homeassistant.const import CONF_MAIN, CONF_REMOTE, DOMAIN, REMOTE_ID
+from custom_components.remote_homeassistant.rest_api import UnsupportedVersion
 
 from .conftest import REMOTE_UUID, TOKEN, setup_entry, wait_for
 
@@ -128,7 +133,6 @@ async def test_yaml_configuration_is_imported(hass, remote):
     assert hass.states.get("light.garage_desk") is None
 
 
-@pytest.mark.xfail(strict=True, reason="The remote node entry keeps no data, so its unload raises KeyError", raises=AssertionError)
 async def test_remote_node_entry_can_be_reloaded(hass):
     """On the far side, a failed unload means a restart nobody can do on site."""
     assert await async_setup_component(hass, "http", {})
@@ -139,3 +143,79 @@ async def test_remote_node_entry_can_be_reloaded(hass):
     entry = result["result"]
     assert await hass.config_entries.async_reload(entry.entry_id)
     assert entry.state is config_entries.ConfigEntryState.LOADED
+
+
+def _zeroconf(uuid=REMOTE_UUID, url="http://garage.local:8123"):
+    """What Home Assistant hands over for an instance announced on the network."""
+    return SimpleNamespace(port=8123, properties={"uuid": uuid, "internal_url": url, "location_name": "Garage"})
+
+
+async def test_instance_found_on_the_network_prefills_the_form(hass, remote):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=_zeroconf()
+    )
+    assert result["step_id"] == "connection_details"
+    defaults = {str(key): key.default() for key in result["data_schema"].schema if key.default is not vol.UNDEFINED}
+    assert defaults["host"] == "garage.local"
+    assert defaults["port"] == 8123
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    await wait_for(lambda: remote.connection_count == 1)
+
+
+async def test_instance_found_on_the_network_by_an_older_announcement(hass, remote):
+    """Older instances announce base_url instead of internal_url."""
+    info = SimpleNamespace(
+        port=443, properties={"uuid": REMOTE_UUID, "base_url": "https://garage.example.org", "location_name": "Garage"}
+    )
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=info)
+    defaults = {str(key): key.default() for key in result["data_schema"].schema if key.default is not vol.UNDEFINED}
+    assert (defaults["host"], defaults["port"], defaults["secure"]) == ("garage.example.org", 443, True)
+
+
+async def test_instance_found_on_the_network_already_added(hass, remote, config_entry):
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=_zeroconf()
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_this_instance_found_on_the_network_is_not_offered(hass):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=_zeroconf(uuid=await async_get_instance_id(hass))
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+
+
+@pytest.mark.parametrize(
+    ("raised", "error"),
+    [(UnsupportedVersion(), "unsupported_version"), (ValueError("boom"), "unknown")],
+)
+async def test_add_a_remote_other_errors(hass, remote, monkeypatch, raised, error):
+    async def _fail(*args):
+        raise raised
+
+    monkeypatch.setattr(config_flow, "async_get_discovery_info", _fail)
+    result = await _connection_form(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["errors"] == {"base": error}
+
+    # the form can be sent again once the remote answers
+    monkeypatch.undo()
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    await wait_for(lambda: remote.connection_count == 1)
+
+
+async def test_yaml_configuration_of_an_offline_remote_is_not_imported(hass, remote):
+    remote.available = False
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_IMPORT},
+        data={"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN},
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "import_failed"

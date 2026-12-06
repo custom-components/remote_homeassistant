@@ -2,6 +2,24 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
+## 4.7 - Unreleased, on top of 4.7b1
+
+### Fixes
+
+- **The options can be saved again** when they hold an entity, a domain or an action the remote no longer has ("… is not a valid option", #362). The lists now also accept a value typed by hand.
+- The "Remote instance" entry of a remote node can be reloaded and removed without an error.
+- The states of the connection sensor are translated again (English, German, Portuguese, Slovak).
+
+### Check before updating
+
+- The connection sensor is now named after the remote, "Garage Connection", instead of "Remote connection to 192.168.1.10:8123". Its entity ID does not change on an existing install; on a new one it is `sensor.garage_connection`.
+- Templates reading `hass.data["remote_homeassistant"]` (unusual) no longer find anything there.
+
+### Behind the scenes
+
+- Icon shipped with the integration, category and type declared in the manifest, as HACS and Home Assistant now ask.
+- First tier (Bronze) of Home Assistant's integration quality scale, tracked in `quality_scale.yaml`.
+
 ## 4.7b1 - Remote cameras and diagnostics
 
 **Beta.** You are offered it because you turned on beta versions for this repository. Tell us how it goes, good or bad: [report a bug](https://github.com/custom-components/remote_homeassistant/issues/new/choose) with the diagnostics attached.

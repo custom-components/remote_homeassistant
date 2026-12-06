@@ -1,42 +1,57 @@
 """Sensor platform for connection status.."""
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_VERIFY_SSL
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.entity import DeviceInfo, Entity
+from homeassistant.helpers.entity import DeviceInfo
 
+from . import (STATE_AUTH_INVALID, STATE_AUTH_REQUIRED, STATE_CONNECTED,
+               STATE_CONNECTING, STATE_DISCONNECTED, STATE_INIT,
+               STATE_RECONNECTING)
 from .const import (DOMAIN, CONF_ENTITY_PREFIX,
                     CONF_ENTITY_FRIENDLY_NAME_PREFIX,
                     CONF_SECURE, CONF_MAX_MSG_SIZE,
                     DEFAULT_MAX_MSG_SIZE)
+
+PARALLEL_UPDATES = 0  # pushed by the link, never polled
+
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Set up sensor based ok config entry."""
     async_add_entities([ConnectionStatusSensor(config_entry)])
 
 
-class ConnectionStatusSensor(Entity):
+class ConnectionStatusSensor(SensorEntity):
     """Representation of a remote_homeassistant sensor."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "connection"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [
+        STATE_INIT,
+        STATE_CONNECTING,
+        STATE_CONNECTED,
+        STATE_RECONNECTING,
+        STATE_DISCONNECTED,
+        STATE_AUTH_INVALID,
+        STATE_AUTH_REQUIRED,
+    ]
+    _attr_should_poll = False
 
     def __init__(self, config_entry):
         """Initialize the remote_homeassistant sensor."""
-        self._state = None
         self._entry = config_entry
+        self._attr_native_value = config_entry.runtime_data.state
 
         proto = 'https' if config_entry.data.get(CONF_SECURE) else 'http'
         host = config_entry.data[CONF_HOST]
         port = config_entry.data[CONF_PORT]
-        self._attr_name = f"Remote connection to {host}:{port}"
         self._attr_unique_id = config_entry.unique_id
-        self._attr_should_poll = False
         self._attr_device_info = DeviceInfo(
-            name="Home Assistant",
+            # The remote's name, not its address: the name ends up in the entity ID.
+            name=config_entry.title,
             configuration_url=f"{proto}://{host}:{port}",
             identifiers={(DOMAIN, f"remote_{self._attr_unique_id}")},
         )
-
-    @property
-    def state(self):
-        """Return sensor state."""
-        return self._state
 
     @property
     def extra_state_attributes(self):
@@ -58,7 +73,7 @@ class ConnectionStatusSensor(Entity):
 
         def _update_handler(state):
             """Update entity state when status was updated."""
-            self._state = state
+            self._attr_native_value = state
             self.schedule_update_ha_state()
 
         signal = f"remote_homeassistant_{self._entry.unique_id}"

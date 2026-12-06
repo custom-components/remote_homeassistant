@@ -10,7 +10,7 @@ from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST
 from homeassistant.helpers import entity_registry as er
 
 from . import STATE_CONNECTED, describe_error
-from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX, CONF_REMOTE_CONNECTION,
+from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
                     CONF_SERVICE_PREFIX, DOMAIN, REMOTE_ID)
 
 TO_REDACT = {CONF_ACCESS_TOKEN, CONF_HOST}
@@ -63,7 +63,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
     if entry.unique_id == REMOTE_ID:
         return {"role": "remote node"}
 
-    remote = hass.data[DOMAIN][entry.entry_id][CONF_REMOTE_CONNECTION]
+    remote = entry.runtime_data
     prefix = f"{entry.unique_id[:16]}_"
     registered = [
         item

@@ -219,7 +219,7 @@ service, entity or domain, a disabled device), or many saved values while the li
 unticked because they are not in the list
 ([#362](https://github.com/custom-components/remote_homeassistant/issues/362)).
 
-**Fix:**
+**Fix:** update to 4.7 or later: the form accepts these values, and you can untick them. On 4.6 and earlier:
 1. Check that the connection sensor shows `connected`, then open the options again.
 2. Still refused: remove the remote and add it again, then set the options. Entity IDs stay the same.
 

@@ -37,7 +37,7 @@ def _our_logs(caplog):
 
 
 def _remote(hass, config_entry):
-    return hass.data[DOMAIN][config_entry.entry_id]["remote_connection"]
+    return config_entry.runtime_data
 
 
 async def _diagnostics(hass, config_entry):

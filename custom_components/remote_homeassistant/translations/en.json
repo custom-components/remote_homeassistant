@@ -15,6 +15,14 @@
           "verify_ssl": "Verify SSL",
           "access_token": "Access token",
           "max_message_size": "Maximum Message Size"
+        },
+        "data_description": {
+          "host": "Host name or IP address of the remote instance, without http:// and without a path.",
+          "port": "Port of the remote instance: 8123 by default, 443 behind a reverse proxy or a tunnel.",
+          "secure": "Use https and wss. Turn it on when the remote is reached through a reverse proxy or a tunnel.",
+          "verify_ssl": "Check the certificate of the remote. Turn it off only for a self-signed certificate.",
+          "access_token": "Long-lived access token created on the remote instance (user profile → Security).",
+          "max_message_size": "Largest message accepted from the remote, in bytes. Raise it if a large remote disconnects right after connecting."
         }
       }
     },
@@ -40,6 +48,13 @@
           "load_components": "Load component (if not loaded)",
           "service_prefix": "Service prefix",
           "services": "Remote Services"
+        },
+        "data_description": {
+          "entity_prefix": "Added in front of the entity IDs relayed from this remote, such as garage_.",
+          "entity_friendly_name_prefix": "Added in front of the names of the relayed entities.",
+          "load_components": "Integrations to load on this instance so that their actions exist for the relayed entities.",
+          "service_prefix": "Added in front of the actions of the remote made available here.",
+          "services": "Actions of the remote to make available on this instance."
         }
       },
       "domain_entity_filters": {
@@ -49,6 +64,12 @@
           "include_entities": "Include entities",
           "exclude_domains": "Exclude domains",
           "exclude_entities": "Exclude entities"
+        },
+        "data_description": {
+          "include_domains": "Only relay these domains. Empty: all of them.",
+          "include_entities": "Only relay these entities, in addition to the included domains.",
+          "exclude_domains": "Never relay these domains.",
+          "exclude_entities": "Never relay these entities."
         }
       },
       "general_filters": {
@@ -60,6 +81,13 @@
           "unit_of_measurement": "Unit of measurement",
           "above": "Above",
           "below": "Below"
+        },
+        "data_description": {
+          "filter": "Untick a filter to remove it.",
+          "entity_id": "Entity the new filter applies to; * is allowed, as in sensor.*_temperature.",
+          "unit_of_measurement": "Only apply the new filter to states with this unit.",
+          "above": "Ignore states above this value.",
+          "below": "Ignore states below this value."
         }
       },
       "events": {
@@ -68,11 +96,31 @@
         "data": {
           "subscribe_events": "Events",
           "add_new_event": "Add new event"
+        },
+        "data_description": {
+          "subscribe_events": "Untick an event to stop relaying it.",
+          "add_new_event": "Event type of the remote to fire on this instance as well."
         }
       }
     },
     "abort": {
       "not_supported": "No configuration options supported for a remote node"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "initializing": "Initializing",
+          "disconnected": "Disconnected",
+          "connecting": "Connecting",
+          "connected": "Connected",
+          "reconnecting": "Re-connecting",
+          "auth_invalid": "Invalid access token",
+          "auth_required": "Authentication Required"
+        }
+      }
     }
   }
 }

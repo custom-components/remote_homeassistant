@@ -5,12 +5,12 @@ from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import callback
 
-from .const import CONF_REMOTE_CONNECTION, DOMAIN
+PARALLEL_UPDATES = 0  # states are pushed by the link; images are fetched on demand
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Let the connection add a camera when the remote instance relays one."""
-    remote = hass.data[DOMAIN][config_entry.entry_id][CONF_REMOTE_CONNECTION]
+    remote = config_entry.runtime_data
     remote.add_cameras = async_add_entities
 
 
@@ -19,6 +19,8 @@ class RemoteCamera(Camera):
 
     # Live view: 1 image/s instead of 2, the link is often metered (4G).
     _attr_frame_interval = 1.0
+    # No device behind it: the name stays the remote camera's friendly name.
+    _attr_has_entity_name = True
 
     def __init__(self, remote, remote_entity_id, unique_id):
         super().__init__()

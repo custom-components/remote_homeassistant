@@ -65,6 +65,7 @@ async def test_include_and_exclude(hass, remote, config_entry):
     await wait_for(lambda: hass.states.get("sensor.garage_temp") is not None)
 
     relayed = {s.entity_id for s in hass.states.async_all() if s.entity_id.split(".")[1].startswith("garage_")}
+    relayed.discard("sensor.garage_connection")  # the link's own sensor, named after the remote
     assert relayed == {"light.garage_desk", "switch.garage_pump", "sensor.garage_temp"}
 
 
@@ -182,3 +183,23 @@ async def test_entity_renamed_by_the_user_gets_its_state(hass, remote, config_en
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "switch.pool_pump") == "on", timeout=2)
+
+
+async def test_connection_sensor_is_named_after_the_remote(hass, remote, config_entry):
+    """New installs: no address in the name or the entity ID, which users paste in issues."""
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_connection") == "connected")
+    state = hass.states.get("sensor.garage_connection")
+    assert state.name == "Garage Connection"
+    assert "disconnected" in state.attributes["options"]
+
+
+async def test_upgrade_keeps_the_connection_sensor_entity_id(hass, remote, config_entry):
+    """4.6 named it after the address; automations use that entity ID."""
+    config_entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "sensor", DOMAIN, REMOTE_UUID, suggested_object_id="remote_connection_to_127_0_0_1_8123", config_entry=config_entry
+    )
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.remote_connection_to_127_0_0_1_8123") == "connected")
+    assert hass.states.get("sensor.garage_connection") is None

@@ -9,8 +9,6 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
-from custom_components.remote_homeassistant.const import DOMAIN
-
 from .conftest import cancel_retry_loops, connection_state, setup_entry, state_of, wait_for
 
 
@@ -192,7 +190,7 @@ async def test_wrong_remote_instance_is_not_used(hass, remote, config_entry):
     await wait_for(lambda: remote.discovery_count >= 3)
     assert remote.connection_count == 0
     assert hass.states.get("switch.garage_pump") is None
-    assert hass.data[DOMAIN][config_entry.entry_id]
+    assert config_entry.runtime_data
 
 
 async def test_reload_reconnects(hass, remote, config_entry):

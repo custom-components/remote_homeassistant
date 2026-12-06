@@ -206,7 +206,7 @@ async def test_camera_update_during_a_reload(hass, remote, config_entry, monkeyp
 async def test_viewers_share_one_image_per_interval(hass, remote, config_entry):
     """Two people on the live view, or a card and a live view, do not double the data."""
     await _connected(hass, remote, config_entry)
-    porch = hass.data[DOMAIN][config_entry.entry_id]["remote_connection"].cameras["camera.porch"]
+    porch = config_entry.runtime_data.cameras["camera.porch"]
     assert porch.frame_interval == 1.0
 
     await camera.async_get_image(hass, "camera.garage_porch")

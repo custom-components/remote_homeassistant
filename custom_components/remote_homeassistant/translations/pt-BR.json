@@ -71,5 +71,20 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Conexão",
+        "state": {
+          "disconnected": "Desconectado",
+          "connecting": "Conectando",
+          "connected": "Conectado",
+          "reconnecting": "Reconectando",
+          "auth_invalid": "Token de acesso inválido",
+          "auth_required": "Autentificação requerida"
+        }
+      }
+    }
   }
 }

@@ -296,6 +296,22 @@ remote_homeassistant:
 This can also be set up via Options for the integration under
 Configuration -> Integrations.
 
+## Actions
+
+- `remote_homeassistant.reload`: reads the YAML configuration again and applies it to the remotes set up from YAML. Remotes added from the UI are not changed.
+- Proxy actions: each action of the remote selected under "Remote Services" exists on the main instance as `<domain>.<service prefix><action>`, see [Proxy Services](#proxy-services).
+
+## Removal
+
+On the main instance:
+
+1. Settings → Devices & services → Remote Home-Assistant, then ⋮ next to the remote → Delete. The relayed states go away at once.
+2. Remove the `remote_homeassistant:` section from `configuration.yaml` if you used YAML, otherwise the remote is added again at the next restart.
+3. Relayed entities still listed under Settings → Entities (shown as no longer provided by the integration) can be selected and deleted there.
+4. Remove the integration in HACS, or delete the `custom_components/remote_homeassistant` folder, and restart Home Assistant.
+
+On the remote instance: delete the "Remote instance" entry and the `remote_homeassistant:` line of `configuration.yaml`, then steps 4. You can also revoke the long-lived access token of the link (user profile → Security).
+
 ## Troubleshooting
 
 The most common problems, with their fixes, are in the [troubleshooting guide](docs/troubleshooting.md):
@@ -304,7 +320,7 @@ The most common problems, with their fixes, are in the [troubleshooting guide](d
 - **"You need to install Remote Home Assistant on this host"**: the integration is not loaded on the remote (add it there as "Setup as remote node").
 - **Failed to connect**: host without `http://` or port, 443 behind a proxy or Cloudflare, websockets allowed by the proxy.
 - **Only one of two remotes connects**: a copied remote shares the other's instance ID; delete `.storage/core.uuid` on it and restart.
-- **"… is not a valid option" in the options**: the link must be connected; values the remote no longer has block the form.
+- **"… is not a valid option" in the options**: fixed in 4.7; before, values the remote no longer has block the form.
 - **Duplicate `_2` entities, entities that cannot be deleted, endless prefixes, missing actions, cameras.**
 
 To report a bug, attach the diagnostics file (4.7 and later: ⋮ next to the remote → Download diagnostics). It leaves out tokens, addresses and instance IDs.

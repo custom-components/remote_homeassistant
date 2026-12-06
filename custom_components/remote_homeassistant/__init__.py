@@ -52,8 +52,8 @@ from custom_components.remote_homeassistant.views import DiscoveryInfoView
 
 from .const import (CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_ENTITIES,
                     CONF_INCLUDE_DOMAINS, CONF_INCLUDE_ENTITIES,
-                    CONF_LOAD_COMPONENTS, CONF_OPTIONS, CONF_REMOTE_CONNECTION,
-                    CONF_SERVICE_PREFIX, CONF_SERVICES, CONF_UNSUB_LISTENER,
+                    CONF_LOAD_COMPONENTS, CONF_OPTIONS,
+                    CONF_SERVICE_PREFIX, CONF_SERVICES,
                     DOMAIN, REMOTE_ID, DEFAULT_MAX_MSG_SIZE)
 from .proxy_services import ProxyServices
 from .rest_api import UnsupportedVersion, async_get_discovery_info
@@ -253,7 +253,6 @@ async def setup_remote_instance(hass: HomeAssistant.core.HomeAssistant):
 
 async def async_setup(hass: HomeAssistant.core.HomeAssistant, config: ConfigType):
     """Set up the remote_homeassistant component."""
-    hass.data.setdefault(DOMAIN, {})
 
     async def _handle_reload(service):
         """Handle reload service call."""
@@ -300,11 +299,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         return True
     else:
         remote = RemoteConnection(hass, entry)
-
-        hass.data[DOMAIN][entry.entry_id] = {
-            CONF_REMOTE_CONNECTION: remote,
-            CONF_UNSUB_LISTENER: entry.add_update_listener(_update_listener),
-        }
+        entry.runtime_data = remote
+        entry.async_on_unload(entry.add_update_listener(_update_listener))
 
         for domain in entry.options.get(CONF_LOAD_COMPONENTS, []):
             hass.async_create_task(async_setup_component(hass, domain, {}))
@@ -319,22 +315,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Unload a config entry."""
-    if entry.entry_id in hass.data[DOMAIN]:
-        await hass.data[DOMAIN][entry.entry_id][CONF_REMOTE_CONNECTION].async_stop()
-    unload_ok = all(
-        await asyncio.gather(
-            *[
-                hass.config_entries.async_forward_entry_unload(entry, platform)
-                for platform in PLATFORMS
-            ]
-        )
-    )
-
-    if unload_ok:
-        data = hass.data[DOMAIN].pop(entry.entry_id)
-        data[CONF_UNSUB_LISTENER]()
-
-    return unload_ok
+    if entry.unique_id == REMOTE_ID:
+        return True  # a remote node only serves the discovery view: nothing to stop
+    await entry.runtime_data.async_stop()
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 @callback
