@@ -409,10 +409,10 @@ class RemoteConnection:
             return
         self._unavailable_logged = True
         _LOGGER.warning(
-            "remote instance %s unavailable, retrying every %s seconds: %r",
+            "remote instance %s unavailable, retrying every %s seconds: %s",
             self._entry.data[CONF_HOST],
             RECONNECT_INTERVAL,
-            err,
+            str(err) or type(err).__name__,
         )
 
     def set_connection_state(self, state):
