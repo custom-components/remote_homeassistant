@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    ignore:
+      # The minimum stays at the oldest Home Assistant declared in hacs.json.
+      - dependency-name: pytest-homeassistant-custom-component
+      - dependency-name: pycares

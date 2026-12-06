@@ -1,0 +1,23 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-p no:respx"
+testpaths = ["tests"]
+pythonpath = ["."]
+timeout = 60
+
+[tool.coverage.run]
+source = ["custom_components.remote_homeassistant"]
+branch = true
+
+[tool.coverage.report]
+# Raise it as the known bugs (xfail tests) get fixed; never lower it.
+fail_under = 80
+show_missing = true
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+# Errors only (syntax, undefined names, unused code): a style pass on old code would hide them.
+select = ["E9", "F"]

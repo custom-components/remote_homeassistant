@@ -1,0 +1,136 @@
+"""Adding a remote instance: from the UI, from YAML, and the remote node side."""
+from __future__ import annotations
+
+import pytest
+from homeassistant import config_entries, data_entry_flow
+from homeassistant.setup import async_setup_component
+
+from custom_components.remote_homeassistant.const import CONF_MAIN, CONF_REMOTE, DOMAIN, REMOTE_ID
+
+from .conftest import REMOTE_UUID, TOKEN, setup_entry, wait_for
+
+
+async def _connection_form(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": CONF_MAIN})
+    assert result["step_id"] == "connection_details"
+    return result
+
+
+def _details(remote, token=TOKEN):
+    return {
+        "host": "127.0.0.1",
+        "port": remote.server.port,
+        "access_token": token,
+        "max_message_size": 16 * 1024 * 1024,
+        "secure": False,
+        "verify_ssl": False,
+    }
+
+
+async def test_add_a_remote(hass, remote):
+    result = await _connection_form(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Garage"
+    assert result["result"].unique_id == REMOTE_UUID
+    await wait_for(lambda: remote.connection_count == 1)
+
+
+@pytest.mark.parametrize(
+    ("discovery_status", "token", "error"),
+    [
+        (200, "wrong", "invalid_auth"),
+        (404, TOKEN, "missing_endpoint"),
+        (500, TOKEN, "api_problem"),
+    ],
+)
+async def test_add_a_remote_errors(hass, remote, discovery_status, token, error):
+    remote.discovery_status = discovery_status
+    result = await _connection_form(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote, token))
+
+    assert result["type"] is data_entry_flow.FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+
+
+async def test_add_a_remote_that_is_offline(hass, remote):
+    details = _details(remote)
+    await remote.server.close()  # nothing listens on that port any more
+    result = await _connection_form(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], details)
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_add_the_same_remote_twice(hass, remote, config_entry):
+    await setup_entry(hass, config_entry)
+    result = await _connection_form(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_remote_node_serves_its_discovery_info(hass, hass_client):
+    """The remote side: what the main instance reads before opening the websocket."""
+    assert await async_setup_component(hass, "http", {})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": CONF_REMOTE})
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == REMOTE_ID
+    await hass.async_block_till_done()
+
+    client = await hass_client()
+    response = await client.get("/api/remote_homeassistant/discovery")
+    assert response.status == 200
+    info = await response.json()
+    assert set(info) == {"uuid", "location_name", "ha_version", "installation_type"}
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": CONF_REMOTE})
+    assert result["reason"] == "already_configured"
+
+
+async def test_yaml_configuration_is_imported(hass, remote):
+    """YAML users: their options land in the config entry."""
+    assert await async_setup_component(
+        hass,
+        DOMAIN,
+        {
+            DOMAIN: {
+                "instances": [
+                    {
+                        "host": "127.0.0.1",
+                        "port": remote.server.port,
+                        "access_token": TOKEN,
+                        "entity_prefix": "garage_",
+                        "include": {"domains": ["switch"]},
+                    }
+                ]
+            }
+        },
+    )
+    await wait_for(lambda: hass.config_entries.async_entries(DOMAIN))
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert entry.title == "Garage (YAML)"
+    assert entry.unique_id == REMOTE_UUID
+
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    remote.states["light.desk"] = {"state": "on", "attributes": {}}
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    assert entry.options["include_domains"] == ["switch"]
+    assert hass.states.get("light.garage_desk") is None
+
+
+@pytest.mark.xfail(strict=True, reason="The remote node entry keeps no data, so its unload raises KeyError", raises=AssertionError)
+async def test_remote_node_entry_can_be_reloaded(hass):
+    """On the far side, a failed unload means a restart nobody can do on site."""
+    assert await async_setup_component(hass, "http", {})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": CONF_REMOTE})
+    await hass.async_block_till_done()
+
+    entry = result["result"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is config_entries.ConfigEntryState.LOADED
