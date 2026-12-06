@@ -12,7 +12,6 @@ import fnmatch
 import inspect
 import logging
 import re
-from contextlib import suppress
 
 import aiohttp
 from aiohttp import ClientWebSocketResponse
@@ -31,9 +30,10 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  CONF_PORT, CONF_UNIT_OF_MEASUREMENT,
                                  CONF_VERIFY_SSL, EVENT_CALL_SERVICE,
                                  EVENT_HOMEASSISTANT_STOP, EVENT_STATE_CHANGED,
-                                 SERVICE_RELOAD)
+                                 SERVICE_RELOAD, STATE_UNAVAILABLE)
 from homeassistant.core import (Context, EventOrigin, HomeAssistant, callback,
                                 split_entity_id)
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -137,8 +137,9 @@ CONFIG_SCHEMA = vol.Schema(
     extra=vol.ALLOW_EXTRA,
 )
 
-HEARTBEAT_INTERVAL = 20
-HEARTBEAT_TIMEOUT = 5
+# aiohttp pings an idle link and closes it when no pong comes within half this time
+HEARTBEAT_INTERVAL = 60
+RECONNECT_INTERVAL = 10
 
 INTERNALLY_USED_EVENTS = [EVENT_STATE_CHANGED]
 
@@ -256,15 +257,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             CONF_UNSUB_LISTENER: entry.add_update_listener(_update_listener),
         }
 
-        async def setup_components_and_platforms():
-            """Set up platforms and initiate connection."""
-            for domain in entry.options.get(CONF_LOAD_COMPONENTS, []):
-                hass.async_create_task(async_setup_component(hass, domain, {}))
+        for domain in entry.options.get(CONF_LOAD_COMPONENTS, []):
+            hass.async_create_task(async_setup_component(hass, domain, {}))
 
-            await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-            await remote.async_connect()
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-        hass.async_create_task(setup_components_and_platforms())
+        async def _async_stop_handler(event):
+            """Stop when Home Assistant is shutting down."""
+            await remote.async_stop()
+
+        entry.async_on_unload(
+            hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_handler)
+        )
+        entry.async_on_unload(
+            hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, remote.async_entity_renamed
+            )
+        )
+        # In the background: an unreachable remote must not hold up startup
+        remote.async_start_task(remote.async_connect())
 
         return True
 
@@ -342,11 +353,12 @@ class RemoteConnection:
             CONF_ENTITY_FRIENDLY_NAME_PREFIX, "")
 
         self._connection : Optional[ClientWebSocketResponse] = None
-        self._heartbeat_task = None
         self._is_stopping = False
-        self._entities = set()
+        self._unavailable_logged = False
+        self._entities = {}  # local entity_id -> remote entity_id
         self._all_entity_names = set()
-        self._handlers = {}
+        self._handlers = {}  # one reply each, released when it arrives
+        self._event_handlers = {}  # subscriptions, kept until disconnect
         self._remove_listener = None
         self.proxy_services = ProxyServices(hass, config_entry, self)
 
@@ -386,6 +398,27 @@ class RemoteConnection:
         url = baseURL + url
         return url
  
+    @callback
+    def async_start_task(self, coro):
+        """Run coro as a task of the config entry: cancelled when it unloads."""
+        self._entry.async_create_background_task(
+            self._hass, coro, f"remote_homeassistant {self._entry.title}"
+        )
+
+    @callback
+    def _log_unavailable(self, err):
+        """Log the first failure of an outage only, not every retry."""
+        if self._unavailable_logged:
+            _LOGGER.debug("remote instance still unavailable: %s", err)
+            return
+        self._unavailable_logged = True
+        _LOGGER.warning(
+            "remote instance %s unavailable, retrying every %s seconds: %s",
+            self._entry.data[CONF_HOST],
+            RECONNECT_INTERVAL,
+            str(err) or type(err).__name__,
+        )
+
     def set_connection_state(self, state):
         """Change current connection state."""
         signal = f"remote_homeassistant_{self._entry.unique_id}"
@@ -403,10 +436,6 @@ class RemoteConnection:
     async def async_connect(self):
         """Connect to remote home-assistant websocket..."""
 
-        async def _async_stop_handler(event):
-            """Stop when Home Assistant is shutting down."""
-            await self.async_stop()
-
         async def _async_instance_get_info():
             """Fetch discovery info from remote instance."""
             try:
@@ -418,10 +447,10 @@ class RemoteConnection:
                     self._access_token,
                     self._verify_ssl,
                 )
-            except OSError:
-                _LOGGER.exception("failed to connect")
             except UnsupportedVersion:
                 _LOGGER.error("Unsupported version, at least 0.111 is required.")
+            except (OSError, HomeAssistantError) as err:
+                self._log_unavailable(err)
             except Exception:
                 _LOGGER.exception("failed to fetch instance info")
             return None
@@ -445,27 +474,30 @@ class RemoteConnection:
         session = async_get_clientsession(self._hass, self._verify_ssl)
         self.set_connection_state(STATE_CONNECTING)
 
-        while True:
+        while not self._is_stopping:
             info = await _async_instance_get_info()
 
             # Verify we are talking to correct instance
             if not _async_instance_id_match(info):
                 self.set_connection_state(STATE_RECONNECTING)
-                await asyncio.sleep(10)
+                await asyncio.sleep(RECONNECT_INTERVAL)
                 continue
 
             try:
                 _LOGGER.info("Connecting to %s", url)
-                self._connection = await session.ws_connect(url, max_msg_size = self._max_msg_size)
-            except aiohttp.client_exceptions.ClientError:
-                _LOGGER.error("Could not connect to %s, retry in 10 seconds...", url)
+                self._connection = await session.ws_connect(
+                    url, max_msg_size=self._max_msg_size, heartbeat=HEARTBEAT_INTERVAL
+                )
+            except aiohttp.client_exceptions.ClientError as err:
+                self._log_unavailable(err)
                 self.set_connection_state(STATE_RECONNECTING)
-                await asyncio.sleep(10)
+                await asyncio.sleep(RECONNECT_INTERVAL)
             else:
                 _LOGGER.info("Connected to home-assistant websocket at %s", url)
+                self._unavailable_logged = False
                 break
-
-        self._hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_handler)
+        else:
+            return
 
         device_registry = dr.async_get(self._hass)
         device_registry.async_get_or_create(
@@ -477,37 +509,16 @@ class RemoteConnection:
             sw_version=info.get("ha_version"),
         )
 
-        asyncio.ensure_future(self._recv())
-        self._heartbeat_task = self._hass.loop.create_task(self._heartbeat_loop())
-
-    async def _heartbeat_loop(self):
-        """Send periodic heartbeats to remote instance."""
-        while self._connection is not None and not self._connection.closed:
-            await asyncio.sleep(HEARTBEAT_INTERVAL)
-
-            _LOGGER.debug("Sending ping")
-            event = asyncio.Event()
-
-            def resp(message):
-                _LOGGER.debug("Got pong: %s", message)
-                event.set()
-
-            await self.call(resp, "ping")
-
-            try:
-                await asyncio.wait_for(event.wait(), HEARTBEAT_TIMEOUT)
-            except asyncio.TimeoutError:
-                _LOGGER.warning("heartbeat failed")
-
-                # Schedule closing on event loop to avoid deadlock
-                asyncio.ensure_future(self._connection.close())
-                break
+        self.async_start_task(self._recv())
 
     async def async_stop(self):
         """Close connection."""
         self._is_stopping = True
         if self._connection is not None:
             await self._connection.close()
+        for entity in self._entities:
+            self._hass.states.async_remove(entity)
+        self._entities = {}
         await self.proxy_services.unload()
 
     def _next_id(self):
@@ -516,40 +527,54 @@ class RemoteConnection:
         return _id
 
     async def call(self, handler, message_type, **extra_args) -> None:
-        if self._connection is None:
+        connection = self._connection
+        if connection is None:
             _LOGGER.error("No remote websocket connection")
             return
 
         _id = self._next_id()
-        self._handlers[_id] = handler
+        if message_type == "subscribe_events":
+            self._event_handlers[_id] = handler
+        else:
+            self._handlers[_id] = handler
         try:
-            await self._connection.send_json(
+            await connection.send_json(
                 {"id": _id, "type": message_type, **extra_args}
             )
         except aiohttp.client_exceptions.ClientError as err:
             _LOGGER.error("remote websocket connection closed: %s", err)
-            await self._disconnected()
+            self._handlers.pop(_id, None)
+            # _recv sees the close and reconnects, so it happens only once
+            await connection.close()
+
+    @callback
+    def async_entity_renamed(self, event):
+        """Move a relayed entity renamed in the local entity registry."""
+        old_entity_id = event.data.get("old_entity_id")
+        if event.data["action"] != "update" or old_entity_id not in self._entities:
+            return
+        entity_id = event.data["entity_id"]
+        self._entities[entity_id] = self._entities.pop(old_entity_id)
+        if state := self._hass.states.get(old_entity_id):
+            self._hass.states.async_remove(old_entity_id)
+            self._hass.states.async_set(entity_id, state.state, state.attributes)
 
     async def _disconnected(self):
-        # Remove all published entries
+        # Keep relayed entities, as unavailable, until the remote lists them again
         for entity in self._entities:
-            self._hass.states.async_remove(entity)
-        if self._heartbeat_task is not None:
-            self._heartbeat_task.cancel()
-            try:
-                await self._heartbeat_task
-            except asyncio.CancelledError:
-                pass
+            if state := self._hass.states.get(entity):
+                self._hass.states.async_set(entity, STATE_UNAVAILABLE, state.attributes)
         if self._remove_listener is not None:
             self._remove_listener()
 
         self.set_connection_state(STATE_DISCONNECTED)
-        self._heartbeat_task = None
+        self._connection = None
         self._remove_listener = None
-        self._entities = set()
+        self._handlers.clear()
+        self._event_handlers.clear()
         self._all_entity_names = set()
         if not self._is_stopping:
-            asyncio.ensure_future(self.async_connect())
+            self.async_start_task(self.async_connect())
 
     async def _recv(self):
         while self._connection is not None and not self._connection.closed:
@@ -571,14 +596,14 @@ class RemoteConnection:
                 break
 
             if data.type == aiohttp.WSMsgType.ERROR:
-                _LOGGER.error("websocket connection had an error")
-                if data.data.code == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
+                _LOGGER.warning("websocket connection lost: %s", data.data)
+                if getattr(data.data, "code", None) == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
                     _LOGGER.error(f"please consider increasing message size with `{CONF_MAX_MSG_SIZE}`")
                 break
 
             try:
                 message = data.json()
-            except TypeError as err:
+            except (TypeError, ValueError) as err:
                 _LOGGER.error("could not decode data (%s) as json: %s", data, err)
                 break
 
@@ -587,36 +612,42 @@ class RemoteConnection:
 
             _LOGGER.debug("received: %s", message)
 
-            if message["type"] == api.TYPE_AUTH_OK:
-                self.set_connection_state(STATE_CONNECTED)
-                await self._init()
+            # One bad message must not stop the loop, or nothing reconnects
+            try:
+                if message["type"] == api.TYPE_AUTH_OK:
+                    self.set_connection_state(STATE_CONNECTED)
+                    await self._init()
 
-            elif message["type"] == api.TYPE_AUTH_REQUIRED:
-                if self._access_token:
-                    json_data = {"type": api.TYPE_AUTH, "access_token": self._access_token}
-                else:
-                    _LOGGER.error("Access token required, but not provided")
-                    self.set_connection_state(STATE_AUTH_REQUIRED)
-                    return
-                try:
-                    await self._connection.send_json(json_data)
-                except Exception as err:
-                    _LOGGER.error("could not send data to remote connection: %s", err)
-                    break
-
-            elif message["type"] == api.TYPE_AUTH_INVALID:
-                _LOGGER.error("Auth invalid, check your access token")
-                self.set_connection_state(STATE_AUTH_INVALID)
-                await self._connection.close()
-                return
-
-            else:
-                handler = self._handlers.get(message["id"])
-                if handler is not None:
-                    if inspect.iscoroutinefunction(handler):
-                        await handler(message)
+                elif message["type"] == api.TYPE_AUTH_REQUIRED:
+                    if self._access_token:
+                        json_data = {"type": api.TYPE_AUTH, "access_token": self._access_token}
                     else:
-                        handler(message)
+                        _LOGGER.error("Access token required, but not provided")
+                        self.set_connection_state(STATE_AUTH_REQUIRED)
+                        return
+                    try:
+                        await self._connection.send_json(json_data)
+                    except Exception as err:
+                        _LOGGER.error("could not send data to remote connection: %s", err)
+                        break
+
+                elif message["type"] == api.TYPE_AUTH_INVALID:
+                    _LOGGER.error("Auth invalid, check your access token")
+                    self.set_connection_state(STATE_AUTH_INVALID)
+                    await self._connection.close()
+                    return
+
+                else:
+                    handler = self._handlers.pop(
+                        message["id"], None
+                    ) or self._event_handlers.get(message["id"])
+                    if handler is not None:
+                        if inspect.iscoroutinefunction(handler):
+                            await handler(message)
+                        else:
+                            handler(message)
+            except Exception:
+                _LOGGER.exception("error while handling message: %s", message)
 
         await self._disconnected()
 
@@ -639,26 +670,19 @@ class RemoteConnection:
                 return
 
             if isinstance(entity_ids, str):
-                entity_ids = (entity_ids.lower(),)
+                entity_ids = (entity_ids,)
 
-            entities = {entity_id.lower() for entity_id in self._entities}
-
-            entity_ids = entities.intersection(entity_ids)
+            entity_ids = [
+                self._entities[entity_id.lower()]
+                for entity_id in entity_ids
+                if entity_id.lower() in self._entities
+            ]
 
             if not entity_ids:
                 return
 
-            if self._entity_prefix:
-
-                def _remove_prefix(entity_id):
-                    domain, object_id = split_entity_id(entity_id)
-                    object_id = object_id.replace(self._entity_prefix.lower(), "", 1)
-                    return domain + "." + object_id
-
-                entity_ids = {_remove_prefix(entity_id) for entity_id in entity_ids}
-
             event_data = copy.deepcopy(event_data)
-            event_data["service_data"]["entity_id"] = list(entity_ids)
+            event_data["service_data"]["entity_id"] = entity_ids
 
             # Remove service_call_id parameter - websocket API
             # doesn't accept that one
@@ -669,17 +693,20 @@ class RemoteConnection:
 
             _LOGGER.debug("forward event: %s", data)
             
-            if self._connection is None:
+            connection = self._connection
+            if connection is None:
                 _LOGGER.error("There is no remote connecion to send send data to")
                 return
             try:
-                await self._connection.send_json(data)
+                await connection.send_json(data)
             except Exception as err:
                 _LOGGER.error("could not send data to remote connection: %s", err)
-                await self._disconnected()
+                # _recv sees the close and reconnects, so it happens only once
+                await connection.close()
 
         def state_changed(entity_id, state, attr):
             """Publish remote state change on local instance."""
+            remote_entity_id = entity_id
             domain, _object_id = split_entity_id(entity_id)
 
             self._all_entity_names.add(entity_id)
@@ -728,12 +755,14 @@ class RemoteConnection:
             domain, object_id = split_entity_id(entity_id)
             attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
             entity_registry = er.async_get(self._hass)
-            entity_registry.async_get_or_create(
+            # The registry has the final say: the id may be taken, or renamed here
+            entity_id = entity_registry.async_get_or_create(
                 domain=domain,
                 platform='remote_homeassistant',
                 unique_id=attr['unique_id'],
                 suggested_object_id=object_id,
-            )
+                config_entry=self._entry,
+            ).entity_id
 
             # Add local customization data
             if DATA_CUSTOMIZE in self._hass.data:
@@ -745,7 +774,7 @@ class RemoteConnection:
                 if attrId == "entity_picture":
                     attr[attrId] = self._full_picture_url(value)
 
-            self._entities.add(entity_id)
+            self._entities[entity_id] = remote_entity_id
             self._hass.states.async_set(entity_id, state, attr)
 
         def fire_event(message):
@@ -760,13 +789,12 @@ class RemoteConnection:
                 data = message["event"]["data"]
                 entity_id = data["entity_id"]
                 if not data["new_state"]:
-                    entity_id = self._prefixed_entity_id(entity_id)
                     # entity was removed in the remote instance
-                    with suppress(ValueError, AttributeError, KeyError):
-                        self._entities.remove(entity_id)
-                    with suppress(ValueError, AttributeError, KeyError):
-                        self._all_entity_names.remove(entity_id)
-                    self._hass.states.async_remove(entity_id)
+                    self._all_entity_names.discard(entity_id)
+                    for local_id, remote_id in list(self._entities.items()):
+                        if remote_id == entity_id:
+                            del self._entities[local_id]
+                            self._hass.states.async_remove(local_id)
                     return
 
                 state = data["new_state"]["state"]
@@ -798,6 +826,13 @@ class RemoteConnection:
                         attributes[attr] = self._full_picture_url(value)
 
                 state_changed(entity_id, state, attributes)
+
+            # Relayed before a drop, but removed from the remote since
+            remote_ids = {entity["entity_id"] for entity in message["result"]}
+            for local_id, remote_id in list(self._entities.items()):
+                if remote_id not in remote_ids:
+                    del self._entities[local_id]
+                    self._hass.states.async_remove(local_id)
 
         self._remove_listener = self._hass.bus.async_listen(
             EVENT_CALL_SERVICE, forward_event
