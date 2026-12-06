@@ -6,6 +6,8 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+  # The release workflow runs the same checks on the commit it tags.
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
