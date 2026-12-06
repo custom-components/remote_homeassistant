@@ -45,12 +45,15 @@ class FakeRemote:
         self.discovery_status = 200  # 404: integration missing on the remote
         self.integration_version: str | None = None  # sent from 4.7 on
         self.answer_html = False  # a login page or a proxy answering instead of Home Assistant
+        self.camera_requests: list[web.Request] = []
+        self.camera_status = 200
         self.answer_pings = True
         self.refuse_calls: str | None = None  # error message for call_service
         self._subscriptions: dict[web.WebSocketResponse, dict[str, int]] = {}
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
         app.router.add_get("/api/websocket", self._websocket)
+        app.router.add_get("/api/camera_proxy/{entity_id}", self._camera_proxy)
         self.server = TestServer(app, host="127.0.0.1")
 
     async def _discovery(self, request: web.Request) -> web.Response:
@@ -72,6 +75,14 @@ class FakeRemote:
         if self.integration_version:
             info["integration_version"] = self.integration_version
         return web.json_response(info)
+
+    async def _camera_proxy(self, request: web.Request) -> web.Response:
+        self.camera_requests.append(request)
+        if request.headers.get("Authorization") != f"Bearer {TOKEN}":
+            return web.Response(status=401)
+        if self.camera_status != 200:
+            return web.Response(status=self.camera_status)
+        return web.Response(body=f"jpeg of {request.match_info['entity_id']}".encode(), content_type="image/jpeg")
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         if not self.available:

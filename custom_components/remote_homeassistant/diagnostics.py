@@ -70,6 +70,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         for item in er.async_get(hass).entities.values()
         if item.platform == DOMAIN and item.unique_id.startswith(prefix)
     ]
+    relayed = [*remote._entities, *(camera.entity_id for camera in remote.cameras.values())]
     info = remote.remote_info or {}
     connected = remote.state == STATE_CONNECTED
     prefixes = sorted({p for key in PREFIXES if (p := entry.options.get(key))}, key=len, reverse=True)
@@ -95,8 +96,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
         },
         "entities": {
             "seen_on_remote": len(remote._all_entity_names),
-            "relayed": len(remote._entities),
-            "relayed_by_domain": dict(Counter(entity_id.split(".")[0] for entity_id in remote._entities)),
+            "relayed": len(relayed),
+            "relayed_by_domain": dict(Counter(entity_id.split(".")[0] for entity_id in relayed)),
             "registered": len(registered),
             # Only meaningful while connected: a drop removes every relayed state.
             "registered_without_state": sorted(
