@@ -23,6 +23,7 @@ try:
 except (ModuleNotFoundError, ImportError):
     # hass 2024.10 or older
     from homeassistant.config import DATA_CUSTOMIZE
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  CONF_DOMAINS, CONF_ENTITIES, CONF_ENTITY_ID,
@@ -697,10 +698,29 @@ class RemoteConnection:
             if connection is None:
                 _LOGGER.error("There is no remote connecion to send send data to")
                 return
+
+            def report_refusal(message):
+                if message.get("success", True):
+                    return
+                error = message.get("error") or {}
+                text = (
+                    f"{data['domain']}.{data['service']} on {', '.join(entity_ids)}: "
+                    f"{error.get('message', error)}"
+                )
+                _LOGGER.warning("%s refused %s", self._entry.title, text)
+                persistent_notification.async_create(
+                    self._hass,
+                    text,
+                    title=f"{self._entry.title} refused a command",
+                    notification_id=f"{DOMAIN}_{self._entry.entry_id}_refused",
+                )
+
+            self._handlers[_id] = report_refusal
             try:
                 await connection.send_json(data)
             except Exception as err:
                 _LOGGER.error("could not send data to remote connection: %s", err)
+                self._handlers.pop(_id, None)
                 # _recv sees the close and reconnects, so it happens only once
                 await connection.close()
 

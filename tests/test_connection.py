@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
+from homeassistant.components import persistent_notification
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
@@ -213,3 +214,25 @@ async def test_renamed_entity_keeps_working_under_its_new_id(hass, remote, confi
     )
     await wait_for(lambda: remote.service_calls)
     assert remote.service_calls[0]["service_data"]["entity_id"] == ["switch.moteur"]
+
+
+async def test_refused_command_is_reported(hass, remote, config_entry, caplog):
+    assert await async_setup_component(hass, "switch", {})
+    remote.states["switch.moteur"] = {"state": "on", "attributes": {}}
+    remote.refuse_calls = "Update already in progress"
+    await _setup(hass, config_entry)
+    await wait_for(lambda: hass.states.get("switch.garage_moteur") is not None)
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.garage_moteur"}, blocking=True
+    )
+    await wait_for(lambda: "Garage refused" in caplog.text)
+    assert (
+        "Garage refused switch.turn_off on switch.moteur: Update already in progress"
+        in caplog.text
+    )
+    notifications = persistent_notification._async_get_or_create_notifications(hass)
+    assert any(
+        "Update already in progress" in n["message"] for n in notifications.values()
+    )
+    assert not _connection(hass, config_entry)._handlers

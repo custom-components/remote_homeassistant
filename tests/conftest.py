@@ -25,6 +25,7 @@ class FakeRemote:
         self.connection_count = 0
         self.available = True
         self.answer_pings = True
+        self.refuse_calls: str | None = None  # error message for call_service
         self._subscriptions: dict[web.WebSocketResponse, int] = {}
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
@@ -81,6 +82,16 @@ class FakeRemote:
             return
         elif kind == "call_service":
             self.service_calls.append(msg)
+            if self.refuse_calls:
+                await ws.send_json(
+                    {
+                        "id": msg_id,
+                        "type": "result",
+                        "success": False,
+                        "error": {"code": "home_assistant_error", "message": self.refuse_calls},
+                    }
+                )
+                return
         await ws.send_json(
             {"id": msg_id, "type": "result", "success": True, "result": result}
         )
