@@ -371,9 +371,12 @@ class RemoteConnection:
             return entity_friendly_name
         return entity_friendly_name
 
-    def _full_picture_url(self, raw_url):
+    def _full_picture_url(self, url):
         # Somehow the icon url can be an array of urls, in that case use the first in the array
-        url = raw_url if isinstance(raw_url, str) else raw_url[0]
+        if isinstance(url, list):
+            url = url[0] if url else None
+        if not isinstance(url, str):
+            return url  # None (#315) or anything else: keep as is
 
         if re.match(r"^https?://", url):
             return url
