@@ -37,6 +37,7 @@ from homeassistant.core import (Context, EventOrigin, HomeAssistant, callback,
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.reload import async_integration_yaml_config
@@ -358,6 +359,7 @@ class RemoteConnection:
         self._unavailable_logged = False
         self._entities = {}  # local entity_id -> remote entity_id
         self._cameras = {}  # remote entity_id -> RemoteCamera
+        self._issues = set()  # local ids of the mirrored remote repairs
         self.add_cameras = None  # set by the camera platform
         self._all_entity_names = set()
         self._handlers = {}  # one reply each, released when it arrives
@@ -401,21 +403,105 @@ class RemoteConnection:
         url = baseURL + url
         return url
  
-    async def async_fetch(self, path, params=None):
-        """GET path from the remote instance, None if it fails."""
+    async def async_api(self, method, path, **kwargs):
+        """Call the REST API of the remote instance, None if it fails."""
         session = async_get_clientsession(self._hass, self._verify_ssl)
         try:
             async with asyncio.timeout(10):
-                response = await session.get(
+                response = await session.request(
+                    method,
                     self._full_picture_url(path),
-                    params=params,
                     headers={"Authorization": f"Bearer {self._access_token}"},
+                    **kwargs,
                 )
                 response.raise_for_status()
+                if response.content_type == "application/json":
+                    return await response.json()
                 return await response.read()
         except (aiohttp.ClientError, TimeoutError) as err:
-            _LOGGER.debug("could not fetch %s from remote instance: %s", path, err)
+            _LOGGER.debug("remote %s %s failed: %s", method, path, err)
             return None
+
+    async def async_fix_issue(self, domain, issue_id):
+        """Run a remote repair that only asks for confirmations, False otherwise."""
+        result = await self.async_api(
+            "post", "/api/repairs/issues/fix", json={"handler": domain, "issue_id": issue_id}
+        )
+        for _ in range(5):  # a confirmation, rarely two
+            if not result or result.get("type") != "form" or result.get("data_schema"):
+                break
+            result = await self.async_api(
+                "post", f"/api/repairs/issues/fix/{result['flow_id']}", json={}
+            )
+        if result and result.get("type") == "form":
+            # it needs answers: leave it to the remote instance
+            await self.async_api("delete", f"/api/repairs/issues/fix/{result['flow_id']}")
+        return bool(result) and result.get("type") == "create_entry"
+
+    async def _async_list_issues(self, message=None):
+        """List the remote repairs; also called on each change of the remote list."""
+        if message is None or message["type"] == "event":
+            await self.call(self._got_issues, "repairs/list_issues")
+
+    async def _got_issues(self, message):
+        if not message.get("success"):
+            return  # the token of a non-admin user cannot list them
+        issues = [i for i in message["result"]["issues"] if not i["ignored"]]
+        if not issues:
+            self._mirror_issues(issues, {})
+            return
+        await self.call(
+            lambda reply: self._mirror_issues(
+                issues, (reply.get("result") or {}).get("resources", {})
+            ),
+            "frontend/get_translations",
+            language=self._hass.config.language,
+            category="issues",
+            integration=sorted({i["issue_domain"] or i["domain"] for i in issues}),
+        )
+
+    @callback
+    def _mirror_issues(self, issues, texts):
+        """Show the remote repairs here, translated by the remote instance."""
+        mirrored = set()
+        for issue in issues:
+            key = (
+                f"component.{issue['issue_domain'] or issue['domain']}"
+                f".issues.{issue['translation_key']}"
+            )
+
+            def text(part, key=key, placeholders=issue["translation_placeholders"] or {}):
+                value = texts.get(f"{key}.{part}", "")
+                for name, sub in placeholders.items():
+                    value = value.replace(f"{{{name}}}", str(sub))
+                return value
+
+            issue_id = f"{self._entry.entry_id}_{issue['domain']}_{issue['issue_id']}"
+            mirrored.add(issue_id)
+            ir.async_create_issue(
+                self._hass,
+                DOMAIN,
+                issue_id,
+                data={
+                    "entry_id": self._entry.entry_id,
+                    "domain": issue["domain"],
+                    "issue_id": issue["issue_id"],
+                },
+                is_fixable=issue["is_fixable"],
+                learn_more_url=issue["learn_more_url"],
+                severity=ir.IssueSeverity(issue["severity"]),
+                translation_key=(
+                    "remote_fixable_issue" if issue["is_fixable"] else "remote_issue"
+                ),
+                translation_placeholders={
+                    "remote": self._entry.title,
+                    "title": text("title") or issue["issue_id"],
+                    "description": text("description"),
+                },
+            )
+        for issue_id in self._issues - mirrored:
+            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+        self._issues = mirrored
 
     @callback
     def _update_camera(self, remote_entity_id, unique_id, state, attr):
@@ -553,6 +639,9 @@ class RemoteConnection:
         for entity in self._entities:
             self._hass.states.async_remove(entity)
         self._entities = {}
+        for issue_id in self._issues:
+            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+        self._issues = set()
         await self.proxy_services.unload()
 
     def _next_id(self):
@@ -900,5 +989,12 @@ class RemoteConnection:
             await self.call(fire_event, "subscribe_events", event_type=event)
 
         await self.call(got_states, "get_states")
+
+        await self.call(
+            self._async_list_issues,
+            "subscribe_events",
+            event_type=ir.EVENT_REPAIRS_ISSUE_REGISTRY_UPDATED,
+        )
+        await self._async_list_issues()
 
         await self.proxy_services.load()

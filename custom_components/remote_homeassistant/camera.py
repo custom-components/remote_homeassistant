@@ -32,6 +32,6 @@ class RemoteCamera(Camera):
 
     async def async_camera_image(self, width=None, height=None):
         params = {k: v for k, v in (("width", width), ("height", height)) if v}
-        return await self._remote.async_fetch(
-            f"/api/camera_proxy/{self._remote_entity_id}", params
+        return await self._remote.async_api(
+            "get", f"/api/camera_proxy/{self._remote_entity_id}", params=params
         )

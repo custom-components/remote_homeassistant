@@ -8,6 +8,7 @@ import pytest
 
 from homeassistant.components import camera, persistent_notification
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 
 from custom_components.remote_homeassistant.const import DOMAIN
@@ -260,3 +261,45 @@ async def test_remote_camera_is_served_locally(hass, remote, config_entry):
 
     await remote.set_state("camera.porte", "unavailable")
     await wait_for(lambda: hass.states.get("camera.garage_porte").state == "unavailable")
+
+
+async def test_remote_repairs_are_mirrored_and_fixed(
+    hass, hass_client, remote, config_entry
+):
+    assert await async_setup_component(hass, "repairs", {})
+    remote.issues = [
+        {
+            "domain": "marketplace",
+            "issue_domain": None,
+            "issue_id": "restart_required",
+            "ignored": False,
+            "is_fixable": True,
+            "learn_more_url": None,
+            "severity": "warning",
+            "translation_key": "restart_required",
+            "translation_placeholders": {"name": "SLZB-06"},
+        }
+    ]
+    remote.translations = {
+        "component.marketplace.issues.restart_required.title": "Restart required for {name}"
+    }
+    await _setup(hass, config_entry)
+    issue_id = f"{config_entry.entry_id}_marketplace_restart_required"
+    registry = ir.async_get(hass)
+    await wait_for(lambda: registry.async_get_issue(DOMAIN, issue_id) is not None)
+    issue = registry.async_get_issue(DOMAIN, issue_id)
+    assert issue.translation_placeholders["remote"] == "Garage"
+    assert issue.translation_placeholders["title"] == "Restart required for SLZB-06"
+    assert issue.is_fixable
+
+    client = await hass_client()
+    response = await client.post(
+        "/api/repairs/issues/fix", json={"handler": DOMAIN, "issue_id": issue_id}
+    )
+    flow = await response.json()
+    assert flow["step_id"] == "confirm"
+    response = await client.post(f"/api/repairs/issues/fix/{flow['flow_id']}", json={})
+    assert (await response.json())["type"] == "create_entry"
+    assert remote.fixed == ["restart_required"]
+    # the remote dropped it: gone here too
+    await wait_for(lambda: registry.async_get_issue(DOMAIN, issue_id) is None)

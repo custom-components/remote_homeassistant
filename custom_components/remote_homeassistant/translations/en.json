@@ -74,5 +74,25 @@
     "abort": {
       "not_supported": "No configuration options supported for a remote node"
     }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}"
+    },
+    "remote_fixable_issue": {
+      "title": "{remote}: {title}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{title}",
+            "description": "{description}\n\nThe repair runs on {remote}. It works from here when it only asks for a confirmation, like a restart."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "This repair needs answers or failed: open the remote instance to fix it."
+        }
+      }
+    }
   }
 }

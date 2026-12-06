@@ -26,11 +26,17 @@ class FakeRemote:
         self.available = True
         self.answer_pings = True
         self.refuse_calls: str | None = None  # error message for call_service
-        self._subscriptions: dict[web.WebSocketResponse, int] = {}
+        self.issues: list[dict] = []
+        self.translations: dict[str, str] = {}
+        self.fixed: list[str] = []
+        self._fixing: dict[str, str] = {}  # flow_id -> issue_id
+        self._subscriptions: dict[web.WebSocketResponse, dict[str, int]] = {}
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
         app.router.add_get("/api/websocket", self._websocket)
         app.router.add_get("/api/camera_proxy/{entity_id}", self._camera_proxy)
+        app.router.add_post("/api/repairs/issues/fix", self._fix_start)
+        app.router.add_post("/api/repairs/issues/fix/{flow_id}", self._fix_confirm)
         self.server = TestServer(app, host="127.0.0.1")
 
     async def _discovery(self, request: web.Request) -> web.Response:
@@ -52,6 +58,22 @@ class FakeRemote:
             body=f"jpeg of {request.match_info['entity_id']}".encode(),
             content_type="image/jpeg",
         )
+
+    async def _fix_start(self, request: web.Request) -> web.Response:
+        if request.headers.get("Authorization") != f"Bearer {TOKEN}":
+            return web.Response(status=401)
+        flow_id = f"flow-{len(self._fixing)}"
+        self._fixing[flow_id] = (await request.json())["issue_id"]
+        return web.json_response(
+            {"type": "form", "flow_id": flow_id, "step_id": "confirm", "data_schema": []}
+        )
+
+    async def _fix_confirm(self, request: web.Request) -> web.Response:
+        issue_id = self._fixing.pop(request.match_info["flow_id"])
+        self.fixed.append(issue_id)
+        self.issues = [i for i in self.issues if i["issue_id"] != issue_id]
+        await self.push_event({"action": "remove"}, "repairs_issue_registry_updated")
+        return web.json_response({"type": "create_entry", "flow_id": request.match_info["flow_id"]})
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         if not self.available:
@@ -80,12 +102,15 @@ class FakeRemote:
         kind, msg_id = msg["type"], msg["id"]
         result = None
         if kind == "subscribe_events":
-            if msg["event_type"] == "state_changed":
-                self._subscriptions[ws] = msg_id
+            self._subscriptions.setdefault(ws, {})[msg["event_type"]] = msg_id
         elif kind == "get_states":
             result = [{"entity_id": e, **s} for e, s in self.states.items()]
         elif kind == "get_services":
             result = {}
+        elif kind == "repairs/list_issues":
+            result = {"issues": self.issues}
+        elif kind == "frontend/get_translations":
+            result = {"resources": self.translations}
         elif kind == "ping":
             await ws.send_json({"id": msg_id, "type": "pong"})
             return
@@ -105,15 +130,17 @@ class FakeRemote:
             {"id": msg_id, "type": "result", "success": True, "result": result}
         )
 
-    async def push_event(self, data: dict) -> None:
-        """Send a state_changed event to every subscribed connection."""
-        for ws, sub_id in list(self._subscriptions.items()):
+    async def push_event(self, data: dict, event_type: str = "state_changed") -> None:
+        """Send an event to every connection subscribed to it."""
+        for ws, subscriptions in list(self._subscriptions.items()):
+            if (sub_id := subscriptions.get(event_type)) is None:
+                continue
             await ws.send_json(
                 {
                     "id": sub_id,
                     "type": "event",
                     "event": {
-                        "event_type": "state_changed",
+                        "event_type": event_type,
                         "data": data,
                         "context": {"id": "x", "user_id": None, "parent_id": None},
                     },
