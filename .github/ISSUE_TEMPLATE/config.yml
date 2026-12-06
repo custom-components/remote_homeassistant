@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting guide
+    url: https://github.com/custom-components/remote_homeassistant/blob/master/docs/troubleshooting.md
+    about: Connection, token, entity and options problems, with their fixes.

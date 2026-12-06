@@ -296,6 +296,19 @@ remote_homeassistant:
 This can also be set up via Options for the integration under
 Configuration -> Integrations.
 
+## Troubleshooting
+
+The most common problems, with their fixes, are in the [troubleshooting guide](docs/troubleshooting.md):
+
+- **Invalid credentials**: wrong or revoked token, a user limited to the local network, an IP banned by the remote, or "Secure" not matching the port.
+- **"You need to install Remote Home Assistant on this host"**: the integration is not loaded on the remote (add it there as "Setup as remote node").
+- **Failed to connect**: host without `http://` or port, 443 behind a proxy or Cloudflare, websockets allowed by the proxy.
+- **Only one of two remotes connects**: a copied remote shares the other's instance ID; delete `.storage/core.uuid` on it and restart.
+- **"… is not a valid option" in the options**: the link must be connected; values the remote no longer has block the form.
+- **Duplicate `_2` entities, entities that cannot be deleted, endless prefixes, missing actions, cameras.**
+
+To report a bug, attach the diagnostics file (4.7 and later: ⋮ next to the remote → Download diagnostics). It leaves out tokens, addresses and instance IDs.
+
 ---
 
 See also the discussion on https://github.com/home-assistant/home-assistant/pull/13876 and https://github.com/home-assistant/architecture/issues/246 for this component

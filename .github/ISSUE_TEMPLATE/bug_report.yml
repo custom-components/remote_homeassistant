@@ -1,0 +1,70 @@
+name: Bug report
+description: Something does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Most problems are already solved in the [troubleshooting guide](https://github.com/custom-components/remote_homeassistant/blob/master/docs/troubleshooting.md).
+        Never paste access tokens, IP addresses or host names: the diagnostics file hides them for you.
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is wrong?
+      options:
+        - The link does not connect, or keeps dropping
+        - Entities are missing, duplicated (_2) or cannot be removed
+        - States or attributes are wrong
+        - Actions on remote entities do not work
+        - The options screen does not save
+        - Cameras or pictures
+        - Installation, update or startup
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened, and what did you expect?
+      description: A few sentences are enough. Say when it started, for example after an update.
+      placeholder: Since the update to 4.7.0 the link drops every few minutes. Before, it stayed connected.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions on both sides
+      description: Home Assistant version in Settings → About, integration version in HACS.
+      value: |
+        Main:   Home Assistant ____ / integration ____
+        Remote: Home Assistant ____ / integration ____
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: How does the main instance reach the remote one?
+      options:
+        - Same local network
+        - VPN (Tailscale, WireGuard, ZeroTier…)
+        - Reverse proxy or tunnel (nginx, Caddy, Cloudflare…)
+        - Home Assistant Cloud (Nabu Casa) address
+        - Port opened on the internet
+        - Other or not sure
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: |
+        From 4.7, on the main instance: Settings → Devices & services → Remote Home-Assistant → ⋮ next to the remote → Download diagnostics. Drag the file here.
+        It holds the versions, the recent link history and your filters, without tokens, addresses or instance IDs.
+      placeholder: Drop the .json file here.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: |
+        Settings → System → Logs, search for remote_homeassistant, copy the lines. Warnings and errors are enough: turn on debug logging only if a maintainer asks for it.
+      render: text
