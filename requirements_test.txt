@@ -1,3 +1,7 @@
 pytest-homeassistant==2026.12.0
 pytest-cov==7.1.0
 pytest-timeout==2.4.0
+# Camera platform: imported by Home Assistant's camera component, present in every Home Assistant install.
+PyTurboJPEG==1.8.3
+av==19.0.2
+numpy==2.3.2

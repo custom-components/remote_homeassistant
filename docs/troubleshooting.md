@@ -252,9 +252,24 @@ services, the integration expects a cache that Home Assistant only creates once 
 
 ## Cameras show no image, pictures are blank
 
-**Why:** relayed cameras are plain states on the main instance, not camera entities, so the live view fails
-(`Camera not found`). Pictures (camera snapshots, people, media artwork) point to the remote: they load only if your
-browser can reach the remote directly, over HTTPS when your dashboard uses HTTPS. Camera support is being worked on
-([#291](https://github.com/custom-components/remote_homeassistant/issues/291)).
+**From 4.7**, a remote camera is a camera entity on the main instance. Its still image and its live view come from the
+remote, through the link, only while someone looks at them; nothing extra goes over the link otherwise.
+- The live view is built from still images, one per second (no HLS or WebRTC stream: the remote does not share
+  its stream source). Several people watching the same camera share the same images.
+- Data: each image costs what the remote's snapshot weighs (often 20 to 300 kB). A dashboard card refreshes every
+  10 seconds while open; a live view pulls one image per second, so a wall tablet left on a live view uses the link
+  all day. On a metered link, use a picture card rather than a live view, and prefer a camera's low-resolution entity.
+- `camera.turn_on`, `turn_off` and motion detection go to the remote camera.
+- Changed in 4.7: `camera.snapshot` now saves the image on the main instance, not on the remote's disk.
+  `camera.record` and `camera.play_stream` no longer reach the remote and fail on the main instance; call them on
+  the remote itself, for example from an automation there.
+- During a drop the camera shows unavailable; a camera removed on the remote shows unavailable and can be deleted.
+- A camera keeps the entity ID it had before 4.7. If a local camera already holds that ID, the remote one gets a
+  `_2` ID and the log says `camera shown as camera.x_2, because camera.x belongs to another entity`: rename one of
+  them in Settings → Entities.
 
-**Workaround:** add the camera directly on the main instance from its own stream, for example through go2rtc.
+**Before 4.7**, relayed cameras are plain states, so the live view fails (`Camera not found`), and pictures load only
+if your browser can reach the remote directly, over HTTPS when your dashboard uses HTTPS. Workaround: add the camera
+directly on the main instance from its own stream, for example through go2rtc.
+
+Pictures of people and media artwork still point to the remote: they load only if your browser can reach it.

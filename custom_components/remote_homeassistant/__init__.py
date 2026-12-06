@@ -60,7 +60,7 @@ from .rest_api import UnsupportedVersion, async_get_discovery_info
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "camera"]
 
 CONF_INSTANCES = "instances"
 CONF_SECURE = "secure"
@@ -319,6 +319,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Unload a config entry."""
+    if entry.entry_id in hass.data[DOMAIN]:
+        await hass.data[DOMAIN][entry.entry_id][CONF_REMOTE_CONNECTION].async_stop()
     unload_ok = all(
         await asyncio.gather(
             *[
@@ -330,7 +332,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
 
     if unload_ok:
         data = hass.data[DOMAIN].pop(entry.entry_id)
-        await data[CONF_REMOTE_CONNECTION].async_stop()
         data[CONF_UNSUB_LISTENER]()
 
     return unload_ok
@@ -397,6 +398,8 @@ class RemoteConnection:
         self._handlers = {}
         self._remove_listener = None
         self.proxy_services = ProxyServices(hass, config_entry, self)
+        self.cameras = {}  # remote entity_id -> RemoteCamera
+        self.add_cameras = None  # set by the camera platform; None: cameras stay plain states
 
         # Logs name the remote by this, not by its title (its location name) or address.
         self.log_name = f"remote {config_entry.entry_id[-6:]}"
@@ -449,6 +452,56 @@ class RemoteConnection:
         url = baseURL + url
         return url
  
+    async def async_fetch(self, path, params=None):
+        """GET path from the remote instance with the link's token; None if it fails."""
+        session = async_get_clientsession(self._hass, self._verify_ssl)
+        try:
+            async with asyncio.timeout(10):
+                response = await session.get(
+                    self._full_picture_url(path),
+                    params=params,
+                    headers={"Authorization": f"Bearer {self._access_token}"},
+                )
+                response.raise_for_status()
+                return await response.read()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug("could not fetch %s from %s: %s", path, self.log_name, self._describe(err))
+            return None
+
+    async def async_call_service(self, domain, service, entity_id):
+        """Call a service on the remote instance for one of its entities."""
+        await self.call(lambda message: None, "call_service", domain=domain, service=service,
+                        service_data={"entity_id": entity_id})
+
+    @callback
+    def _update_camera(self, remote_entity_id, entity_id, unique_id, state, attr):
+        """Relay a remote camera as a local camera entity."""
+        camera = self.cameras.get(remote_entity_id)
+        if camera is None:
+            from .camera import RemoteCamera  # loaded: the platform is set up before the link
+
+            self._keep_camera_id(entity_id, unique_id)
+            camera = self.cameras[remote_entity_id] = RemoteCamera(self, remote_entity_id, unique_id)
+            camera.async_update_from_remote(state, attr)
+            self.add_cameras([camera])
+            return
+        camera.async_update_from_remote(state, attr)
+
+    @callback
+    def _keep_camera_id(self, entity_id, unique_id):
+        """Keep the id 4.6 wrote the camera state to, even when its registry entry says `_2`."""
+        registry = er.async_get(self._hass)
+        registered_id = registry.async_get_entity_id("camera", DOMAIN, unique_id)
+        if registered_id in (None, entity_id) or registry.async_get(registered_id).config_entry_id is not None:
+            return  # new, already right, or set up by 4.7 (where the user may have renamed it)
+        try:
+            registry.async_update_entity(registered_id, new_entity_id=entity_id)
+        except ValueError:
+            _LOGGER.warning(
+                "%s: camera shown as %s, because %s belongs to another entity",
+                self.log_name, self._describe(registered_id), self._describe(entity_id),
+            )
+
     def set_connection_state(self, state):
         """Change current connection state."""
         self.state = state
@@ -619,9 +672,11 @@ class RemoteConnection:
 
     async def _disconnected(self, reason=None):
         self._note("disconnected", reason)
-        # Remove all published entries
+        # Remove all published entries; cameras are entities, they show unavailable instead.
         for entity in self._entities:
             self._hass.states.async_remove(entity)
+        for camera in self.cameras.values():
+            camera.async_set_unavailable()
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
             try:
@@ -794,6 +849,7 @@ class RemoteConnection:
 
         def state_changed(entity_id, state, attr):
             """Publish remote state change on local instance."""
+            remote_entity_id = entity_id
             domain, _object_id = split_entity_id(entity_id)
 
             self._all_entity_names.add(entity_id)
@@ -866,6 +922,9 @@ class RemoteConnection:
                 if attrId == "entity_picture":
                     attr[attrId] = self._full_picture_url(value)
 
+            if domain == "camera" and self.add_cameras is not None:
+                self._update_camera(remote_entity_id, entity_id, attr["unique_id"], state, attr)
+                return
             self._entities.add(entity_id)
             self._hass.states.async_set(entity_id, state, attr)
 
@@ -881,13 +940,18 @@ class RemoteConnection:
                 data = message["event"]["data"]
                 entity_id = data["entity_id"]
                 if not data["new_state"]:
+                    camera = self.cameras.pop(entity_id, None)
                     entity_id = self._prefixed_entity_id(entity_id)
                     # entity was removed in the remote instance
                     with suppress(ValueError, AttributeError, KeyError):
                         self._entities.remove(entity_id)
                     with suppress(ValueError, AttributeError, KeyError):
                         self._all_entity_names.remove(entity_id)
-                    self._hass.states.async_remove(entity_id)
+                    if camera is not None:
+                        if camera.hass is not None:
+                            self._hass.async_create_task(camera.async_remove())
+                    else:
+                        self._hass.states.async_remove(entity_id)
                     return
 
                 state = data["new_state"]["state"]
