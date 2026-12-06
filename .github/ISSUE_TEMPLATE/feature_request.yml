@@ -1,0 +1,20 @@
+name: Feature request
+description: Something the integration cannot do yet.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Look through the [open requests](https://github.com/custom-components/remote_homeassistant/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement) first, and add a 👍 to the one you need: the most wanted ones come first.
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: The need rather than the solution, for example what you want to see or control, and on which instance.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you manage today?
+      description: Your workaround, or why there is none.
