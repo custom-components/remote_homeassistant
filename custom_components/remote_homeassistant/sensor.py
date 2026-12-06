@@ -21,7 +21,7 @@ class ConnectionStatusSensor(Entity):
         self._state = None
         self._entry = config_entry
 
-        proto = 'http' if config_entry.data.get(CONF_SECURE) else 'https'
+        proto = 'https' if config_entry.data.get(CONF_SECURE) else 'http'
         host = config_entry.data[CONF_HOST]
         port = config_entry.data[CONF_PORT]
         self._attr_name = f"Remote connection to {host}:{port}"
