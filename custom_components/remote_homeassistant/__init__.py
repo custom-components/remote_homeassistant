@@ -256,15 +256,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             CONF_UNSUB_LISTENER: entry.add_update_listener(_update_listener),
         }
 
-        async def setup_components_and_platforms():
-            """Set up platforms and initiate connection."""
-            for domain in entry.options.get(CONF_LOAD_COMPONENTS, []):
-                hass.async_create_task(async_setup_component(hass, domain, {}))
+        for domain in entry.options.get(CONF_LOAD_COMPONENTS, []):
+            hass.async_create_task(async_setup_component(hass, domain, {}))
 
-            await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-            await remote.async_connect()
-
-        hass.async_create_task(setup_components_and_platforms())
+        # Awaited here: since 2026.12, Home Assistant raises when a forward started
+        # during setup ends after it, and the link would then never connect.
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        hass.async_create_task(remote.async_connect())
 
         return True
 
