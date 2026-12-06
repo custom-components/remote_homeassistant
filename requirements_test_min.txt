@@ -1,0 +1,4 @@
+# Oldest Home Assistant declared in hacs.json: 2024.12 (pytest-homeassistant-custom-component 0.13.192).
+pytest-homeassistant-custom-component==0.13.192
+# The pycares Home Assistant 2024.12 shipped with; 5.x starts a thread the old test plugin rejects.
+pycares==4.4.0

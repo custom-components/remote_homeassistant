@@ -1,0 +1,51 @@
+name: Weekly
+
+# Early warning between releases: CI pins Home Assistant, this run takes the
+# newest one, so a change in Home Assistant shows up before users update to it.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  latest-home-assistant:
+    name: Tests on the newest Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install requirements with the newest pytest-homeassistant
+        run: |
+          pip install -r requirements_test.txt
+          pip install --upgrade pytest-homeassistant
+          python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
+      - name: Tests suite
+        id: tests
+        run: pytest --durations=10
+      - name: Hassfest with its newest rules
+        id: hassfest
+        if: always()
+        uses: home-assistant/actions/hassfest@master
+      - name: HACS validation with its newest rules
+        id: hacs
+        if: always()
+        uses: hacs/action@main
+        with:
+          category: integration
+      - name: Open an issue
+        if: failure() && (steps.tests.outcome == 'failure' || steps.hassfest.outcome == 'failure' || steps.hacs.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create home-assistant-latest --color FBCA04 --description "Fails on the newest Home Assistant" --force
+          if [ "$(gh issue list --state open --label home-assistant-latest --json number --jq length)" = "0" ]; then
+            gh issue create --title "Fails on the newest Home Assistant" --label home-assistant-latest \
+              --body "The weekly run on the newest Home Assistant failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

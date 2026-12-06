@@ -1,0 +1,63 @@
+"""Commands sent from the main instance to the remote one."""
+from __future__ import annotations
+
+import pytest
+from homeassistant.exceptions import HomeAssistantError
+
+try:
+    from pytest_homeassistant.common import async_mock_service
+except ImportError:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+from .conftest import setup_entry, wait_for
+
+
+async def _connected(hass, remote, config_entry, **options):
+    remote.states["light.desk"] = {"state": "off", "attributes": {}}
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, **options})
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.states.get("light.garage_desk") is not None)
+
+
+async def test_call_on_a_relayed_entity_goes_to_the_remote(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry)
+    local = async_mock_service(hass, "light", "turn_on")
+
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": ["light.garage_desk", "light.kitchen"], "brightness": 80}, blocking=True
+    )
+    await wait_for(lambda: remote.service_calls)
+
+    call = remote.service_calls[0]
+    assert (call["domain"], call["service"]) == ("light", "turn_on")
+    assert call["service_data"] == {"entity_id": ["light.desk"], "brightness": 80}
+    assert len(local) == 1  # the local service still runs for the local entity
+
+
+async def test_call_on_local_entities_stays_local(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry)
+    async_mock_service(hass, "light", "turn_on")
+
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.kitchen"}, blocking=True)
+    await hass.services.async_call("light", "turn_on", {}, blocking=True)
+    await remote.set_state("light.desk", "on")  # round trip: earlier messages are handled
+    await wait_for(lambda: hass.states.get("light.garage_desk").state == "on")
+    assert remote.service_calls == []
+
+
+async def test_proxy_service_runs_on_the_remote(hass, remote, config_entry):
+    remote.services = {"script": {"restart_pump": {"name": "Restart pump", "fields": {}}}}
+    await _connected(hass, remote, config_entry, services=["script.restart_pump"])
+    await wait_for(lambda: hass.services.has_service("script", "garage_restart_pump"))
+
+    await hass.services.async_call("script", "garage_restart_pump", {"delay": 5}, blocking=True)
+    call = remote.service_calls[0]
+    assert (call["domain"], call["service"], call["service_data"]) == ("script", "restart_pump", {"delay": 5})
+
+    remote.refuse_calls = "Script is already running"
+    with pytest.raises(HomeAssistantError, match="already running"):
+        await hass.services.async_call("script", "garage_restart_pump", {}, blocking=True)
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    assert not hass.services.has_service("script", "garage_restart_pump")
