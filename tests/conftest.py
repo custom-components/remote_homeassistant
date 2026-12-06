@@ -30,6 +30,7 @@ class FakeRemote:
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
         app.router.add_get("/api/websocket", self._websocket)
+        app.router.add_get("/api/camera_proxy/{entity_id}", self._camera_proxy)
         self.server = TestServer(app, host="127.0.0.1")
 
     async def _discovery(self, request: web.Request) -> web.Response:
@@ -42,6 +43,14 @@ class FakeRemote:
                 "ha_version": "2026.12.0",
                 "installation_type": "test",
             }
+        )
+
+    async def _camera_proxy(self, request: web.Request) -> web.Response:
+        if request.headers.get("Authorization") != f"Bearer {TOKEN}":
+            return web.Response(status=401)
+        return web.Response(
+            body=f"jpeg of {request.match_info['entity_id']}".encode(),
+            content_type="image/jpeg",
         )
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:

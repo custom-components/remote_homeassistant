@@ -56,7 +56,7 @@ from .rest_api import UnsupportedVersion, async_get_discovery_info
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "camera"]
 
 CONF_INSTANCES = "instances"
 CONF_SECURE = "secure"
@@ -357,6 +357,8 @@ class RemoteConnection:
         self._is_stopping = False
         self._unavailable_logged = False
         self._entities = {}  # local entity_id -> remote entity_id
+        self._cameras = {}  # remote entity_id -> RemoteCamera
+        self.add_cameras = None  # set by the camera platform
         self._all_entity_names = set()
         self._handlers = {}  # one reply each, released when it arrives
         self._event_handlers = {}  # subscriptions, kept until disconnect
@@ -399,6 +401,37 @@ class RemoteConnection:
         url = baseURL + url
         return url
  
+    async def async_fetch(self, path, params=None):
+        """GET path from the remote instance, None if it fails."""
+        session = async_get_clientsession(self._hass, self._verify_ssl)
+        try:
+            async with asyncio.timeout(10):
+                response = await session.get(
+                    self._full_picture_url(path),
+                    params=params,
+                    headers={"Authorization": f"Bearer {self._access_token}"},
+                )
+                response.raise_for_status()
+                return await response.read()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug("could not fetch %s from remote instance: %s", path, err)
+            return None
+
+    @callback
+    def _update_camera(self, remote_entity_id, unique_id, state, attr):
+        """Relay a remote camera as a local camera entity."""
+        camera = self._cameras.get(remote_entity_id)
+        if camera is None:
+            # loaded by then: the camera platform is set up before the link
+            from .camera import RemoteCamera
+
+            camera = RemoteCamera(self, remote_entity_id, unique_id)
+            self._cameras[remote_entity_id] = camera
+            camera.async_update_from_remote(state, attr)
+            self.add_cameras([camera])
+            return
+        camera.async_update_from_remote(state, attr)
+
     @callback
     def async_start_task(self, coro):
         """Run coro as a task of the config entry: cancelled when it unloads."""
@@ -556,6 +589,8 @@ class RemoteConnection:
             return
         entity_id = event.data["entity_id"]
         self._entities[entity_id] = self._entities.pop(old_entity_id)
+        if self._entities[entity_id] in self._cameras:
+            return  # a real entity: its platform moves the state
         if state := self._hass.states.get(old_entity_id):
             self._hass.states.async_remove(old_entity_id)
             self._hass.states.async_set(entity_id, state.state, state.attributes)
@@ -795,6 +830,9 @@ class RemoteConnection:
                     attr[attrId] = self._full_picture_url(value)
 
             self._entities[entity_id] = remote_entity_id
+            if domain == "camera" and self.add_cameras is not None:
+                self._update_camera(remote_entity_id, attr["unique_id"], state, attr)
+                return
             self._hass.states.async_set(entity_id, state, attr)
 
         def fire_event(message):

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from homeassistant.components import persistent_notification
+from homeassistant.components import camera, persistent_notification
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
@@ -236,3 +236,27 @@ async def test_refused_command_is_reported(hass, remote, config_entry, caplog):
         "Update already in progress" in n["message"] for n in notifications.values()
     )
     assert not _connection(hass, config_entry)._handlers
+
+
+async def test_remote_camera_is_served_locally(hass, remote, config_entry):
+    remote.states["camera.porte"] = {
+        "state": "idle",
+        "attributes": {
+            "friendly_name": "Porte",
+            "access_token": "remote-secret",
+            "entity_picture": "/api/camera_proxy/camera.porte?token=remote-secret",
+        },
+    }
+    await _setup(hass, config_entry)
+    await wait_for(lambda: hass.states.get("camera.garage_porte") is not None)
+
+    state = hass.states.get("camera.garage_porte")
+    assert state.state == "idle"
+    assert state.attributes["friendly_name"] == "Porte"
+    # a local camera: the local token and proxy, not the remote ones
+    assert "remote-secret" not in str(state.attributes)
+    image = await camera.async_get_image(hass, "camera.garage_porte")
+    assert image.content == b"jpeg of camera.porte"
+
+    await remote.set_state("camera.porte", "unavailable")
+    await wait_for(lambda: hass.states.get("camera.garage_porte").state == "unavailable")
