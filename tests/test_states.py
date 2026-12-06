@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.remote_homeassistant.const import DOMAIN
@@ -29,6 +30,18 @@ async def test_prefixes_and_registry_entry(hass, remote, config_entry):
     assert entry.platform == DOMAIN
     assert entry.unique_id == f"{UNIQUE_PREFIX}_light.garage_desk"
     assert entry.original_name == "Garage Desk"
+
+
+async def test_device_page_links_to_the_remote_with_its_scheme(hass, remote, config_entry):
+    """https only when the link is secure: the fixture's link is plain http."""
+    await setup_entry(hass, config_entry)
+
+    def urls():
+        devices = dr.async_entries_for_config_entry(dr.async_get(hass), config_entry.entry_id)
+        return [d.configuration_url for d in devices if d.configuration_url]
+
+    await wait_for(urls)
+    assert urls() == [f"http://127.0.0.1:{remote.server.port}"]
 
 
 async def test_include_and_exclude(hass, remote, config_entry):
@@ -81,7 +94,6 @@ async def test_threshold_filter(hass, remote, config_entry):
     assert seen == ["13"]
 
 
-@pytest.mark.xfail(strict=True, reason="Fixed by #401: a bound of 0 is ignored", raises=AssertionError)
 async def test_threshold_filter_at_zero(hass, remote, config_entry):
     remote.states["sensor.temp"] = {"state": "12", "attributes": {}}
     remote.states["sensor.power"] = {"state": "900", "attributes": {}}

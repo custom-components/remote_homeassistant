@@ -873,7 +873,7 @@ class RemoteConnection:
                     if f[CONF_UNIT_OF_MEASUREMENT] != attr[CONF_UNIT_OF_MEASUREMENT]:
                         continue
                 try:
-                    if f[CONF_BELOW] and float(state) < f[CONF_BELOW]:
+                    if f[CONF_BELOW] is not None and float(state) < f[CONF_BELOW]:
                         _LOGGER.info(
                             "%s: ignoring state '%s', because below '%s'",
                             entity_id,
@@ -881,7 +881,7 @@ class RemoteConnection:
                             f[CONF_BELOW],
                         )
                         return
-                    if f[CONF_ABOVE] and float(state) > f[CONF_ABOVE]:
+                    if f[CONF_ABOVE] is not None and float(state) > f[CONF_ABOVE]:
                         _LOGGER.info(
                             "%s: ignoring state '%s', because above '%s'",
                             entity_id,
