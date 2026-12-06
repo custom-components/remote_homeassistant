@@ -7,6 +7,7 @@ What changes in each version, as Home Assistant shows it when updating. Older ve
 ### Fixes
 
 - **The options can be saved again** when they hold an entity, a domain or an action the remote no longer has ("… is not a valid option", #362). The lists now also accept a value typed by hand.
+- An action typed by hand without its domain (`restart_pump` instead of `script.restart_pump`) is skipped with a warning in the log. It used to stop the states from being relayed.
 - The "Remote instance" entry of a remote node can be reloaded and removed without an error.
 - The states of the connection sensor are translated again (English, German, Portuguese, Slovak).
 

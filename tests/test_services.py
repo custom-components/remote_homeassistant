@@ -61,3 +61,13 @@ async def test_proxy_service_runs_on_the_remote(hass, remote, config_entry):
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert not hass.services.has_service("script", "garage_restart_pump")
+
+
+async def test_a_service_without_domain_is_skipped(hass, remote, config_entry, caplog):
+    remote.services = {"script": {"open_gate": {}}}
+    await _connected(hass, remote, config_entry, services=["restart_pump", "script.open_gate"])
+    await wait_for(lambda: hass.services.has_service("script", "garage_open_gate"))
+
+    assert "ignoring the service 'restart_pump'" in caplog.text
+    await remote.set_state("light.desk", "on")
+    await wait_for(lambda: hass.states.get("light.garage_desk").state == "on")

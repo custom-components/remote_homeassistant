@@ -1,6 +1,7 @@
 """Support for proxy services."""
 from __future__ import annotations
 import asyncio
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -8,6 +9,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
 from .const import CONF_SERVICE_PREFIX, CONF_SERVICES, SERVICE_CALL_LIMIT
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ProxyServices:
@@ -57,6 +60,9 @@ class ProxyServices:
 
         description_cache = self.hass.data[SERVICE_DESCRIPTION_CACHE]
         for service in self.entry.options.get(CONF_SERVICES, []):
+            if service.count(".") != 1:  # free text in the options form
+                _LOGGER.warning("%s: ignoring the service %r, expected domain.service", self.entry.title, service)
+                continue
             domain, service_name = service.split(".")
             service = service_prefix + service_name
 
