@@ -182,7 +182,20 @@ async def test_logs_hold_no_address_token_location_or_code(hass, remote, config_
     assert "received event state_changed person.anna" in text  # debug was on
     assert f"failed to fetch instance info from {_remote(hass, config_entry).log_name}: ApiProblem: HTTP 503" in text
     assert not _leaks(text)
+    assert "forward alarm_control_panel.alarm_disarm to alarm_control_panel.house" in text
     assert not [value for value in ("48.85", "4321", "192_168_1_10") if value in text]
+
+
+async def test_debug_logging_turned_on_while_connected(hass, remote, config_entry, caplog):
+    """Users turn it on from the integration page once the problem shows, not before setup."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+
+    caplog.set_level(logging.DEBUG, logger="custom_components.remote_homeassistant")
+    await remote.set_state("switch.pump", "off")
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
+    assert "received event state_changed switch.pump" in _our_logs(caplog)
 
 
 async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog):
@@ -208,6 +221,7 @@ async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog)
         ),
         (OSError("Cannot connect to host myhome.duckdns.org:443"), "Myhome.duckdns.org", "OSError: Cannot connect to host <host>:443"),
         (OSError("url='wss://xn--bcher-kva.example/api'"), "bücher.example", "OSError: url='wss://<host>/api'"),
+        (OSError("Cannot connect to host xn--fa-hia.invalid:8123"), "faß.invalid", "OSError: Cannot connect to host <host>:8123"),
         (OSError("WSServerHandshakeError from ha:8123"), "ha", "OSError: WSServerHandshakeError from <host>:8123"),
         (aiohttp.WSServerHandshakeError(None, (), status=403), "ha", "WSServerHandshakeError"),  # str() raises
         (OSError("No route to fd7a:115c:a1e0::1 at 12:30:45."), None, "OSError: No route to <ip> at 12:30:45."),

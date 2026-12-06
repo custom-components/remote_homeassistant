@@ -17,6 +17,7 @@ from collections import Counter, deque
 from contextlib import suppress
 
 import aiohttp
+import yarl
 from aiohttp import ClientWebSocketResponse
 import homeassistant.components.websocket_api.auth as api
 import homeassistant.helpers.config_validation as cv
@@ -167,7 +168,9 @@ def describe_error(err, host):
     if host:
         names = {host}
         with suppress(UnicodeError):
-            names.add(host.encode("idna").decode())  # aiohttp lowercases and punycodes the host
+            names.add(host.encode("idna").decode())
+        with suppress(UnicodeError, ValueError):
+            names.add(yarl.URL.build(scheme="http", host=host).raw_host)  # the spelling aiohttp writes
         for name in names:
             text = re.sub(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", "<host>", text, flags=re.IGNORECASE)
 
@@ -637,7 +640,6 @@ class RemoteConnection:
             asyncio.ensure_future(self.async_connect())
 
     async def _recv(self):
-        debug = _LOGGER.isEnabledFor(logging.DEBUG)
         reason = "closed"
         while self._connection is not None and not self._connection.closed:
             try:
@@ -678,7 +680,7 @@ class RemoteConnection:
                 reason = "empty message"
                 break
 
-            if debug:
+            if _LOGGER.isEnabledFor(logging.DEBUG):  # can be turned on while connected
                 # Type and entity only: states hold locations, codes and other private data.
                 event = message.get("event") or {}
                 _LOGGER.debug(
@@ -773,7 +775,13 @@ class RemoteConnection:
             data = {"id": _id, "type": event.event_type, **event_data}
 
             # Not the service data: it can hold alarm codes or messages.
-            _LOGGER.debug("forward %s.%s to %s", event_data.get("domain"), event_data.get("service"), sorted(entity_ids))
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug(
+                    "forward %s.%s to %s",
+                    event_data.get("domain"),
+                    event_data.get("service"),
+                    describe_error(", ".join(sorted(entity_ids)), None),
+                )
             
             if self._connection is None:
                 _LOGGER.error("There is no remote connecion to send send data to")
