@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import logging
 
+import aiohttp
 import pytest
+from homeassistant import config_entries
 from homeassistant.helpers import entity_registry as er
 
 try:
@@ -19,15 +21,28 @@ from custom_components.remote_homeassistant.diagnostics import (
     host_kind,
 )
 
-from .conftest import REMOTE_UUID, TOKEN, connection_state, setup_entry, state_of, wait_for
+from .conftest import REMOTE_UUID, TOKEN, cancel_retry_loops, connection_state, setup_entry, state_of, wait_for
 
-PRIVATE = ("127.0.0.1", TOKEN, REMOTE_UUID, REMOTE_UUID[:16], "Garage")
+# The remote's title and prefixes are "Garage" / "garage_": a place name, like a family name would be.
+PRIVATE = ("127.0.0.1", TOKEN.lower(), REMOTE_UUID, REMOTE_UUID[:16], "garage")
+
+
+def _leaks(text):
+    return [value for value in PRIVATE if value in text.lower()]
+
+
+def _our_logs(caplog):
+    records = [r for r in caplog.records if r.name.startswith("custom_components.remote_homeassistant")]
+    return "\n".join(logging.Formatter().format(r) for r in records)
+
+
+def _remote(hass, config_entry):
+    return hass.data[DOMAIN][config_entry.entry_id]["remote_connection"]
 
 
 async def _diagnostics(hass, config_entry):
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
-    text = json.dumps(diagnostics)  # what Home Assistant writes to the file
-    assert not [value for value in PRIVATE if value in text]
+    assert not _leaks(json.dumps(diagnostics))  # what Home Assistant writes to the file
     return diagnostics
 
 
@@ -39,19 +54,25 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
     hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "services": ["script.restart"]})
     await setup_entry(hass, config_entry)
     await wait_for(lambda: hass.services.has_service("script", "garage_restart") and state_of(hass, "light.garage_desk"))
+    await remote.drop()  # services are registered again at each connection
+    await wait_for(lambda: remote.connection_count == 2 and state_of(hass, "light.garage_desk"))
 
     diagnostics = await _diagnostics(hass, config_entry)
+    assert diagnostics["log_name"] == f"remote {config_entry.entry_id[-6:]}"
     assert diagnostics["connection"]["host"] == "**REDACTED**"
     assert diagnostics["connection"]["host_kind"] == "loopback ip"
+    assert diagnostics["options"]["entity_prefix"] == "**REDACTED**"
     assert diagnostics["remote"] == {
         "ha_version": "2024.1.0",
         "installation_type": "Home Assistant OS",
         "integration_version": "before 4.7",
+        "checked": diagnostics["remote"]["checked"],
     }
+    assert diagnostics["remote"]["checked"].endswith("+00:00")
     assert diagnostics["link"]["state"] == "connected"
-    assert [item["event"] for item in diagnostics["link"]["history"]] == ["connected"]
     assert diagnostics["entities"]["relayed_by_domain"] == {"switch": 1, "light": 1}
-    assert diagnostics["proxy_services"] == ["script.garage_restart"]
+    assert diagnostics["entities"]["registered_without_state"] == []
+    assert diagnostics["proxy_services"] == ["script.<prefix>restart"]
 
 
 async def test_diagnostics_tell_why_the_link_dropped(hass, remote, config_entry):
@@ -73,18 +94,61 @@ async def test_diagnostics_tell_why_the_link_dropped(hass, remote, config_entry)
     assert diagnostics["remote"]["integration_version"] == "4.7.0"
 
 
+async def test_unreachable_remote_is_described_without_its_address(hass, remote, config_entry, caplog):
+    await remote.server.close()
+    await setup_entry(hass, config_entry)
+    connection = _remote(hass, config_entry)
+    await wait_for(lambda: connection.event_counts["discovery_failed"] >= 2)
+    try:
+        diagnostics = await _diagnostics(hass, config_entry)
+        assert diagnostics["entities"]["registered_without_state"] is None  # nothing to compare while down
+        assert "<host>" in diagnostics["link"]["history"][0]["detail"]
+        logs = _our_logs(caplog)
+        assert f"failed to connect to {connection.log_name}: " in logs
+        assert not _leaks(logs)
+    finally:
+        await cancel_retry_loops()
+
+
+async def test_an_unexpected_websocket_error_does_not_kill_the_link(hass, remote, config_entry):
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+
+    connection = _remote(hass, config_entry)._connection
+    receive = connection.receive
+    errors = [aiohttp.WSMessage(aiohttp.WSMsgType.ERROR, RuntimeError("boom"), None)]
+
+    async def _receive(*args, **kwargs):
+        if not errors:
+            return await receive(*args, **kwargs)
+        await connection.close()  # aiohttp closes the socket before handing out an ERROR message
+        return errors.pop()
+
+    connection.receive = _receive
+    await remote.set_state("switch.pump", "off")  # wakes the pending receive; the next one fails
+    await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")
+    history = (await _diagnostics(hass, config_entry))["link"]["history"]
+    assert {"event": "disconnected", "detail": "RuntimeError: boom"}.items() <= history[1].items()
+
+
 async def test_diagnostics_show_entities_under_another_id(hass, remote, config_entry):
     """What #363 and the `_2` reports need, without asking the user for screenshots."""
     registry = er.async_get(hass)
     registry.async_get_or_create("switch", DOMAIN, f"{REMOTE_UUID[:16]}_switch.garage_pump", suggested_object_id="garage_pump")
     registry.async_update_entity("switch.garage_pump", new_entity_id="switch.pool_pump")
+    registry.async_get_or_create(
+        "switch", DOMAIN, f"{REMOTE_UUID[:16]}_switch.garage_old", suggested_object_id="garage_old",
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
 
     entities = (await _diagnostics(hass, config_entry))["entities"]
-    assert entities["registered_under_another_id"] == ["switch.garage_pump -> switch.pool_pump"]
-    assert entities["registered_without_state"] == ["switch.pool_pump"]
+    assert entities["registered_under_another_id"] == ["switch.<prefix>pump -> switch.pool_pump"]
+    assert entities["registered_without_state"] == ["switch.pool_pump"]  # the disabled one has no state by choice
+    assert entities["disabled"] == ["switch.<prefix>old"]
 
 
 async def test_remote_node_diagnostics(hass):
@@ -97,6 +161,7 @@ async def test_logs_hold_no_address_token_location_or_code(hass, remote, config_
     caplog.set_level(logging.DEBUG, logger="custom_components.remote_homeassistant")
     remote.states["person.anna"] = {"state": "home", "attributes": {"latitude": 48.85661, "longitude": 2.35222}}
     remote.states["alarm_control_panel.house"] = {"state": "armed_away", "attributes": {}}
+    remote.states["binary_sensor.192_168_1_10"] = {"state": "on", "attributes": {}}  # a ping entity
     await setup_entry(hass, config_entry)
     await wait_for(lambda: hass.states.get("alarm_control_panel.garage_house") is not None)
 
@@ -106,35 +171,54 @@ async def test_logs_hold_no_address_token_location_or_code(hass, remote, config_
     )
     await wait_for(lambda: remote.service_calls)
     await remote.set_state("person.anna", "away", latitude=48.86000, longitude=2.35000)
+    await remote.set_state("binary_sensor.192_168_1_10", "off")
     remote.available = False
     await remote.drop()
     await wait_for(lambda: remote.discovery_count >= 3)
     remote.available = True
     await wait_for(lambda: remote.connection_count == 2)
 
-    ours = [r for r in caplog.records if r.name.startswith("custom_components.remote_homeassistant")]
-    text = "\n".join(logging.Formatter().format(r) for r in ours)
+    text = _our_logs(caplog)
     assert "received event state_changed person.anna" in text  # debug was on
-    assert "failed to fetch instance info from Garage: ApiProblem: HTTP 503" in text
-    assert not [value for value in ("127.0.0.1", TOKEN, REMOTE_UUID, "48.85", "4321") if value in text]
+    assert f"failed to fetch instance info from {_remote(hass, config_entry).log_name}: ApiProblem: HTTP 503" in text
+    assert not _leaks(text)
+    assert not [value for value in ("48.85", "4321", "192_168_1_10") if value in text]
+
+
+async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog):
+    """A login page or a proxy answers instead of Home Assistant."""
+    remote.answer_html = True
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": "Add a remote node"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN, "max_message_size": 1024, "secure": False, "verify_ssl": False},
+    )
+    assert result["errors"] == {"base": "api_problem"}
+    assert not _leaks(_our_logs(caplog))
 
 
 @pytest.mark.parametrize(
-    ("error", "expected"),
+    ("error", "host", "expected"),
     [
         (
             OSError("Cannot connect to host 100.64.1.2:8123 ssl:default [Connect call failed ('100.64.1.2', 8123)]"),
+            "garage.example.org",
             "OSError: Cannot connect to host <ip>:8123 ssl:default [Connect call failed ('<ip>', 8123)]",
         ),
-        (OSError("[Errno -2] Name does not resolve: garage.example.org"), "OSError: [Errno -2] Name does not resolve: <host>"),
-        (OSError("No route to fd7a:115c:a1e0::1 at 12:30:45."), "OSError: No route to <ip> at 12:30:45."),
-        (OSError("Version 2026.12.1 refused 10.0.0.2."), "OSError: Version 2026.12.1 refused <ip>."),
-        (TimeoutError(), "TimeoutError"),
-        ("close, code 1006", "close, code 1006"),
+        (OSError("Cannot connect to host myhome.duckdns.org:443"), "Myhome.duckdns.org", "OSError: Cannot connect to host <host>:443"),
+        (OSError("url='wss://xn--bcher-kva.example/api'"), "bücher.example", "OSError: url='wss://<host>/api'"),
+        (OSError("WSServerHandshakeError from ha:8123"), "ha", "OSError: WSServerHandshakeError from <host>:8123"),
+        (aiohttp.WSServerHandshakeError(None, (), status=403), "ha", "WSServerHandshakeError"),  # str() raises
+        (OSError("No route to fd7a:115c:a1e0::1 at 12:30:45."), None, "OSError: No route to <ip> at 12:30:45."),
+        (OSError("Version 2026.12.1 refused 10.0.0.2."), None, "OSError: Version 2026.12.1 refused <ip>."),
+        ("binary_sensor.192_168_1_10 and sensor.s1_2", None, "binary_sensor.<ip> and sensor.s1_2"),
+        (TimeoutError(), None, "TimeoutError"),
+        ("close, code 1006", None, "close, code 1006"),
     ],
 )
-def test_errors_are_described_without_addresses(error, expected):
-    assert describe_error(error, "garage.example.org") == expected
+def test_errors_are_described_without_addresses(error, host, expected):
+    assert describe_error(error, host) == expected
 
 
 @pytest.mark.parametrize(

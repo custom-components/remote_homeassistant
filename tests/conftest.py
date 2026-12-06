@@ -44,6 +44,7 @@ class FakeRemote:
         self.available = True
         self.discovery_status = 200  # 404: integration missing on the remote
         self.integration_version: str | None = None  # sent from 4.7 on
+        self.answer_html = False  # a login page or a proxy answering instead of Home Assistant
         self.answer_pings = True
         self.refuse_calls: str | None = None  # error message for call_service
         self._subscriptions: dict[web.WebSocketResponse, dict[str, int]] = {}
@@ -60,6 +61,8 @@ class FakeRemote:
             return web.Response(status=401)
         if self.discovery_status != 200:
             return web.Response(status=self.discovery_status)
+        if self.answer_html:
+            return web.Response(text="<html>Log in</html>", content_type="text/html")
         info = {
             "uuid": REMOTE_UUID,
             "location_name": "Garage",

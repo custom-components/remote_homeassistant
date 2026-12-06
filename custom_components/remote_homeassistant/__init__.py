@@ -147,31 +147,47 @@ HEARTBEAT_TIMEOUT = 5
 INTERNALLY_USED_EVENTS = [EVENT_STATE_CHANGED]
 
 _IP_CANDIDATE = re.compile(r"[0-9A-Fa-f:.]{3,}")
+_IP_IN_ID = re.compile(r"(?<!\d)\d{1,3}(?:_\d{1,3}){3}(?!\d)")  # binary_sensor.192_168_1_10
 
 
 def describe_error(err, host):
     """An error as text for logs and diagnostics, without the remote's address.
 
-    Users paste these lines in public issues.
+    Users paste these lines in public issues. Called from error handlers of the
+    connection loop: it must never raise.
     """
     if isinstance(err, BaseException):
-        text = f"{type(err).__name__}: {err}" if str(err) else type(err).__name__
+        try:
+            message = str(err)
+        except Exception:  # pylint: disable=broad-except
+            message = ""  # some aiohttp errors cannot print themselves
+        text = f"{type(err).__name__}: {message}" if message else type(err).__name__
     else:
         text = str(err)
     if host:
-        text = text.replace(host, "<host>")
+        names = {host}
+        with suppress(UnicodeError):
+            names.add(host.encode("idna").decode())  # aiohttp lowercases and punycodes the host
+        for name in names:
+            text = re.sub(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", "<host>", text, flags=re.IGNORECASE)
 
     def _hide(match):
         candidate = match.group()
         for value in (candidate, candidate.rstrip("."), candidate.rsplit(":", 1)[0]):
-            try:
-                ipaddress.ip_address(value)
-            except ValueError:
-                continue
-            return "<ip>" + candidate[len(value):]
+            if _is_ip(value):
+                return "<ip>" + candidate[len(value):]
         return candidate
 
+    text = _IP_IN_ID.sub(lambda m: "<ip>" if _is_ip(m.group().replace("_", ".")) else m.group(), text)
     return _IP_CANDIDATE.sub(_hide, text)
+
+
+def _is_ip(value):
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
 
 
 def async_yaml_to_config_entry(instance_conf):
@@ -379,9 +395,12 @@ class RemoteConnection:
         self._remove_listener = None
         self.proxy_services = ProxyServices(hass, config_entry, self)
 
+        # Logs name the remote by this, not by its title (its location name) or address.
+        self.log_name = f"remote {config_entry.entry_id[-6:]}"
         # Read by the diagnostics: the last link events, with their reason.
         self.state = None
         self.remote_info = None
+        self.remote_info_time = None
         self.history = deque(maxlen=20)
         self.event_counts = Counter()
 
@@ -475,16 +494,17 @@ class RemoteConnection:
                 _LOGGER.error("Unsupported version, at least 0.111 is required.")
                 self._note("discovery_failed", err)
             except OSError as err:
-                _LOGGER.error("failed to connect to %s: %s", self._entry.title, self._describe(err))
+                _LOGGER.error("failed to connect to %s: %s", self.log_name, self._describe(err))
                 self._note("discovery_failed", err)
             except (aiohttp.ClientError, HomeAssistantError) as err:
-                _LOGGER.error("failed to fetch instance info from %s: %s", self._entry.title, self._describe(err))
+                _LOGGER.error("failed to fetch instance info from %s: %s", self.log_name, self._describe(err))
                 self._note("discovery_failed", err)
             except Exception as err:  # pylint: disable=broad-except
-                _LOGGER.exception("failed to fetch instance info from %s", self._entry.title)
+                _LOGGER.exception("failed to fetch instance info from %s", self.log_name)
                 self._note("discovery_failed", err)
             else:
                 self.remote_info = info
+                self.remote_info_time = dt_util.utcnow().isoformat(timespec="seconds")
                 return info
             return None
 
@@ -496,7 +516,7 @@ class RemoteConnection:
             if info and info["uuid"] != self._entry.unique_id:
                 _LOGGER.error(
                     "instance id not matching: another Home Assistant answers for %s",
-                    self._entry.title,
+                    self.log_name,
                 )
                 self._note("wrong_instance")
                 return False
@@ -517,15 +537,15 @@ class RemoteConnection:
                 continue
 
             try:
-                _LOGGER.info("Connecting to %s", self._entry.title)
+                _LOGGER.info("Connecting to %s", self.log_name)
                 self._connection = await session.ws_connect(url, max_msg_size = self._max_msg_size)
             except aiohttp.client_exceptions.ClientError as err:
-                _LOGGER.error("Could not connect to %s, retry in 10 seconds: %s", self._entry.title, self._describe(err))
+                _LOGGER.error("Could not connect to %s, retry in 10 seconds: %s", self.log_name, self._describe(err))
                 self._note("connect_failed", err)
                 self.set_connection_state(STATE_RECONNECTING)
                 await asyncio.sleep(10)
             else:
-                _LOGGER.info("Connected to home-assistant websocket at %s", self._entry.title)
+                _LOGGER.info("Connected to home-assistant websocket at %s", self.log_name)
                 break
 
         self._hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_handler)
@@ -617,6 +637,7 @@ class RemoteConnection:
             asyncio.ensure_future(self.async_connect())
 
     async def _recv(self):
+        debug = _LOGGER.isEnabledFor(logging.DEBUG)
         reason = "closed"
         while self._connection is not None and not self._connection.closed:
             try:
@@ -642,7 +663,7 @@ class RemoteConnection:
             if data.type == aiohttp.WSMsgType.ERROR:
                 _LOGGER.error("websocket connection had an error")
                 reason = data.data
-                if data.data.code == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
+                if getattr(data.data, "code", None) == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
                     _LOGGER.error(f"please consider increasing message size with `{CONF_MAX_MSG_SIZE}`")
                 break
 
@@ -657,14 +678,15 @@ class RemoteConnection:
                 reason = "empty message"
                 break
 
-            # Type and entity only: states hold locations, codes and other private data.
-            event = message.get("event") or {}
-            _LOGGER.debug(
-                "received %s %s %s",
-                message.get("type"),
-                event.get("event_type", ""),
-                (event.get("data") or {}).get("entity_id", ""),
-            )
+            if debug:
+                # Type and entity only: states hold locations, codes and other private data.
+                event = message.get("event") or {}
+                _LOGGER.debug(
+                    "received %s %s %s",
+                    message.get("type"),
+                    event.get("event_type", ""),
+                    describe_error((event.get("data") or {}).get("entity_id", ""), None),
+                )
 
             if message["type"] == api.TYPE_AUTH_OK:
                 self._note("connected")

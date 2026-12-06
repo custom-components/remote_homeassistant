@@ -78,7 +78,8 @@ class ProxyServices:
             if service_info:
                 description_cache[f"{domain}.{service}"] = service_info
 
-            self.registered_services.append((domain, service))
+            if (domain, service) not in self.registered_services:  # registered again at each reconnection
+                self.registered_services.append((domain, service))
 
     async def _async_handle_service_call(self, event) -> None:
         """Handle service call to proxy service."""

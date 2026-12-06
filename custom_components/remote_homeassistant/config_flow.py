@@ -6,6 +6,8 @@ from typing import Any, Mapping
 
 from urllib.parse import urlparse
 
+import aiohttp
+
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant import config_entries, core
@@ -84,6 +86,8 @@ async def validate_input(hass: core.HomeAssistant, conf):
         )
     except OSError as exc:
         raise CannotConnect() from exc
+    except aiohttp.ClientError as exc:  # e.g. a login page answered instead of Home Assistant
+        raise ApiProblem(describe_error(exc, conf[CONF_HOST])) from exc
 
     return {"title": info["location_name"], "uuid": info["uuid"]}
 
@@ -156,8 +160,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unsupported_version"
             except EndpointMissing:
                 errors["base"] = "missing_endpoint"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected exception")
+            except Exception as err:  # pylint: disable=broad-except
+                _LOGGER.error("Unexpected error: %s", describe_error(err, user_input[CONF_HOST]))
                 errors["base"] = "unknown"
             else:
                 await self.async_set_unique_id(info["uuid"])
