@@ -12,7 +12,6 @@ import fnmatch
 import inspect
 import logging
 import re
-from contextlib import suppress
 
 import aiohttp
 from aiohttp import ClientWebSocketResponse
@@ -270,6 +269,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         entry.async_on_unload(
             hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_handler)
         )
+        entry.async_on_unload(
+            hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, remote.async_entity_renamed
+            )
+        )
         # In the background: an unreachable remote must not hold up startup
         remote.async_start_task(remote.async_connect())
 
@@ -351,7 +355,7 @@ class RemoteConnection:
         self._connection : Optional[ClientWebSocketResponse] = None
         self._is_stopping = False
         self._unavailable_logged = False
-        self._entities = set()
+        self._entities = {}  # local entity_id -> remote entity_id
         self._all_entity_names = set()
         self._handlers = {}  # one reply each, released when it arrives
         self._event_handlers = {}  # subscriptions, kept until disconnect
@@ -514,7 +518,7 @@ class RemoteConnection:
             await self._connection.close()
         for entity in self._entities:
             self._hass.states.async_remove(entity)
-        self._entities = set()
+        self._entities = {}
         await self.proxy_services.unload()
 
     def _next_id(self):
@@ -542,6 +546,18 @@ class RemoteConnection:
             self._handlers.pop(_id, None)
             # _recv sees the close and reconnects, so it happens only once
             await connection.close()
+
+    @callback
+    def async_entity_renamed(self, event):
+        """Move a relayed entity renamed in the local entity registry."""
+        old_entity_id = event.data.get("old_entity_id")
+        if event.data["action"] != "update" or old_entity_id not in self._entities:
+            return
+        entity_id = event.data["entity_id"]
+        self._entities[entity_id] = self._entities.pop(old_entity_id)
+        if state := self._hass.states.get(old_entity_id):
+            self._hass.states.async_remove(old_entity_id)
+            self._hass.states.async_set(entity_id, state.state, state.attributes)
 
     async def _disconnected(self):
         # Keep relayed entities, as unavailable, until the remote lists them again
@@ -654,26 +670,19 @@ class RemoteConnection:
                 return
 
             if isinstance(entity_ids, str):
-                entity_ids = (entity_ids.lower(),)
+                entity_ids = (entity_ids,)
 
-            entities = {entity_id.lower() for entity_id in self._entities}
-
-            entity_ids = entities.intersection(entity_ids)
+            entity_ids = [
+                self._entities[entity_id.lower()]
+                for entity_id in entity_ids
+                if entity_id.lower() in self._entities
+            ]
 
             if not entity_ids:
                 return
 
-            if self._entity_prefix:
-
-                def _remove_prefix(entity_id):
-                    domain, object_id = split_entity_id(entity_id)
-                    object_id = object_id.replace(self._entity_prefix.lower(), "", 1)
-                    return domain + "." + object_id
-
-                entity_ids = {_remove_prefix(entity_id) for entity_id in entity_ids}
-
             event_data = copy.deepcopy(event_data)
-            event_data["service_data"]["entity_id"] = list(entity_ids)
+            event_data["service_data"]["entity_id"] = entity_ids
 
             # Remove service_call_id parameter - websocket API
             # doesn't accept that one
@@ -697,6 +706,7 @@ class RemoteConnection:
 
         def state_changed(entity_id, state, attr):
             """Publish remote state change on local instance."""
+            remote_entity_id = entity_id
             domain, _object_id = split_entity_id(entity_id)
 
             self._all_entity_names.add(entity_id)
@@ -745,12 +755,14 @@ class RemoteConnection:
             domain, object_id = split_entity_id(entity_id)
             attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
             entity_registry = er.async_get(self._hass)
-            entity_registry.async_get_or_create(
+            # The registry has the final say: the id may be taken, or renamed here
+            entity_id = entity_registry.async_get_or_create(
                 domain=domain,
                 platform='remote_homeassistant',
                 unique_id=attr['unique_id'],
                 suggested_object_id=object_id,
-            )
+                config_entry=self._entry,
+            ).entity_id
 
             # Add local customization data
             if DATA_CUSTOMIZE in self._hass.data:
@@ -762,7 +774,7 @@ class RemoteConnection:
                 if attrId == "entity_picture":
                     attr[attrId] = self._full_picture_url(value)
 
-            self._entities.add(entity_id)
+            self._entities[entity_id] = remote_entity_id
             self._hass.states.async_set(entity_id, state, attr)
 
         def fire_event(message):
@@ -777,13 +789,12 @@ class RemoteConnection:
                 data = message["event"]["data"]
                 entity_id = data["entity_id"]
                 if not data["new_state"]:
-                    entity_id = self._prefixed_entity_id(entity_id)
                     # entity was removed in the remote instance
-                    with suppress(ValueError, AttributeError, KeyError):
-                        self._entities.remove(entity_id)
-                    with suppress(ValueError, AttributeError, KeyError):
-                        self._all_entity_names.remove(entity_id)
-                    self._hass.states.async_remove(entity_id)
+                    self._all_entity_names.discard(entity_id)
+                    for local_id, remote_id in list(self._entities.items()):
+                        if remote_id == entity_id:
+                            del self._entities[local_id]
+                            self._hass.states.async_remove(local_id)
                     return
 
                 state = data["new_state"]["state"]
@@ -817,13 +828,11 @@ class RemoteConnection:
                 state_changed(entity_id, state, attributes)
 
             # Relayed before a drop, but removed from the remote since
-            remote_ids = {
-                self._prefixed_entity_id(entity["entity_id"])
-                for entity in message["result"]
-            }
-            for entity_id in self._entities - remote_ids:
-                self._hass.states.async_remove(entity_id)
-            self._entities &= remote_ids
+            remote_ids = {entity["entity_id"] for entity in message["result"]}
+            for local_id, remote_id in list(self._entities.items()):
+                if remote_id not in remote_ids:
+                    del self._entities[local_id]
+                    self._hass.states.async_remove(local_id)
 
         self._remove_listener = self._hass.bus.async_listen(
             EVENT_CALL_SERVICE, forward_event

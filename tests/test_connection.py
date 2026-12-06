@@ -6,11 +6,12 @@ from unittest.mock import patch
 
 import pytest
 
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from custom_components.remote_homeassistant.const import DOMAIN
 
-from .conftest import wait_for
+from .conftest import REMOTE_UUID, wait_for
 
 MODULE = "custom_components.remote_homeassistant"
 
@@ -164,3 +165,51 @@ async def test_entity_gone_during_outage_is_removed_on_reconnect(
 
         await wait_for(lambda: hass.states.get("switch.garage_moteur").state == "on")
     assert hass.states.get("switch.garage_ancien") is None
+
+
+async def test_entities_use_the_registry_entity_id(hass, remote, config_entry):
+    assert await async_setup_component(hass, "switch", {})
+    registry = er.async_get(hass)
+    # A local entity already owns the id the prefix would give
+    registry.async_get_or_create("switch", "demo", "local", suggested_object_id="garage_moteur")
+    hass.states.async_set("switch.garage_moteur", "local")
+    remote.states["switch.moteur"] = {"state": "on", "attributes": {}}
+
+    await _setup(hass, config_entry)
+    await wait_for(lambda: hass.states.get("switch.garage_moteur_2") is not None)
+
+    assert hass.states.get("switch.garage_moteur").state == "local"
+    relayed = registry.async_get("switch.garage_moteur_2")
+    assert relayed.config_entry_id == config_entry.entry_id
+    # Unchanged unique_id format: existing installs keep their entities
+    assert relayed.unique_id == f"{REMOTE_UUID[:16]}_switch.garage_moteur"
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.garage_moteur_2"}, blocking=True
+    )
+    await wait_for(lambda: remote.service_calls)
+    assert remote.service_calls[0]["service_data"]["entity_id"] == ["switch.moteur"]
+
+
+async def test_renamed_entity_keeps_working_under_its_new_id(hass, remote, config_entry):
+    assert await async_setup_component(hass, "switch", {})
+    remote.states["switch.moteur"] = {"state": "on", "attributes": {}}
+    await _setup(hass, config_entry)
+    await wait_for(lambda: hass.states.get("switch.garage_moteur") is not None)
+
+    er.async_get(hass).async_update_entity(
+        "switch.garage_moteur", new_entity_id="switch.moteur_box_54"
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garage_moteur") is None
+    assert hass.states.get("switch.moteur_box_54").state == "on"
+
+    await remote.set_state("switch.moteur", "off")
+    await wait_for(lambda: hass.states.get("switch.moteur_box_54").state == "off")
+    assert hass.states.get("switch.garage_moteur") is None
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.moteur_box_54"}, blocking=True
+    )
+    await wait_for(lambda: remote.service_calls)
+    assert remote.service_calls[0]["service_data"]["entity_id"] == ["switch.moteur"]
