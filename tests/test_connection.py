@@ -114,3 +114,53 @@ async def test_unload_removes_relayed_states(hass, remote, config_entry):
     await wait_for(lambda: not remote.connections)
 
     assert hass.states.get("switch.garage_moteur") is None
+
+
+async def test_drop_keeps_entities_as_unavailable(hass, remote, config_entry):
+    remote.states["binary_sensor.porte"] = {
+        "state": "on",
+        "attributes": {"friendly_name": "Porte"},
+    }
+    changes = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda event: changes.append(event)
+        if event.data["entity_id"] == "binary_sensor.garage_porte"
+        else None,
+    )
+    with patch(f"{MODULE}.RECONNECT_INTERVAL", 0.05):
+        await _setup(hass, config_entry)
+        await wait_for(lambda: hass.states.get("binary_sensor.garage_porte") is not None)
+
+        remote.available = False
+        await remote.drop()
+        await wait_for(
+            lambda: hass.states.get("binary_sensor.garage_porte").state == "unavailable"
+        )
+        assert hass.states.get("binary_sensor.garage_porte").name == "Porte"
+
+        remote.available = True
+        await wait_for(lambda: hass.states.get("binary_sensor.garage_porte").state == "on")
+
+    # Never removed and re-created: automations do not see a fresh "on"
+    assert [e.data["new_state"].state for e in changes] == ["on", "unavailable", "on"]
+    assert changes[1].data["old_state"] is not None
+
+
+async def test_entity_gone_during_outage_is_removed_on_reconnect(
+    hass, remote, config_entry
+):
+    remote.states["switch.moteur"] = {"state": "on", "attributes": {}}
+    remote.states["switch.ancien"] = {"state": "off", "attributes": {}}
+    with patch(f"{MODULE}.RECONNECT_INTERVAL", 0.05):
+        await _setup(hass, config_entry)
+        await wait_for(lambda: hass.states.get("switch.garage_ancien") is not None)
+
+        remote.available = False
+        await remote.drop()
+        await wait_for(lambda: hass.states.get("switch.garage_ancien").state == "unavailable")
+        del remote.states["switch.ancien"]
+        remote.available = True
+
+        await wait_for(lambda: hass.states.get("switch.garage_moteur").state == "on")
+    assert hass.states.get("switch.garage_ancien") is None

@@ -31,7 +31,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  CONF_PORT, CONF_UNIT_OF_MEASUREMENT,
                                  CONF_VERIFY_SSL, EVENT_CALL_SERVICE,
                                  EVENT_HOMEASSISTANT_STOP, EVENT_STATE_CHANGED,
-                                 SERVICE_RELOAD)
+                                 SERVICE_RELOAD, STATE_UNAVAILABLE)
 from homeassistant.core import (Context, EventOrigin, HomeAssistant, callback,
                                 split_entity_id)
 from homeassistant.exceptions import HomeAssistantError
@@ -512,6 +512,9 @@ class RemoteConnection:
         self._is_stopping = True
         if self._connection is not None:
             await self._connection.close()
+        for entity in self._entities:
+            self._hass.states.async_remove(entity)
+        self._entities = set()
         await self.proxy_services.unload()
 
     def _next_id(self):
@@ -541,9 +544,10 @@ class RemoteConnection:
             await connection.close()
 
     async def _disconnected(self):
-        # Remove all published entries
+        # Keep relayed entities, as unavailable, until the remote lists them again
         for entity in self._entities:
-            self._hass.states.async_remove(entity)
+            if state := self._hass.states.get(entity):
+                self._hass.states.async_set(entity, STATE_UNAVAILABLE, state.attributes)
         if self._remove_listener is not None:
             self._remove_listener()
 
@@ -552,7 +556,6 @@ class RemoteConnection:
         self._remove_listener = None
         self._handlers.clear()
         self._event_handlers.clear()
-        self._entities = set()
         self._all_entity_names = set()
         if not self._is_stopping:
             self.async_start_task(self.async_connect())
@@ -812,6 +815,15 @@ class RemoteConnection:
                         attributes[attr] = self._full_picture_url(value)
 
                 state_changed(entity_id, state, attributes)
+
+            # Relayed before a drop, but removed from the remote since
+            remote_ids = {
+                self._prefixed_entity_id(entity["entity_id"])
+                for entity in message["result"]
+            }
+            for entity_id in self._entities - remote_ids:
+                self._hass.states.async_remove(entity_id)
+            self._entities &= remote_ids
 
         self._remove_listener = self._hass.bus.async_listen(
             EVENT_CALL_SERVICE, forward_event
