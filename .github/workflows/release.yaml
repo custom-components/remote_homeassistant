@@ -1,0 +1,101 @@
+name: Release
+
+# Actions → Release → Run workflow, on master:
+# 1. In a pull request, set the version in manifest.json and add its section to CHANGELOG.md.
+# 2. Run this workflow with that version, "publish" unticked: it checks, runs the tests and
+#    shows the notes in the run summary, as Home Assistant will show them.
+# 3. Run it again with "publish" ticked.
+# A version with a, b or rc (4.7b1) is published as a pre-release: only users who turned on
+# beta versions for this repository are offered it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, as in manifest.json (4.7b1, 4.7)
+        required: true
+        type: string
+      publish:
+        description: Publish (unticked, it only checks and shows the notes)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      title: ${{ steps.notes.outputs.title }}
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version matches manifest.json and is not published yet
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/master ] || fail "Run it on master, not $GITHUB_REF"
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((a|b|rc)[0-9]+)?$' || fail "$VERSION is not a version such as 4.7b1 or 4.7"
+          manifest=$(jq -r .version custom_components/remote_homeassistant/manifest.json)
+          [ "$manifest" = "$VERSION" ] || fail "manifest.json says $manifest, not $VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then fail "$VERSION is already tagged"; fi
+          case "$VERSION" in *a*|*b*|*rc*) echo prerelease=true ;; *) echo prerelease=false ;; esac >> "$GITHUB_OUTPUT"
+      - name: Notes from CHANGELOG.md
+        id: notes
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: python
+        run: |
+          import os, re, secrets, sys
+
+          version = os.environ["VERSION"]
+          with open("CHANGELOG.md", encoding="utf-8") as changelog:
+              text = changelog.read()
+          # "## 4.7b1 - Title", then the notes up to the next version
+          found = re.search(rf"^## {re.escape(version)}(?: - ([^\n]+))?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          if not found or not found.group(2).strip():
+              print(f"::error::CHANGELOG.md has no '## {version}' section")
+              sys.exit(1)
+          title, notes = found.group(1) or version, found.group(2).strip()
+          delimiter = secrets.token_hex(16)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"title={title}\nnotes<<{delimiter}\n{notes}\n{delimiter}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              heading = version if title == version else f"{version}  - {title}"
+              summary.write(f"# {heading}\n\n{notes}\n")
+
+  tests:
+    name: Tests
+    needs: check
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yaml
+
+  publish:
+    name: Publish
+    needs: [check, tests]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and the release on the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TITLE: ${{ needs.check.outputs.title }}
+          NOTES: ${{ needs.check.outputs.notes }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          printf '%s\n' "$NOTES" > notes.md
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TITLE" --notes-file notes.md --prerelease="$PRERELEASE"
