@@ -14,6 +14,7 @@ import ipaddress
 import logging
 import re
 from collections import Counter, deque
+from collections.abc import Iterable
 from contextlib import suppress
 
 import aiohttp
@@ -55,6 +56,7 @@ from .const import (CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_ENTITIES,
                     CONF_LOAD_COMPONENTS, CONF_OPTIONS, CONF_REMOTE_CONNECTION,
                     CONF_SERVICE_PREFIX, CONF_SERVICES, CONF_UNSUB_LISTENER,
                     DOMAIN, REMOTE_ID, DEFAULT_MAX_MSG_SIZE)
+from .entity_filter import EntityMatcher, is_entity_pattern
 from .proxy_services import ProxyServices
 from .rest_api import UnsupportedVersion, async_get_discovery_info
 
@@ -81,6 +83,25 @@ STATE_DISCONNECTED = "disconnected"
 DEFAULT_ENTITY_PREFIX = ""
 DEFAULT_ENTITY_FRIENDLY_NAME_PREFIX = ""
 
+
+def _entity_ids_with_patterns(value):
+    """Validate exact entity IDs while allowing glob patterns in the same list."""
+    if isinstance(value, str):
+        values = [entity_id.strip() for entity_id in value.split(",")]
+    elif isinstance(value, Iterable):
+        values = value
+    else:
+        return cv.entity_ids(value)
+
+    validated = []
+    for entity_id in values:
+        if isinstance(entity_id, str) and is_entity_pattern(entity_id):
+            validated.append(entity_id.lower())
+        else:
+            validated.append(cv.entity_id(entity_id))
+    return validated
+
+
 INSTANCES_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): cv.string,
@@ -91,7 +112,7 @@ INSTANCES_SCHEMA = vol.Schema(
         vol.Optional(CONF_MAX_MSG_SIZE, default=DEFAULT_MAX_MSG_SIZE): vol.Coerce(int),
         vol.Optional(CONF_EXCLUDE, default={}): vol.Schema(
             {
-                vol.Optional(CONF_ENTITIES, default=[]): cv.entity_ids,
+                vol.Optional(CONF_ENTITIES, default=[]): _entity_ids_with_patterns,
                 vol.Optional(CONF_DOMAINS, default=[]): vol.All(
                     cv.ensure_list, [cv.string]
                 ),
@@ -99,7 +120,7 @@ INSTANCES_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_INCLUDE, default={}): vol.Schema(
             {
-                vol.Optional(CONF_ENTITIES, default=[]): cv.entity_ids,
+                vol.Optional(CONF_ENTITIES, default=[]): _entity_ids_with_patterns,
                 vol.Optional(CONF_DOMAINS, default=[]): vol.All(
                     cv.ensure_list, [cv.string]
                 ),
@@ -365,9 +386,13 @@ class RemoteConnection:
 
         # see homeassistant/components/influxdb/__init__.py
         # for include/exclude logic
-        self._whitelist_e = set(config_entry.options.get(CONF_INCLUDE_ENTITIES, []))
+        self._whitelist_e = EntityMatcher(
+            config_entry.options.get(CONF_INCLUDE_ENTITIES, [])
+        )
         self._whitelist_d = set(config_entry.options.get(CONF_INCLUDE_DOMAINS, []))
-        self._blacklist_e = set(config_entry.options.get(CONF_EXCLUDE_ENTITIES, []))
+        self._blacklist_e = EntityMatcher(
+            config_entry.options.get(CONF_EXCLUDE_ENTITIES, [])
+        )
         self._blacklist_d = set(config_entry.options.get(CONF_EXCLUDE_DOMAINS, []))
 
         self._filter = [
@@ -854,12 +879,12 @@ class RemoteConnection:
 
             self._all_entity_names.add(entity_id)
 
-            if entity_id in self._blacklist_e or domain in self._blacklist_d:
+            if self._blacklist_e.matches(entity_id) or domain in self._blacklist_d:
                 return
 
             if (
                 (self._whitelist_e or self._whitelist_d)
-                and entity_id not in self._whitelist_e
+                and not self._whitelist_e.matches(entity_id)
                 and domain not in self._whitelist_d
             ):
                 return

@@ -5,6 +5,11 @@ import pytest
 import voluptuous as vol
 from homeassistant import data_entry_flow
 
+from custom_components.remote_homeassistant.const import (
+    CONF_INCLUDE_DOMAINS,
+    CONF_INCLUDE_ENTITIES,
+)
+
 from .conftest import setup_entry, state_of, wait_for
 
 
@@ -40,6 +45,23 @@ async def test_change_the_filters(hass, remote, config_entry):
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
     assert hass.states.get("light.garage_desk") is None
+
+
+async def test_entity_globs_are_not_listed_as_domains(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry, include_entities=["*_battery"])
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"entity_prefix": "garage_", "service_prefix": "garage_"}
+    )
+    assert result["step_id"] == "domain_entity_filters"
+
+    validators = {
+        key.key: value
+        for key, value in result["data_schema"].schema.items()
+    }
+    assert "*_battery" in validators[CONF_INCLUDE_ENTITIES].options
+    assert "*_battery" not in validators[CONF_INCLUDE_DOMAINS].options
 
 
 @pytest.mark.xfail(strict=True, reason="#362: saved values the remote no longer lists are rejected", raises=vol.Invalid)

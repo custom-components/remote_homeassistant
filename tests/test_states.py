@@ -68,6 +68,47 @@ async def test_include_and_exclude(hass, remote, config_entry):
     assert relayed == {"light.garage_desk", "switch.garage_pump", "sensor.garage_temp"}
 
 
+async def test_include_entity_glob(hass, remote, config_entry):
+    remote.states.update(
+        {
+            "sensor.desk_battery": {"state": "80", "attributes": {}},
+            "sensor.hall_battery": {"state": "70", "attributes": {}},
+            "sensor.temperature": {"state": "20", "attributes": {}},
+            "light.desk": {"state": "on", "attributes": {}},
+        }
+    )
+    _entry_with_options(
+        config_entry,
+        hass,
+        include_entities=["sensor.*_battery"],
+    )
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.states.get("sensor.garage_hall_battery") is not None)
+
+    relayed = {s.entity_id for s in hass.states.async_all() if ".garage_" in s.entity_id}
+    assert relayed == {"sensor.garage_desk_battery", "sensor.garage_hall_battery"}
+
+
+async def test_exclude_entity_glob(hass, remote, config_entry):
+    remote.states.update(
+        {
+            "sensor.desk_battery": {"state": "80", "attributes": {}},
+            "sensor.hall_battery": {"state": "70", "attributes": {}},
+            "sensor.temperature": {"state": "20", "attributes": {}},
+        }
+    )
+    _entry_with_options(
+        config_entry,
+        hass,
+        exclude_entities=["sensor.*_battery"],
+    )
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.states.get("sensor.garage_temperature") is not None)
+
+    assert hass.states.get("sensor.garage_desk_battery") is None
+    assert hass.states.get("sensor.garage_hall_battery") is None
+
+
 async def test_threshold_filter(hass, remote, config_entry):
     """Spikes outside the bounds are dropped, other entities are not affected."""
     remote.states["sensor.temp"] = {"state": "12", "attributes": {"unit_of_measurement": "°C"}}
