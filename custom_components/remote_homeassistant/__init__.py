@@ -10,8 +10,10 @@ from typing import Optional
 import copy
 import fnmatch
 import inspect
+import ipaddress
 import logging
 import re
+from collections import Counter, deque
 from contextlib import suppress
 
 import aiohttp
@@ -34,6 +36,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  SERVICE_RELOAD)
 from homeassistant.core import (Context, EventOrigin, HomeAssistant, callback,
                                 split_entity_id)
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -41,6 +44,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.reload import async_integration_yaml_config
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 from homeassistant.setup import async_setup_component
 
 from custom_components.remote_homeassistant.views import DiscoveryInfoView
@@ -142,6 +146,33 @@ HEARTBEAT_TIMEOUT = 5
 
 INTERNALLY_USED_EVENTS = [EVENT_STATE_CHANGED]
 
+_IP_CANDIDATE = re.compile(r"[0-9A-Fa-f:.]{3,}")
+
+
+def describe_error(err, host):
+    """An error as text for logs and diagnostics, without the remote's address.
+
+    Users paste these lines in public issues.
+    """
+    if isinstance(err, BaseException):
+        text = f"{type(err).__name__}: {err}" if str(err) else type(err).__name__
+    else:
+        text = str(err)
+    if host:
+        text = text.replace(host, "<host>")
+
+    def _hide(match):
+        candidate = match.group()
+        for value in (candidate, candidate.rstrip("."), candidate.rsplit(":", 1)[0]):
+            try:
+                ipaddress.ip_address(value)
+            except ValueError:
+                continue
+            return "<ip>" + candidate[len(value):]
+        return candidate
+
+    return _IP_CANDIDATE.sub(_hide, text)
+
 
 def async_yaml_to_config_entry(instance_conf):
     """Convert YAML config into data and options used by a config entry."""
@@ -188,8 +219,8 @@ async def _async_update_config_entry_if_from_yaml(hass, entries_by_id, conf):
             conf[CONF_ACCESS_TOKEN],
             conf[CONF_VERIFY_SSL],
         )
-    except Exception:
-        _LOGGER.exception(f"reload of {conf[CONF_HOST]} failed")
+    except Exception as err:  # pylint: disable=broad-except
+        _LOGGER.error("YAML reload of a remote instance failed: %s", describe_error(err, conf[CONF_HOST]))
     else:
         entry = entries_by_id.get(info["uuid"])
         if entry:
@@ -348,6 +379,12 @@ class RemoteConnection:
         self._remove_listener = None
         self.proxy_services = ProxyServices(hass, config_entry, self)
 
+        # Read by the diagnostics: the last link events, with their reason.
+        self.state = None
+        self.remote_info = None
+        self.history = deque(maxlen=20)
+        self.event_counts = Counter()
+
         self.set_connection_state(STATE_CONNECTING)
 
         self.__id = 1
@@ -392,8 +429,20 @@ class RemoteConnection:
  
     def set_connection_state(self, state):
         """Change current connection state."""
+        self.state = state
         signal = f"remote_homeassistant_{self._entry.unique_id}"
         async_dispatcher_send(self._hass, signal, state)
+
+    def _describe(self, err):
+        return describe_error(err, self._entry.data[CONF_HOST])
+
+    def _note(self, event, detail=None):
+        """Remember a link event for the diagnostics."""
+        item = {"time": dt_util.utcnow().isoformat(timespec="seconds"), "event": event}
+        if detail is not None:
+            item["detail"] = self._describe(detail)
+        self.history.append(item)
+        self.event_counts[event] += 1
 
     @callback
     def _get_url(self):
@@ -414,7 +463,7 @@ class RemoteConnection:
         async def _async_instance_get_info():
             """Fetch discovery info from remote instance."""
             try:
-                return await async_get_discovery_info(
+                info = await async_get_discovery_info(
                     self._hass,
                     self._entry.data[CONF_HOST],
                     self._entry.data[CONF_PORT],
@@ -422,12 +471,21 @@ class RemoteConnection:
                     self._access_token,
                     self._verify_ssl,
                 )
-            except OSError:
-                _LOGGER.exception("failed to connect")
-            except UnsupportedVersion:
+            except UnsupportedVersion as err:
                 _LOGGER.error("Unsupported version, at least 0.111 is required.")
-            except Exception:
-                _LOGGER.exception("failed to fetch instance info")
+                self._note("discovery_failed", err)
+            except OSError as err:
+                _LOGGER.error("failed to connect to %s: %s", self._entry.title, self._describe(err))
+                self._note("discovery_failed", err)
+            except (aiohttp.ClientError, HomeAssistantError) as err:
+                _LOGGER.error("failed to fetch instance info from %s: %s", self._entry.title, self._describe(err))
+                self._note("discovery_failed", err)
+            except Exception as err:  # pylint: disable=broad-except
+                _LOGGER.exception("failed to fetch instance info from %s", self._entry.title)
+                self._note("discovery_failed", err)
+            else:
+                self.remote_info = info
+                return info
             return None
 
         @callback
@@ -437,10 +495,10 @@ class RemoteConnection:
                 return False
             if info and info["uuid"] != self._entry.unique_id:
                 _LOGGER.error(
-                    "instance id not matching: %s != %s",
-                    info["uuid"],
-                    self._entry.unique_id,
+                    "instance id not matching: another Home Assistant answers for %s",
+                    self._entry.title,
                 )
+                self._note("wrong_instance")
                 return False
             return True
 
@@ -459,14 +517,15 @@ class RemoteConnection:
                 continue
 
             try:
-                _LOGGER.info("Connecting to %s", url)
+                _LOGGER.info("Connecting to %s", self._entry.title)
                 self._connection = await session.ws_connect(url, max_msg_size = self._max_msg_size)
-            except aiohttp.client_exceptions.ClientError:
-                _LOGGER.error("Could not connect to %s, retry in 10 seconds...", url)
+            except aiohttp.client_exceptions.ClientError as err:
+                _LOGGER.error("Could not connect to %s, retry in 10 seconds: %s", self._entry.title, self._describe(err))
+                self._note("connect_failed", err)
                 self.set_connection_state(STATE_RECONNECTING)
                 await asyncio.sleep(10)
             else:
-                _LOGGER.info("Connected to home-assistant websocket at %s", url)
+                _LOGGER.info("Connected to home-assistant websocket at %s", self._entry.title)
                 break
 
         self._hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_handler)
@@ -502,6 +561,7 @@ class RemoteConnection:
                 await asyncio.wait_for(event.wait(), HEARTBEAT_TIMEOUT)
             except asyncio.TimeoutError:
                 _LOGGER.warning("heartbeat failed")
+                self._note("heartbeat_timeout")
 
                 # Schedule closing on event loop to avoid deadlock
                 asyncio.ensure_future(self._connection.close())
@@ -531,10 +591,11 @@ class RemoteConnection:
                 {"id": _id, "type": message_type, **extra_args}
             )
         except aiohttp.client_exceptions.ClientError as err:
-            _LOGGER.error("remote websocket connection closed: %s", err)
-            await self._disconnected()
+            _LOGGER.error("remote websocket connection closed: %s", self._describe(err))
+            await self._disconnected(err)
 
-    async def _disconnected(self):
+    async def _disconnected(self, reason=None):
+        self._note("disconnected", reason)
         # Remove all published entries
         for entity in self._entities:
             self._hass.states.async_remove(entity)
@@ -556,14 +617,17 @@ class RemoteConnection:
             asyncio.ensure_future(self.async_connect())
 
     async def _recv(self):
+        reason = "closed"
         while self._connection is not None and not self._connection.closed:
             try:
                 data = await self._connection.receive()
             except aiohttp.client_exceptions.ClientError as err:
-                _LOGGER.error("remote websocket connection closed: %s", err)
+                _LOGGER.error("remote websocket connection closed: %s", self._describe(err))
+                reason = err
                 break
 
             if not data:
+                reason = "no data"
                 break
 
             if data.type in (
@@ -572,10 +636,12 @@ class RemoteConnection:
                 aiohttp.WSMsgType.CLOSING,
             ):
                 _LOGGER.debug("websocket connection is closing")
+                reason = f"{data.type.name.lower()}, code {self._connection.close_code}"
                 break
 
             if data.type == aiohttp.WSMsgType.ERROR:
                 _LOGGER.error("websocket connection had an error")
+                reason = data.data
                 if data.data.code == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
                     _LOGGER.error(f"please consider increasing message size with `{CONF_MAX_MSG_SIZE}`")
                 break
@@ -583,15 +649,25 @@ class RemoteConnection:
             try:
                 message = data.json()
             except TypeError as err:
-                _LOGGER.error("could not decode data (%s) as json: %s", data, err)
+                _LOGGER.error("could not decode a %s message as json: %s", data.type.name, err)
+                reason = err
                 break
 
             if message is None:
+                reason = "empty message"
                 break
 
-            _LOGGER.debug("received: %s", message)
+            # Type and entity only: states hold locations, codes and other private data.
+            event = message.get("event") or {}
+            _LOGGER.debug(
+                "received %s %s %s",
+                message.get("type"),
+                event.get("event_type", ""),
+                (event.get("data") or {}).get("entity_id", ""),
+            )
 
             if message["type"] == api.TYPE_AUTH_OK:
+                self._note("connected")
                 self.set_connection_state(STATE_CONNECTED)
                 await self._init()
 
@@ -600,16 +676,19 @@ class RemoteConnection:
                     json_data = {"type": api.TYPE_AUTH, "access_token": self._access_token}
                 else:
                     _LOGGER.error("Access token required, but not provided")
+                    self._note("auth_required")
                     self.set_connection_state(STATE_AUTH_REQUIRED)
                     return
                 try:
                     await self._connection.send_json(json_data)
                 except Exception as err:
-                    _LOGGER.error("could not send data to remote connection: %s", err)
+                    _LOGGER.error("could not send data to remote connection: %s", self._describe(err))
+                    reason = err
                     break
 
             elif message["type"] == api.TYPE_AUTH_INVALID:
                 _LOGGER.error("Auth invalid, check your access token")
+                self._note("auth_invalid")
                 self.set_connection_state(STATE_AUTH_INVALID)
                 await self._connection.close()
                 return
@@ -622,7 +701,7 @@ class RemoteConnection:
                     else:
                         handler(message)
 
-        await self._disconnected()
+        await self._disconnected(reason)
 
     async def _init(self):
         async def forward_event(event):
@@ -671,7 +750,8 @@ class RemoteConnection:
             _id = self._next_id()
             data = {"id": _id, "type": event.event_type, **event_data}
 
-            _LOGGER.debug("forward event: %s", data)
+            # Not the service data: it can hold alarm codes or messages.
+            _LOGGER.debug("forward %s.%s to %s", event_data.get("domain"), event_data.get("service"), sorted(entity_ids))
             
             if self._connection is None:
                 _LOGGER.error("There is no remote connecion to send send data to")
@@ -679,8 +759,8 @@ class RemoteConnection:
             try:
                 await self._connection.send_json(data)
             except Exception as err:
-                _LOGGER.error("could not send data to remote connection: %s", err)
-                await self._disconnected()
+                _LOGGER.error("could not send data to remote connection: %s", self._describe(err))
+                await self._disconnected(err)
 
         def state_changed(entity_id, state, attr):
             """Publish remote state change on local instance."""

@@ -24,7 +24,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.instance_id import async_get
 from homeassistant.util import slugify
 
-from . import async_yaml_to_config_entry
+from . import async_yaml_to_config_entry, describe_error
 from .const import (
     CONF_ENTITY_PREFIX,  # pylint:disable=unused-import
     CONF_ENTITY_FRIENDLY_NAME_PREFIX,
@@ -228,8 +228,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle import from YAML."""
         try:
             info = await validate_input(self.hass, user_input)
-        except Exception:  # pylint: disable=broad-except
-            _LOGGER.exception("import of %s failed", user_input[CONF_HOST])
+        except Exception as err:  # pylint: disable=broad-except
+            _LOGGER.error("import of a YAML remote instance failed: %s", describe_error(err, user_input[CONF_HOST]))
             return self.async_abort(reason="import_failed")
 
         conf, options = async_yaml_to_config_entry(user_input)

@@ -46,11 +46,11 @@ async def async_get_discovery_info(hass, host, port, secure, access_token, verif
     # Fetch discovery info location for name and unique UUID
     async with session.get(url, headers=headers) as resp:
         if resp.status == 404:
-            raise EndpointMissing()
+            raise EndpointMissing(f"HTTP {resp.status}")
         if 400 <= resp.status < 500:
-            raise InvalidAuth()
+            raise InvalidAuth(f"HTTP {resp.status}")
         if resp.status != 200:
-            raise ApiProblem()
+            raise ApiProblem(f"HTTP {resp.status}")
         json = await resp.json()
         if not isinstance(json, dict):
             raise BadResponse(f"Bad response data: {json}")
