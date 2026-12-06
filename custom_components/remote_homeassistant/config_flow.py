@@ -49,6 +49,7 @@ from .const import (
     REMOTE_ID,
     DEFAULT_MAX_MSG_SIZE,
 )
+from .entity_filter import is_entity_pattern
 from .rest_api import (
     ApiProblem,
     CannotConnect,
@@ -450,5 +451,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         entities = sorted(
             remote._all_entity_names | include_entities | exclude_entities
         )
-        domains = sorted({entity_id.split(".")[0] for entity_id in entities})
+        domains = sorted({
+            entity_id.split(".")[0]
+            for entity_id in entities
+            if not is_entity_pattern(entity_id)
+        })
         return domains, entities

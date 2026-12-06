@@ -126,6 +126,7 @@ remote_homeassistant:
       entities:
       - zwave.controller
       - zwave.desk_light
+      - sensor.*_battery
     exclude:
       domains:
       - persistent_notification
@@ -189,7 +190,7 @@ include:
   default: include everything
   type: mapping of
     entities:
-      description: The list of entity ids to be included from the remote instance
+      description: The list of entity ids to be included from the remote instance; supports *, ?, and [] glob patterns
       type: list
     domains:
       description: The list of domains to be included from the remote instance
@@ -200,7 +201,7 @@ exclude:
   default: exclude nothing
   type: mapping of
     entities:
-      description: The list of entity ids to be excluded from the remote instance
+      description: The list of entity ids to be excluded from the remote instance; supports *, ?, and [] glob patterns
       type: list
     domains:
       description: The list of domains to be excluded from the remote instance
