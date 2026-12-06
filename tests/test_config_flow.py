@@ -1,6 +1,9 @@
 """Adding a remote instance: from the UI, from YAML, and the remote node side."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.setup import async_setup_component
@@ -85,7 +88,9 @@ async def test_remote_node_serves_its_discovery_info(hass, hass_client):
     response = await client.get("/api/remote_homeassistant/discovery")
     assert response.status == 200
     info = await response.json()
-    assert set(info) == {"uuid", "location_name", "ha_version", "installation_type"}
+    assert set(info) == {"uuid", "location_name", "ha_version", "installation_type", "integration_version"}
+    manifest = Path(__file__).parents[1] / "custom_components" / DOMAIN / "manifest.json"
+    assert info["integration_version"] == json.loads(manifest.read_text())["version"]
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": CONF_REMOTE})
