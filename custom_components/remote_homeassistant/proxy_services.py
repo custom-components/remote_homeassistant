@@ -36,15 +36,13 @@ class ProxyServices:
 
     async def unload(self):
         """Call to unregister all registered services."""
-        description_cache = self.hass.data[SERVICE_DESCRIPTION_CACHE]
+        description_cache = self.hass.data.get(SERVICE_DESCRIPTION_CACHE, {})
 
         for domain, service_name in self.registered_services:
             self.hass.services.async_remove(domain, service_name)
 
             # Remove from internal description cache
-            service = f"{domain}.{service_name}"
-            if service in description_cache:
-                del description_cache[service]
+            description_cache.pop((domain, service_name), None)
 
     async def _async_got_services(self, message):
         """Called when list of remote services is available."""
@@ -55,7 +53,8 @@ class ProxyServices:
         if not service_prefix:
             return
 
-        description_cache = self.hass.data[SERVICE_DESCRIPTION_CACHE]
+        # Absent until something asks for service descriptions
+        description_cache = self.hass.data.setdefault(SERVICE_DESCRIPTION_CACHE, {})
         for service in self.entry.options.get(CONF_SERVICES, []):
             domain, service_name = service.split(".")
             service = service_prefix + service_name
@@ -76,7 +75,7 @@ class ProxyServices:
             # </HERE_BE_DRAGONS>
             service_info = self.remote_services.get(domain, {}).get(service_name)
             if service_info:
-                description_cache[f"{domain}.{service}"] = service_info
+                description_cache[(domain, service)] = service_info
 
             self.registered_services.append((domain, service))
 
