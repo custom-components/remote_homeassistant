@@ -21,7 +21,7 @@ try:  # pytest-homeassistant (Home Assistant 2026.11 and later)
 except ImportError:  # pytest-homeassistant-custom-component (older Home Assistant)
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-import custom_components.remote_homeassistant as integration
+from custom_components.remote_homeassistant import connection as link_module
 from custom_components.remote_homeassistant.const import DOMAIN
 
 REMOTE_UUID = "0123456789abcdef0123456789abcdef"
@@ -212,8 +212,8 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture(autouse=True)
 def fast_waits(monkeypatch):
     """Retry and heartbeat delays in milliseconds instead of seconds."""
-    monkeypatch.setattr(integration, "asyncio", _FastAsyncio())
-    monkeypatch.setattr(integration, "HEARTBEAT_TIMEOUT", 0.3)
+    monkeypatch.setattr(link_module, "asyncio", _FastAsyncio())
+    monkeypatch.setattr(link_module, "HEARTBEAT_TIMEOUT", 0.3)
 
 
 @pytest.fixture(autouse=True)

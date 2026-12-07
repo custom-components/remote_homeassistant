@@ -24,7 +24,7 @@ try:
 except ImportError:
     from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-import custom_components.remote_homeassistant as integration
+from custom_components.remote_homeassistant import connection as link_module
 from custom_components.remote_homeassistant import DATA_CUSTOMIZE
 from custom_components.remote_homeassistant.camera import RemoteCamera
 from custom_components.remote_homeassistant.const import DOMAIN
@@ -474,7 +474,7 @@ async def test_camera_control_with_no_link_fails_at_once(hass, remote, config_en
 
 async def test_camera_control_the_remote_never_answers(hass, remote, config_entry, monkeypatch):
     await _connected(hass, remote, config_entry)
-    monkeypatch.setattr(integration, "SERVICE_CALL_LIMIT", 0.2)
+    monkeypatch.setattr(link_module, "SERVICE_CALL_LIMIT", 0.2)
     remote.answer_calls = False
     with pytest.raises(HomeAssistantError, match="did not answer"):
         await hass.services.async_call("camera", "turn_off", {"entity_id": "camera.garage_porch"}, blocking=True)
