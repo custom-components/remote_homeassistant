@@ -6,7 +6,7 @@ What changes in each version, as Home Assistant shows it when updating. Older ve
 
 Only the main instance needs this version. Remote nodes on 4.6 keep working; update them as well to see their version in the diagnostics.
 
-Already on 4.7b1? Since then: the options form saves again, an action typed without its domain no longer stops the relay, the remote node entry reloads, cameras keep the attributes of their own (battery, last motion…), and the connection sensor has a new name and translated states.
+Already on 4.7b1? Since then: the options form saves again, an action typed without its domain no longer stops the relay, the remote node entry reloads, cameras keep the attributes of their own (battery, last motion…), the diagnostics list the entities left behind and can be downloaded for a disabled entry, and the connection sensor has a new name and translated states.
 
 ### New
 

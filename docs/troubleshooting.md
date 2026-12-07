@@ -34,8 +34,8 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 **Diagnostics file (4.7 and later).** On the main instance: Settings → Devices & services → Remote Home-Assistant →
 ⋮ next to the remote → Download diagnostics. It shows the versions on both sides, the kind of address in use (private
 IP, Tailscale, host name…), the last 20 link events with their reason, your filters and options, and entities
-registered under another ID. Tokens, host names, IP addresses, the instance ID, the remote's name and your prefixes
-are left out.
+registered under another ID or no longer relayed. Tokens, host names, IP addresses, the instance ID, the remote's name
+and your prefixes are left out. The file can also be downloaded for an entry that is disabled or failed to load.
 
 **Logs.** Settings → System → Logs, search for `remote_homeassistant`. For more detail: on the integration page,
 ⋮ → Enable debug logging, reproduce the problem, then ⋮ → Disable debug logging: Home Assistant downloads the log file.
@@ -189,7 +189,7 @@ local entity owns the original ID, the remote's states overwrite it.
 
 **Fix:** in Settings → Entities, select the unavailable `_2` entries, then Remove. If a local entity has the same ID,
 set an entity prefix in the integration options. From 4.7, the diagnostics list these entries under
-`registered_under_another_id` and `registered_without_state`.
+`registered_under_another_id` and `registered_not_relayed`.
 
 ### "This entity does not have a unique ID" or "You can only delete 0 of the 1 entities"
 

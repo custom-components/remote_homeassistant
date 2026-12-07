@@ -63,26 +63,37 @@ async def async_get_config_entry_diagnostics(hass, entry):
     if entry.unique_id == REMOTE_ID:
         return {"role": "remote node"}
 
-    remote = entry.runtime_data
+    prefixes = sorted({p for key in PREFIXES if (p := entry.options.get(key))}, key=len, reverse=True)
+    diagnostics = {
+        "role": "main",
+        "source": entry.source,
+        # Why the entry is not running, when it is not: that is when the file is needed most.
+        "entry": {
+            "state": entry.state.value,
+            "reason": describe_error(entry.reason, entry.data[CONF_HOST]) if entry.reason else None,
+            "disabled_by": entry.disabled_by,
+        },
+        "connection": {
+            **async_redact_data(dict(entry.data), TO_REDACT),
+            "host_kind": host_kind(entry.data[CONF_HOST]),
+        },
+        "options": async_redact_data(dict(entry.options), {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX}),
+    }
+    remote = getattr(entry, "runtime_data", None)
+    if remote is None:  # disabled, or its setup failed: nothing more to tell
+        return _scrub(diagnostics, prefixes)
+
     prefix = f"{entry.unique_id[:16]}_"
     registered = [
         item
         for item in er.async_get(hass).entities.values()
         if item.platform == DOMAIN and item.unique_id.startswith(prefix)
     ]
-    relayed = [*remote._entities, *(camera.entity_id for camera in remote.cameras.values())]
+    relayed = {*remote._entities, *(camera.entity_id for camera in remote.cameras.values())}
     info = remote.remote_info or {}
     connected = remote.state == STATE_CONNECTED
-    prefixes = sorted({p for key in PREFIXES if (p := entry.options.get(key))}, key=len, reverse=True)
-    diagnostics = {
-        "role": "main",
-        "source": entry.source,
+    diagnostics |= {
         "log_name": remote.log_name,
-        "connection": {
-            **async_redact_data(dict(entry.data), TO_REDACT),
-            "host_kind": host_kind(entry.data[CONF_HOST]),
-        },
-        "options": async_redact_data(dict(entry.options), {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX}),
         "remote": {
             "ha_version": info.get("ha_version"),
             "installation_type": info.get("installation_type"),
@@ -99,11 +110,11 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "relayed": len(relayed),
             "relayed_by_domain": dict(Counter(entity_id.split(".")[0] for entity_id in relayed)),
             "registered": len(registered),
-            # Only meaningful while connected: a drop removes every relayed state.
-            "registered_without_state": sorted(
-                item.entity_id
-                for item in registered
-                if not item.disabled_by and hass.states.get(item.entity_id) is None
+            # Left behind by an entity the remote no longer has, or that a filter now excludes. Home Assistant
+            # gives them an "unavailable" state at startup: a missing state does not find them.
+            # Only meaningful while connected: a drop removes every relayed entity.
+            "registered_not_relayed": sorted(
+                item.entity_id for item in registered if not item.disabled_by and item.entity_id not in relayed
             ) if connected else None,
             "registered_under_another_id": sorted(
                 f"{item.unique_id[len(prefix):]} -> {item.entity_id}"

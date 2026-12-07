@@ -59,6 +59,7 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
 
     diagnostics = await _diagnostics(hass, config_entry)
     assert diagnostics["log_name"] == f"remote {config_entry.entry_id[-6:]}"
+    assert diagnostics["entry"] == {"state": "loaded", "reason": None, "disabled_by": None}
     assert diagnostics["connection"]["host"] == "**REDACTED**"
     assert diagnostics["connection"]["host_kind"] == "loopback ip"
     assert diagnostics["options"]["entity_prefix"] == "**REDACTED**"
@@ -71,7 +72,7 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
     assert diagnostics["remote"]["checked"].endswith("+00:00")
     assert diagnostics["link"]["state"] == "connected"
     assert diagnostics["entities"]["relayed_by_domain"] == {"switch": 1, "light": 1}
-    assert diagnostics["entities"]["registered_without_state"] == []
+    assert diagnostics["entities"]["registered_not_relayed"] == []
     assert diagnostics["proxy_services"] == ["script.<prefix>restart"]
 
 
@@ -101,7 +102,7 @@ async def test_unreachable_remote_is_described_without_its_address(hass, remote,
     await wait_for(lambda: connection.event_counts["discovery_failed"] >= 2)
     try:
         diagnostics = await _diagnostics(hass, config_entry)
-        assert diagnostics["entities"]["registered_without_state"] is None  # nothing to compare while down
+        assert diagnostics["entities"]["registered_not_relayed"] is None  # nothing to compare while down
         assert "<host>" in diagnostics["link"]["history"][0]["detail"]
         logs = _our_logs(caplog)
         assert f"failed to connect to {connection.log_name}: " in logs
@@ -141,14 +142,30 @@ async def test_diagnostics_show_entities_under_another_id(hass, remote, config_e
         "switch", DOMAIN, f"{REMOTE_UUID[:16]}_switch.garage_old", suggested_object_id="garage_old",
         disabled_by=er.RegistryEntryDisabler.USER,
     )
+    # Gone from the remote: Home Assistant writes this state at startup for every registry entry left behind.
+    registry.async_get_or_create("sensor", DOMAIN, f"{REMOTE_UUID[:16]}_sensor.garage_gone", suggested_object_id="garage_gone")
+    hass.states.async_set("sensor.garage_gone", "unavailable", {"restored": True})
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
 
     entities = (await _diagnostics(hass, config_entry))["entities"]
     assert entities["registered_under_another_id"] == ["switch.<prefix>pump -> switch.pool_pump"]
-    assert entities["registered_without_state"] == ["switch.pool_pump"]  # the disabled one has no state by choice
+    # The disabled one is not relayed by choice.
+    assert entities["registered_not_relayed"] == ["sensor.<prefix>gone", "switch.pool_pump"]
     assert entities["disabled"] == ["switch.<prefix>old"]
+
+
+async def test_diagnostics_of_an_entry_that_is_not_loaded(hass, remote, config_entry):
+    """Disabled, or its setup failed: the download must not fail when the file is needed most."""
+    await setup_entry(hass, config_entry)
+    await hass.config_entries.async_set_disabled_by(config_entry.entry_id, config_entries.ConfigEntryDisabler.USER)
+
+    diagnostics = await _diagnostics(hass, config_entry)
+    assert diagnostics["entry"] == {"state": "not_loaded", "reason": None, "disabled_by": "user"}
+    assert diagnostics["connection"]["host_kind"] == "loopback ip"
+    assert diagnostics["options"]["entity_prefix"] == "**REDACTED**"
+    assert "link" not in diagnostics
 
 
 async def test_remote_node_diagnostics(hass):
