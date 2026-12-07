@@ -68,6 +68,7 @@ async def test_a_service_without_domain_is_skipped(hass, remote, config_entry, c
     await _connected(hass, remote, config_entry, services=["restart_pump", "script.open_gate"])
     await wait_for(lambda: hass.services.has_service("script", "garage_open_gate"))
 
-    assert "ignoring the service 'restart_pump'" in caplog.text
+    # Named by its code, not by its title: users paste their logs in public issues.
+    assert f"{config_entry.runtime_data.log_name}: ignoring the service 'restart_pump'" in caplog.text
     await remote.set_state("light.desk", "on")
     await wait_for(lambda: hass.states.get("light.garage_desk").state == "on")

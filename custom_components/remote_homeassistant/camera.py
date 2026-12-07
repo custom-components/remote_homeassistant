@@ -6,6 +6,11 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import callback
 
 PARALLEL_UPDATES = 0  # states are pushed by the link; images are fetched on demand
+# Set by the local camera itself: the remote's token and picture URL must never replace them.
+OWN_ATTRIBUTES = {
+    "access_token", "entity_picture", "friendly_name", "supported_features", "brand", "model_name",
+    "motion_detection", "frontend_stream_type", "unique_id",
+}
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
@@ -43,6 +48,10 @@ class RemoteCamera(Camera):
         self._attr_supported_features = CameraEntityFeature(
             int(attributes.get("supported_features") or 0) & CameraEntityFeature.ON_OFF
         )
+        # What the remote camera adds of its own (battery, last motion...): templates read it, as on 4.6.
+        self._attr_extra_state_attributes = {
+            key: value for key, value in attributes.items() if key not in OWN_ATTRIBUTES
+        }
         self._write()
 
     @callback

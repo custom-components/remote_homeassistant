@@ -6,7 +6,7 @@ What changes in each version, as Home Assistant shows it when updating. Older ve
 
 Only the main instance needs this version. Remote nodes on 4.6 keep working; update them as well to see their version in the diagnostics.
 
-Already on 4.7b1? Since then: the options form saves again, an action typed without its domain no longer stops the relay, the remote node entry reloads, and the connection sensor has a new name and translated states.
+Already on 4.7b1? Since then: the options form saves again, an action typed without its domain no longer stops the relay, the remote node entry reloads, cameras keep the attributes of their own (battery, last motion…), and the connection sensor has a new name and translated states.
 
 ### New
 
@@ -31,6 +31,7 @@ Already on 4.7b1? Since then: the options form saves again, an action typed with
 
 - `camera.snapshot` now saves the image on the main instance, not on the remote's disk.
 - `camera.record` and `camera.play_stream` no longer reach the remote: call them on the remote itself.
+- Other actions aimed at a relayed camera, such as `onvif.ptz`, no longer reach the remote either. Add the action under "Remote Services" in the options, then call the prefixed action with the entity ID the camera has on the remote (`camera.porch`, not `camera.garage_porch`).
 - A live view shows one image per second, each the size of the camera's snapshot (often 20 to 300 kB). Left open on a metered link (4G), it uses data the whole time; a picture card refreshes every 10 seconds instead.
 - Cameras keep their entity ID. If a local camera already uses it, the remote one gets `_2` and the log says so.
 - The connection sensor is now named after the remote, "Garage Connection", instead of "Remote connection to 192.168.1.10:8123". Its entity ID does not change on an existing install; on a new one it is `sensor.garage_connection`.

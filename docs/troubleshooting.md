@@ -262,7 +262,9 @@ remote, through the link, only while someone looks at them; nothing extra goes o
 - `camera.turn_on`, `turn_off` and motion detection go to the remote camera.
 - Changed in 4.7: `camera.snapshot` now saves the image on the main instance, not on the remote's disk.
   `camera.record` and `camera.play_stream` no longer reach the remote and fail on the main instance; call them on
-  the remote itself, for example from an automation there.
+  the remote itself, for example from an automation there. Other actions aimed at a relayed camera (`onvif.ptz` and
+  the like) no longer reach the remote either: add them under "Remote Services" in the options, then call the
+  prefixed action with the entity ID the camera has on the remote.
 - During a drop the camera shows unavailable; a camera removed on the remote shows unavailable and can be deleted.
 - A camera keeps the entity ID it had before 4.7. If a local camera already holds that ID, the remote one gets a
   `_2` ID and the log says `camera shown as camera.x_2, because camera.x belongs to another entity`: rename one of

@@ -61,7 +61,7 @@ class ProxyServices:
         description_cache = self.hass.data[SERVICE_DESCRIPTION_CACHE]
         for service in self.entry.options.get(CONF_SERVICES, []):
             if service.count(".") != 1:  # free text in the options form
-                _LOGGER.warning("%s: ignoring the service %r, expected domain.service", self.entry.title, service)
+                _LOGGER.warning("%s: ignoring the service %r, expected domain.service", self.remote.log_name, service)
                 continue
             domain, service_name = service.split(".")
             service = service_prefix + service_name

@@ -32,6 +32,8 @@ PORCH = {
         "brand": "Reolink",
         "model_name": "RLC-810A",
         "supported_features": 3,  # on/off and stream
+        "frontend_stream_type": "hls",
+        "battery": 80,  # added by the camera's integration
     },
 }
 
@@ -57,6 +59,8 @@ async def test_remote_camera_is_a_local_camera(hass, remote, config_entry):
     assert "remote-secret" not in str(state.attributes)  # the local camera has its own token
     assert state.attributes["entity_picture"].startswith("/api/camera_proxy/camera.garage_porch?token=")
     assert state.attributes["supported_features"] == camera.CameraEntityFeature.ON_OFF  # no stream source
+    assert "frontend_stream_type" not in state.attributes  # or the live view would ask for a stream
+    assert state.attributes["battery"] == 80  # templates read the camera's own attributes, as on 4.6
 
     image = await camera.async_get_image(hass, "camera.garage_porch", width=640)
     assert image.content == b"jpeg of camera.porch"
