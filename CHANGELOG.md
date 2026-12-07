@@ -12,6 +12,7 @@ Only the main instance needs this version. Remote nodes on 4.6 keep working; upd
 - **Diagnostics to attach to an issue.** Settings → Devices & services → Remote Home-Assistant → ⋮ → Download diagnostics: versions on both sides, the last 20 link events with their reason, what is relayed. Tokens, addresses, names and prefixes are left out.
 - **Clearer connection errors.** They give the reason (HTTP status, a login page answering instead of Home Assistant, another instance answering), and name each remote by a short code such as `remote 4F2K9Q`.
 - **Troubleshooting guide** for the common problems, and a guided bug report form: [troubleshooting](https://github.com/custom-components/remote_homeassistant/blob/master/docs/troubleshooting.md).
+- **More languages.** The forms and the connection sensor are now also in French, Spanish, Italian, Dutch and Polish, next to English, German, Portuguese and Slovak.
 
 ### Fixes
 
@@ -60,6 +61,7 @@ Only the main instance needs this version. Remote nodes on 4.6 keep working; upd
 - **Diagnostics to attach to an issue.** Settings → Devices & services → Remote Home-Assistant → ⋮ → Download diagnostics: versions on both sides, the last 20 link events with their reason, what is relayed. Tokens, addresses, names and prefixes are left out.
 - **Clearer connection errors.** They give the reason (HTTP status, a login page answering instead of Home Assistant, another instance answering), and name each remote by a short code such as `remote 4F2K9Q`.
 - **Troubleshooting guide** for the common problems, and a guided bug report form: [troubleshooting](https://github.com/custom-components/remote_homeassistant/blob/master/docs/troubleshooting.md).
+- **More languages.** The forms and the connection sensor are now also in French, Spanish, Italian, Dutch and Polish, next to English, German, Portuguese and Slovak.
 
 ### Fixes
 

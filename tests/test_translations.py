@@ -30,3 +30,23 @@ def test_every_state_of_the_connection_sensor_is_translated(language):
 def test_options_flow_aborts_are_translated(language):
     english = set(_load("en")["options"]["abort"])
     assert english <= set(_load(language)["options"].get("abort", {})) | {"not_supported"}  # not_supported: de is missing it
+
+
+def _paths(node, prefix=()):
+    if isinstance(node, dict):
+        return {path for key, value in node.items() for path in _paths(value, prefix + (key,))}
+    return {prefix}
+
+
+COMPLETE = ["es", "fr", "it", "nl", "pl"]  # same keys as English; de, pt-BR and sk lack the descriptions added in 4.7
+
+
+@pytest.mark.parametrize("language", [language for language in LANGUAGES if language != "en"])
+def test_no_key_English_does_not_have(language):
+    assert _paths(_load(language)) <= _paths(_load("en"))
+
+
+@pytest.mark.parametrize("language", COMPLETE)
+def test_complete_languages_have_every_key_and_the_placeholder(language):
+    assert _paths(_load(language)) == _paths(_load("en"))
+    assert "{name}" in _load(language)["config"]["flow_title"]

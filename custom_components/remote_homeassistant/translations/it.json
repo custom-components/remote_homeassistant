@@ -1,0 +1,127 @@
+{
+  "config": {
+    "flow_title": "Remoto: {name}",
+    "step": {
+      "user": {
+        "title": "Seleziona il tipo di installazione",
+        "description": "Il nodo remoto è l'istanza da cui vengono raccolti gli stati"
+      },
+      "connection_details": {
+        "title": "Dettagli della connessione",
+        "data": {
+          "host": "Host",
+          "port": "Porta",
+          "secure": "Sicuro",
+          "verify_ssl": "Verifica SSL",
+          "access_token": "Token di accesso",
+          "max_message_size": "Dimensione massima del messaggio"
+        },
+        "data_description": {
+          "host": "Nome host o indirizzo IP dell'istanza remota, senza http:// e senza percorso.",
+          "port": "Porta dell'istanza remota: 8123 per impostazione predefinita, 443 dietro un reverse proxy o un tunnel.",
+          "secure": "Usa https e wss. Attivalo quando il remoto è raggiunto tramite un reverse proxy o un tunnel.",
+          "verify_ssl": "Controlla il certificato del remoto. Disattivalo solo per un certificato autofirmato.",
+          "access_token": "Token di accesso di lunga durata creato sull'istanza remota (profilo utente → Sicurezza).",
+          "max_message_size": "Messaggio più grande accettato dal remoto, in byte. Aumentalo se un remoto grande si disconnette subito dopo la connessione."
+        }
+      }
+    },
+    "error": {
+      "api_problem": "Risposta errata dal server",
+      "cannot_connect": "Impossibile connettersi al server",
+      "invalid_auth": "Credenziali non valide",
+      "unsupported_version": "Versione non supportata. È richiesta almeno la versione 0.111.",
+      "unknown": "Si è verificato un errore sconosciuto",
+      "missing_endpoint": "Remote Home-Assistant non è caricato su questo host: installalo lì, poi aggiungilo come nodo remoto (Aggiungi integrazione → Remote Home-Assistant → Setup as remote node)."
+    },
+    "abort": {
+      "already_configured": "Già configurato"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni di base (passo 1/4)",
+        "data": {
+          "entity_prefix": "Prefisso delle entità (facoltativo)",
+          "entity_friendly_name_prefix": "Prefisso del nome delle entità (facoltativo)",
+          "load_components": "Carica componente (se non caricato)",
+          "service_prefix": "Prefisso delle azioni",
+          "services": "Azioni remote"
+        },
+        "data_description": {
+          "entity_prefix": "Aggiunto davanti agli ID delle entità inoltrate da questo remoto, ad esempio garage_.",
+          "entity_friendly_name_prefix": "Aggiunto davanti ai nomi delle entità inoltrate.",
+          "load_components": "Integrazioni da caricare su questa istanza perché le loro azioni esistano per le entità inoltrate.",
+          "service_prefix": "Aggiunto davanti alle azioni del remoto rese disponibili qui.",
+          "services": "Azioni del remoto da rendere disponibili su questa istanza."
+        }
+      },
+      "domain_entity_filters": {
+        "title": "Filtri di domini ed entità (passo 2/4)",
+        "data": {
+          "include_domains": "Domini inclusi",
+          "include_entities": "Entità incluse",
+          "exclude_domains": "Domini esclusi",
+          "exclude_entities": "Entità escluse"
+        },
+        "data_description": {
+          "include_domains": "Inoltra solo questi domini. Vuoto: tutti.",
+          "include_entities": "Inoltra solo queste entità, oltre ai domini inclusi.",
+          "exclude_domains": "Non inoltrare mai questi domini.",
+          "exclude_entities": "Non inoltrare mai queste entità."
+        }
+      },
+      "general_filters": {
+        "title": "Filtri (passo 3/4)",
+        "description": "Aggiungi un nuovo filtro indicando l'`ID entità` e uno o più attributi del filtro, poi premi `Invia`. Rimuovi i filtri esistenti deselezionandoli in `Filtri`.\n\nLascia vuoto `ID entità` e premi `Invia` per non fare altre modifiche.",
+        "data": {
+          "filter": "Filtri",
+          "entity_id": "ID entità",
+          "unit_of_measurement": "Unità di misura",
+          "above": "Sopra",
+          "below": "Sotto"
+        },
+        "data_description": {
+          "filter": "Deseleziona un filtro per rimuoverlo.",
+          "entity_id": "Entità a cui si applica il nuovo filtro; * è ammesso, come in sensor.*_temperature.",
+          "unit_of_measurement": "Applica il nuovo filtro solo agli stati con questa unità.",
+          "above": "Ignora gli stati sopra questo valore.",
+          "below": "Ignora gli stati sotto questo valore."
+        }
+      },
+      "events": {
+        "title": "Eventi sottoscritti (passo 4/4)",
+        "description": "Aggiungi un nuovo evento sottoscritto inserendone il nome in `Aggiungi evento` e premi `Invia`. Rimuovi gli eventi esistenti deselezionandoli in `Eventi`.\n\nLascia vuoto `Aggiungi evento` e premi `Invia` per non fare altre modifiche.",
+        "data": {
+          "subscribe_events": "Eventi",
+          "add_new_event": "Aggiungi evento"
+        },
+        "data_description": {
+          "subscribe_events": "Deseleziona un evento per smettere di inoltrarlo.",
+          "add_new_event": "Tipo di evento del remoto da generare anche su questa istanza."
+        }
+      }
+    },
+    "abort": {
+      "not_supported": "Un nodo remoto non supporta opzioni di configurazione",
+      "not_loaded": "Il remoto deve essere caricato per essere configurato: abilitalo o correggi prima la sua connessione"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connessione",
+        "state": {
+          "initializing": "Inizializzazione",
+          "disconnected": "Disconnesso",
+          "connecting": "Connessione in corso",
+          "connected": "Connesso",
+          "reconnecting": "Riconnessione in corso",
+          "auth_invalid": "Token di accesso non valido",
+          "auth_required": "Autenticazione richiesta"
+        }
+      }
+    }
+  }
+}
