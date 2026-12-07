@@ -11,7 +11,7 @@ import json
 
 import pycares
 import pytest
-from aiohttp import WSMsgType, web
+from aiohttp import ClientWebSocketResponse, WSMsgType, web
 from aiohttp.test_utils import TestServer
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
@@ -50,7 +50,11 @@ class FakeRemote:
         self.camera_status = 200
         self.camera_content_type = "image/jpeg"
         self.camera_delay = 0.0  # seconds the remote takes to answer an image
-        self.answer_pings = True
+        self.answer_pings = True  # websocket pings, which aiohttp sends as the link's heartbeat
+        self.answer_states = True
+        self.discovery_body = None  # anything else than the usual answer
+        self.websocket_token = TOKEN
+        self.websocket_hello = "auth_required"
         self.refuse_calls: str | None = None  # error message for call_service
         self.answer_calls = True  # False: a call_service is received and never answered
         self._subscriptions: dict[web.WebSocketResponse, dict[str, int]] = {}
@@ -70,6 +74,8 @@ class FakeRemote:
             return web.Response(status=self.discovery_status)
         if self.answer_html:
             return web.Response(text="<html>Log in</html>", content_type="text/html")
+        if self.discovery_body is not None:
+            return web.json_response(self.discovery_body)
         info = {
             "uuid": REMOTE_UUID,
             "location_name": "Garage",
@@ -92,10 +98,10 @@ class FakeRemote:
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         if not self.available:
             raise web.HTTPServiceUnavailable
-        ws = web.WebSocketResponse()
+        ws = web.WebSocketResponse(autoping=False)  # pings are answered by hand, to be able not to
         await ws.prepare(request)
-        await ws.send_json({"type": "auth_required"})
-        if (await ws.receive_json()).get("access_token") != TOKEN:
+        await ws.send_json({"type": self.websocket_hello})
+        if (await ws.receive_json()).get("access_token") != self.websocket_token:
             await ws.send_json({"type": "auth_invalid", "message": "Invalid access token"})
             await ws.close()
             return ws
@@ -106,6 +112,8 @@ class FakeRemote:
             async for raw in ws:
                 if raw.type == WSMsgType.TEXT:
                     await self._handle(ws, json.loads(raw.data))
+                elif raw.type == WSMsgType.PING and self.answer_pings:
+                    await ws.pong(raw.data)
         finally:
             self.connections.remove(ws)
             self._subscriptions.pop(ws, None)
@@ -117,13 +125,11 @@ class FakeRemote:
         if kind == "subscribe_events":
             self._subscriptions.setdefault(ws, {})[msg["event_type"]] = msg_id
         elif kind == "get_states":
+            if not self.answer_states:
+                return
             result = [{"entity_id": e, **s} for e, s in self.states.items()]
         elif kind == "get_services":
             result = self.services
-        elif kind == "ping":
-            if self.answer_pings:
-                await ws.send_json({"id": msg_id, "type": "pong"})
-            return
         elif kind == "call_service":
             self.service_calls.append(msg)
             if not self.answer_calls:
@@ -213,7 +219,7 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 def fast_waits(monkeypatch):
     """Retry and heartbeat delays in milliseconds instead of seconds."""
     monkeypatch.setattr(link_module, "asyncio", _FastAsyncio())
-    monkeypatch.setattr(link_module, "HEARTBEAT_TIMEOUT", 0.3)
+    monkeypatch.setattr(link_module, "HEARTBEAT", 0.3)
 
 
 @pytest.fixture(autouse=True)
@@ -240,6 +246,22 @@ async def remote(hass, socket_enabled, request):
     fake.available = False
     await fake.drop()
     await fake.server.close()
+    await _heartbeat_timers_done()
+
+
+async def _heartbeat_timers_done() -> None:
+    """A websocket closed from our side re-arms its ping timer once, when the remote's
+    close frame comes in. Harmless (it fires on a closed socket), but Home Assistant's
+    test plugin refuses timers left behind."""
+    def pending():
+        return [
+            handle for handle in asyncio.get_running_loop()._scheduled
+            if not handle.cancelled() and isinstance(getattr(handle._callback, "__self__", None), ClientWebSocketResponse)
+        ]
+
+    async with asyncio.timeout(3):
+        while pending():
+            await asyncio.sleep(0.05)
 
 
 @pytest.fixture
@@ -280,10 +302,10 @@ def state_of(hass, entity_id: str) -> str | None:
 
 
 async def cancel_retry_loops() -> None:
-    """Stop RemoteConnection.async_connect loops left running."""
+    """Stop RemoteConnection._run loops left running."""
     loops = [
         t for t in asyncio.all_tasks()
-        if "RemoteConnection.async_connect" in getattr(t.get_coro(), "__qualname__", "")
+        if "RemoteConnection._run" in getattr(t.get_coro(), "__qualname__", "")
     ]
     for task in loops:
         task.cancel()

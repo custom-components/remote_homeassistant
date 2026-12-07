@@ -7,7 +7,6 @@ import logging
 import sys
 import time
 from datetime import timedelta
-from unittest.mock import AsyncMock
 
 import aiohttp
 import pytest
@@ -287,7 +286,7 @@ async def test_camera_update_during_a_reload(hass, remote, config_entry, monkeyp
     async def unload_then_update(entry, platform):
         unloaded = await unload(entry, platform)
         if platform == "camera":  # a message the stopped link had already received
-            fire_event = next(h for h in stopped._handlers.values() if getattr(h, "__name__", "") == "fire_event")
+            fire_event = next(h for h in stopped._subscriptions.values() if getattr(h, "__name__", "") == "fire_event")
             new_state = {"state": "recording", "attributes": dict(PORCH["attributes"])}
             fire_event({"type": "event", "event": {"event_type": "state_changed",
                                                    "data": {"entity_id": "camera.porch", "new_state": new_state}}})
@@ -458,17 +457,16 @@ async def test_camera_control_with_no_link_fails_at_once(hass, remote, config_en
     link = config_entry.runtime_data
 
     class Dropped:
+        closed = False  # not seen yet
+
         async def send_json(self, data):
             raise aiohttp.ClientConnectionResetError("Cannot write to closing transport")
 
-    disconnected = AsyncMock()  # the receive loop handles the drop: no second reconnection here
-    monkeypatch.setattr(link, "_disconnected", disconnected)
     for connection in (Dropped(), None):  # the link dropped just now, and there is none
         monkeypatch.setattr(link, "_connection", connection)
         async with asyncio.timeout(2):  # SERVICE_CALL_LIMIT is 10 s
             with pytest.raises(HomeAssistantError, match="not connected"):
                 await link.async_call_service("camera", "turn_off", "camera.porch")
-    assert disconnected.await_count == 1
     monkeypatch.undo()  # the fixtures unload the entry for real
 
 

@@ -238,7 +238,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         if remote.add_cameras is None:  # also when the component set-up fails: Home Assistant only logs it
             _LOGGER.warning("%s: remote cameras stay plain states, the camera component cannot load%s",
                             remote.log_name, reason)
-        hass.async_create_task(remote.async_connect())
+        remote.async_start()
 
         return True
 
