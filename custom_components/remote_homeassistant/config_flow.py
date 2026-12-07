@@ -1,7 +1,6 @@
 """Config flow for Remote Home-Assistant integration."""
 from __future__ import annotations
 import logging
-import enum
 import traceback
 from typing import Any, Mapping
 
@@ -113,13 +112,6 @@ def _log_failure(message, err, host):
     _LOGGER.error("%s: %s%s", message, describe_error(err, host), where)
 
 
-class InstanceType(enum.Enum):
-    """Possible options for instance type."""
-
-    remote = "Setup as remote node"
-    main = "Add a remote"
-
-
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Remote Home-Assistant."""
 
@@ -160,7 +152,15 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
-                {vol.Required(CONF_TYPE): vol.In([CONF_REMOTE, CONF_MAIN])}
+                {
+                    vol.Required(CONF_TYPE): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[CONF_REMOTE, CONF_MAIN],
+                            translation_key="instance_type",
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
             ),
             errors=errors,
         )

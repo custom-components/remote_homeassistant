@@ -233,3 +233,11 @@ async def test_yaml_import_failure_says_which_instance_and_why(hass, remote, cap
     )
     await hass.async_block_till_done()
     assert "import of YAML remote instance #1 failed: CannotConnect (ClientConnectorError: Cannot connect to host <ip>:" in caplog.text
+
+
+async def test_first_screen_choices_are_translated(hass):
+    """The two choices are keys the translations name, not English sentences."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    (selector,) = result["data_schema"].schema.values()
+    assert selector.config["translation_key"] == "instance_type"
+    assert selector.config["options"] == [CONF_REMOTE, CONF_MAIN]

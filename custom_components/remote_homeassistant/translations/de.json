@@ -15,6 +15,14 @@
           "verify_ssl": "SSL verifizieren",
           "access_token": "Verbindungstoken",
           "max_message_size": "Maximale Nachrichtengröße"
+        },
+        "data_description": {
+          "host": "Hostname oder IP-Adresse der Gegenstelle, ohne http:// und ohne Pfad.",
+          "port": "Port der Gegenstelle: standardmäßig 8123, 443 hinter einem Reverse-Proxy oder Tunnel.",
+          "secure": "Verwendet https und wss. Einschalten, wenn die Gegenstelle über einen Reverse-Proxy oder Tunnel erreicht wird.",
+          "verify_ssl": "Prüft das Zertifikat der Gegenstelle. Nur bei einem selbstsignierten Zertifikat ausschalten.",
+          "access_token": "Langlebiges Zugangstoken, das auf der Gegenstelle erstellt wurde (Benutzerprofil → Sicherheit).",
+          "max_message_size": "Größte von der Gegenstelle akzeptierte Nachricht, in Bytes. Erhöhen, wenn eine große Gegenstelle direkt nach dem Verbinden getrennt wird."
         }
       }
     },
@@ -24,7 +32,7 @@
       "invalid_auth": "Ungültige Anmeldeinformationen",
       "unsupported_version": "Version nicht unterstützt. Mindestens Version 0.111 benötigt.",
       "unknown": "Ein unbekannter Fehler trat auf",
-      "missing_endpoint": "Remote Home-Assistant ist auf diesem Host nicht geladen: Installieren Sie es dort und fügen Sie es als Remote Node hinzu (Integration hinzufügen → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "Remote Home-Assistant ist auf diesem Host nicht geladen: Installieren Sie es dort und fügen Sie es als Remote Node hinzu (Integration hinzufügen → Remote Home-Assistant → Als Remote Node einrichten)."
     },
     "abort": {
       "already_configured": "Bereits konfiguriert"
@@ -40,6 +48,13 @@
           "load_components": "Komponente laden (wenn nicht geladen)",
           "service_prefix": "Servicepräfix",
           "services": "Remote Services"
+        },
+        "data_description": {
+          "entity_prefix": "Wird den Entitäts-IDs vorangestellt, die von dieser Gegenstelle weitergegeben werden, z. B. garage_.",
+          "entity_friendly_name_prefix": "Wird den Namen der weitergegebenen Entitäten vorangestellt.",
+          "load_components": "Integrationen, die auf dieser Instanz geladen werden, damit ihre Aktionen für die weitergegebenen Entitäten existieren.",
+          "service_prefix": "Wird den hier bereitgestellten Aktionen der Gegenstelle vorangestellt.",
+          "services": "Aktionen der Gegenstelle, die auf dieser Instanz bereitgestellt werden."
         }
       },
       "domain_entity_filters": {
@@ -49,6 +64,12 @@
           "include_entities": "Entitäten einbeziehen",
           "exclude_domains": "Domains ausschließen",
           "exclude_entities": "Entitäten ausschließen"
+        },
+        "data_description": {
+          "include_domains": "Nur diese Domains weitergeben. Leer: alle.",
+          "include_entities": "Nur diese Entitäten weitergeben, zusätzlich zu den einbezogenen Domains.",
+          "exclude_domains": "Diese Domains nie weitergeben.",
+          "exclude_entities": "Diese Entitäten nie weitergeben."
         }
       },
       "general_filters": {
@@ -60,6 +81,13 @@
           "unit_of_measurement": "Maßeinheit",
           "above": "Über",
           "below": "Unter"
+        },
+        "data_description": {
+          "filter": "Filter deaktivieren, um ihn zu entfernen.",
+          "entity_id": "Entität, auf die der neue Filter angewendet wird; * ist erlaubt, wie in sensor.*_temperature.",
+          "unit_of_measurement": "Den neuen Filter nur auf Zustände mit dieser Einheit anwenden.",
+          "above": "Zustände über diesem Wert ignorieren.",
+          "below": "Zustände unter diesem Wert ignorieren."
         }
       },
       "events": {
@@ -68,10 +96,15 @@
         "data": {
           "subscribe_events": "Events",
           "add_new_event": "Neue Events hinzufügen"
+        },
+        "data_description": {
+          "subscribe_events": "Event deaktivieren, um es nicht mehr weiterzugeben.",
+          "add_new_event": "Eventtyp der Gegenstelle, der auch auf dieser Instanz ausgelöst wird."
         }
       }
     },
     "abort": {
+      "not_supported": "Für einen Remote Node werden keine Konfigurationsoptionen unterstützt",
       "not_loaded": "Die Gegenstelle muss geladen sein, um konfiguriert zu werden: aktivieren Sie sie oder beheben Sie zuerst ihre Verbindung"
     }
   },
@@ -88,6 +121,14 @@
           "auth_invalid": "Ungültiger Zugangstoken",
           "auth_required": "Authentifizierung erforderlich"
         }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Als Remote Node einrichten",
+        "main": "Remote Node hinzufügen"
       }
     }
   }

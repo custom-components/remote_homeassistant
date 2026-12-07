@@ -15,6 +15,14 @@
           "verify_ssl": "Verificar SSL",
           "access_token": "Token de acesso",
           "max_message_size": "Tamanho máximo da mensagem"
+        },
+        "data_description": {
+          "host": "Nome do host ou endereço IP da instância remota, sem http:// e sem caminho.",
+          "port": "Porta da instância remota: 8123 por padrão, 443 atrás de um proxy reverso ou de um túnel.",
+          "secure": "Usa https e wss. Ative quando o remoto for acessado por um proxy reverso ou um túnel.",
+          "verify_ssl": "Verifica o certificado do remoto. Desative apenas para um certificado autoassinado.",
+          "access_token": "Token de acesso de longa duração criado na instância remota (perfil do usuário → Segurança).",
+          "max_message_size": "Maior mensagem aceita do remoto, em bytes. Aumente se um remoto grande se desconectar logo após conectar."
         }
       }
     },
@@ -24,7 +32,7 @@
       "invalid_auth": "Credenciais inválidas",
       "unsupported_version": "Versão não suportada. Pelo menos a versão 0.111 é necessária.",
       "unknown": "Ocorreu um erro desconhecido",
-      "missing_endpoint": "O Remote Home-Assistant não está carregado neste host: instale-o lá e adicione-o como nó remoto (Adicionar integração → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "O Remote Home-Assistant não está carregado neste host: instale-o lá e adicione-o como nó remoto (Adicionar integração → Remote Home-Assistant → Configurar como nó remoto)."
     },
     "abort": {
       "already_configured": "Já configurado"
@@ -40,6 +48,13 @@
           "load_components": "Carregar componente (se não estiver carregado)",
           "service_prefix": "Prefixo do serviço",
           "services": "Serviços remotos"
+        },
+        "data_description": {
+          "entity_prefix": "Adicionado antes dos IDs das entidades retransmitidas deste remoto, como garage_.",
+          "entity_friendly_name_prefix": "Adicionado antes dos nomes das entidades retransmitidas.",
+          "load_components": "Integrações a carregar nesta instância para que suas ações existam para as entidades retransmitidas.",
+          "service_prefix": "Adicionado antes das ações do remoto disponibilizadas aqui.",
+          "services": "Ações do remoto a disponibilizar nesta instância."
         }
       },
       "domain_entity_filters": {
@@ -49,6 +64,12 @@
           "include_entities": "Incluir entidades",
           "exclude_domains": "Excluir domínios",
           "exclude_entities": "Excluir entidades"
+        },
+        "data_description": {
+          "include_domains": "Retransmitir apenas estes domínios. Vazio: todos.",
+          "include_entities": "Retransmitir apenas estas entidades, além dos domínios incluídos.",
+          "exclude_domains": "Nunca retransmitir estes domínios.",
+          "exclude_entities": "Nunca retransmitir estas entidades."
         }
       },
       "general_filters": {
@@ -60,6 +81,13 @@
           "unit_of_measurement": "Unidade de medida",
           "above": "Acima de",
           "below": "Abaixo de"
+        },
+        "data_description": {
+          "filter": "Desmarque um filtro para removê-lo.",
+          "entity_id": "Entidade à qual o novo filtro se aplica; * é permitido, como em sensor.*_temperature.",
+          "unit_of_measurement": "Aplicar o novo filtro apenas aos estados com esta unidade.",
+          "above": "Ignorar estados acima deste valor.",
+          "below": "Ignorar estados abaixo deste valor."
         }
       },
       "events": {
@@ -68,10 +96,15 @@
         "data": {
           "subscribe_events": "Eventos",
           "add_new_event": "Adicionar novo evento"
+        },
+        "data_description": {
+          "subscribe_events": "Desmarque um evento para parar de retransmiti-lo.",
+          "add_new_event": "Tipo de evento do remoto a disparar também nesta instância."
         }
       }
     },
     "abort": {
+      "not_supported": "Nenhuma opção de configuração é suportada para um nó remoto",
       "not_loaded": "O remoto precisa estar carregado para ser configurado: ative-o ou corrija primeiro a conexão"
     }
   },
@@ -88,6 +121,14 @@
           "auth_invalid": "Token de acesso inválido",
           "auth_required": "Autentificação requerida"
         }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Configurar como nó remoto",
+        "main": "Adicionar um nó remoto"
       }
     }
   }

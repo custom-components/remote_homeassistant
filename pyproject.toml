@@ -12,7 +12,7 @@ branch = true
 
 [tool.coverage.report]
 # Raise it as the known bugs (xfail tests) get fixed; never lower it.
-fail_under = 88
+fail_under = 90
 show_missing = true
 
 [tool.ruff]

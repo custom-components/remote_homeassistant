@@ -32,7 +32,7 @@
       "invalid_auth": "Ongeldige inloggegevens",
       "unsupported_version": "Niet-ondersteunde versie. Minimaal versie 0.111 is vereist.",
       "unknown": "Er is een onbekende fout opgetreden",
-      "missing_endpoint": "Remote Home-Assistant is niet geladen op deze host: installeer het daar en voeg het dan toe als extern knooppunt (Integratie toevoegen → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "Remote Home-Assistant is niet geladen op deze host: installeer het daar en voeg het dan toe als extern knooppunt (Integratie toevoegen → Remote Home-Assistant → Instellen als extern knooppunt)."
     },
     "abort": {
       "already_configured": "Al geconfigureerd"
@@ -121,6 +121,14 @@
           "auth_invalid": "Ongeldig toegangstoken",
           "auth_required": "Authenticatie vereist"
         }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Instellen als extern knooppunt",
+        "main": "Een extern knooppunt toevoegen"
       }
     }
   }

@@ -32,7 +32,7 @@
       "invalid_auth": "Identifiants invalides",
       "unsupported_version": "Version non prise en charge. La version 0.111 minimum est requise.",
       "unknown": "Une erreur inconnue s'est produite",
-      "missing_endpoint": "Remote Home-Assistant n'est pas chargé sur cet hôte : installez-le sur l'hôte distant, puis ajoutez-le comme nœud distant (Ajouter une intégration → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "Remote Home-Assistant n'est pas chargé sur cet hôte : installez-le sur l'hôte distant, puis ajoutez-le comme nœud distant (Ajouter une intégration → Remote Home-Assistant → Configurer comme nœud distant)."
     },
     "abort": {
       "already_configured": "Déjà configuré"
@@ -121,6 +121,14 @@
           "auth_invalid": "Jeton d'accès invalide",
           "auth_required": "Authentification requise"
         }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Configurer comme nœud distant",
+        "main": "Ajouter un nœud distant"
       }
     }
   }

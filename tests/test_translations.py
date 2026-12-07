@@ -38,7 +38,7 @@ def _paths(node, prefix=()):
     return {prefix}
 
 
-COMPLETE = ["es", "fr", "it", "nl", "pl"]  # same keys as English; de, pt-BR and sk lack the descriptions added in 4.7
+COMPLETE = [language for language in LANGUAGES if language != "en"]  # every language has every key of English
 
 
 @pytest.mark.parametrize("language", [language for language in LANGUAGES if language != "en"])
@@ -50,3 +50,14 @@ def test_no_key_English_does_not_have(language):
 def test_complete_languages_have_every_key_and_the_placeholder(language):
     assert _paths(_load(language)) == _paths(_load("en"))
     assert "{name}" in _load(language)["config"]["flow_title"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_first_screen_choices_are_translated(language):
+    assert set(_load(language)["selector"]["instance_type"]["options"]) == {"remote", "main"}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_hint_names_the_choice_as_the_first_screen_shows_it(language):
+    data = _load(language)
+    assert data["selector"]["instance_type"]["options"]["remote"] in data["config"]["error"]["missing_endpoint"]

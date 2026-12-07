@@ -236,7 +236,7 @@ async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog)
     """A login page or a proxy answers instead of Home Assistant."""
     remote.answer_html = True
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": "Add a remote node"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"type": "main"})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN, "max_message_size": 1024, "secure": False, "verify_ssl": False},

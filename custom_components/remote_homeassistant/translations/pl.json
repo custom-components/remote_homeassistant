@@ -32,7 +32,7 @@
       "invalid_auth": "Nieprawidłowe dane uwierzytelniające",
       "unsupported_version": "Nieobsługiwana wersja. Wymagana jest co najmniej wersja 0.111.",
       "unknown": "Wystąpił nieznany błąd",
-      "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Skonfiguruj jako węzeł zdalny)."
     },
     "abort": {
       "already_configured": "Już skonfigurowano"
@@ -121,6 +121,14 @@
           "auth_invalid": "Nieprawidłowy token dostępu",
           "auth_required": "Wymagane uwierzytelnienie"
         }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Skonfiguruj jako węzeł zdalny",
+        "main": "Dodaj węzeł zdalny"
       }
     }
   }

@@ -32,7 +32,7 @@
       "invalid_auth": "Credenciales no válidas",
       "unsupported_version": "Versión no compatible. Se requiere al menos la versión 0.111.",
       "unknown": "Se ha producido un error desconocido",
-      "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Configurar como nodo remoto)."
     },
     "abort": {
       "already_configured": "Ya está configurado"
@@ -121,6 +121,14 @@
           "auth_invalid": "Token de acceso no válido",
           "auth_required": "Autenticación necesaria"
         }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Configurar como nodo remoto",
+        "main": "Añadir un nodo remoto"
       }
     }
   }

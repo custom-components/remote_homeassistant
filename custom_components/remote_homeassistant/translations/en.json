@@ -123,5 +123,13 @@
         }
       }
     }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Setup as remote node",
+        "main": "Add a remote node"
+      }
+    }
   }
 }
