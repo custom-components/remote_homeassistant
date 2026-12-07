@@ -26,7 +26,8 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 - Actions:
   [Action not found](#action-not-found-on-a-relayed-entity) ·
   [Actions without entity](#actions-that-do-not-target-an-entity) ·
-  [service_description_cache](#keyerror-service_description_cache)
+  [service_description_cache](#keyerror-service_description_cache) ·
+  [Action did nothing](#an-action-did-nothing-on-the-remote)
 - [Cameras and pictures](#cameras-show-no-image-pictures-are-blank)
 
 ## Collect information
@@ -50,7 +51,9 @@ and your prefixes are left out. The file can also be downloaded for an entry tha
 
 ### Invalid credentials
 
-**You see:** `Invalid credentials` when adding the remote. On the main instance, `failed to fetch instance info` with
+**You see:** `Invalid credentials` when adding the remote. From 4.8, a remote that refuses its token shows
+`auth_invalid` on the connection sensor and Home Assistant asks for a new token under Settings → Devices & services;
+the main instance stops trying, so that the remote does not ban it. Before 4.8: `failed to fetch instance info` with
 `InvalidAuth` every 10 seconds. On the remote, `Login attempt or request with invalid authentication from …
 Requested URL: '/api/remote_homeassistant/discovery'`.
 
@@ -58,8 +61,9 @@ Requested URL: '/api/remote_homeassistant/discovery'`.
 token is not always the cause. From 4.7 the diagnostics history shows the HTTP code (`InvalidAuth: HTTP 401`).
 
 - **401, token:** the token is wrong, revoked, or was copied with a space. On the remote, create a new token (your
-  profile → Security → Long-lived access tokens), then remove the remote on the main instance and add it again.
-  Relayed entities keep their IDs. Older Home Assistant versions (2024.12 for one) do not restore the ID of an entity
+  profile → Security → Long-lived access tokens). From 4.8, paste it where Home Assistant asks for it, or ⋮ next to the
+  remote → Reconfigure: entities and options are kept. Before 4.8, remove the remote on the main instance and add it
+  again. Relayed entities keep their IDs. Older Home Assistant versions (2024.12 for one) do not restore the ID of an entity
   removed with its entry: there, the connection sensor of an install upgraded from 4.6 comes back as
   `sensor.garage_connection`, and a camera you renamed under its default ID. Check the automations that use them.
 - **401, local-only user:** the token's user has "Can only log in from the local network" turned on, and the main
@@ -137,19 +141,22 @@ remove it and add it again with a larger value.
 **You see:** `Setup timed out for bootstrap waiting on … remote_homeassistant …` or `Something is blocking Home
 Assistant from wrapping up the start up phase`.
 
-**Why:** a known bug ([#383](https://github.com/custom-components/remote_homeassistant/issues/383)): startup waits
+**Why:** before 4.8 ([#383](https://github.com/custom-components/remote_homeassistant/issues/383)), startup waited
 for the connection, which retries until the remote answers. Home Assistant moves on after its own timeout.
 
-**Fix:** a fix is in progress. Meanwhile, if a remote will stay offline, disable its entry (⋮ → Disable).
+**Fix:** update to 4.8: the link connects in the background. Before, if a remote will stay offline, disable its entry
+(⋮ → Disable).
 
 ### The link drops often, or "heartbeat failed"
 
-**Why:** the main instance pings the remote every 20 seconds and closes the link when no answer comes within
-5 seconds. On 4G, Wi-Fi bridges or busy VPNs this happens; the link then reconnects by itself, and relayed entities
-disappear meanwhile ([see below](#entities-disappear-when-the-link-drops)). The diagnostics history lists each drop
-with its reason.
+**Why:** before 4.8, the main instance pinged the remote every 20 seconds and closed the link when no answer came
+within 5 seconds. On 4G, Wi-Fi bridges or busy VPNs this happens; the link then reconnects by itself, and relayed
+entities disappear meanwhile ([see below](#entities-disappear-when-the-link-drops)). From 4.8 the ping goes out after
+30 seconds without traffic and waits 15 seconds for the answer: a dead link is seen within 45 seconds, a slow one is
+kept. The diagnostics count the drops (`heartbeat_timeout`, `disconnected`) and the history lists each with its reason.
 
-**Fix:** if the drops are short and only the messages bother you, hide the warnings:
+**Fix:** update to 4.8. From 4.8 an outage writes one line at info level when it starts and one when the link is
+back. Before, if the drops are short and only the messages bother you, hide the warnings:
 ```yaml
 logger:
   logs:
@@ -158,7 +165,11 @@ logger:
 
 ### States stop updating while the link shows connected
 
-**Fix:** reload the entry (⋮ → Reload), then open a bug report with the diagnostics file, downloaded before the reload
+**Why:** before 4.8, one message the integration could not handle, or a connection attempt that timed out, stopped the
+link for good ([#215](https://github.com/custom-components/remote_homeassistant/issues/215)). From 4.8 such a
+message is skipped (`message_ignored` in the diagnostics) and every failure is retried.
+
+**Fix:** update to 4.8. Before, reload the entry (⋮ → Reload), then open a bug report with the diagnostics file, downloaded before the reload
 if you can.
 
 ### The link uses a lot of mobile data
@@ -176,10 +187,13 @@ filtered on Remote Home-Assistant or searched by their prefix.
 
 ### Entities disappear when the link drops
 
-**Why:** on a drop, every relayed entity is removed, then created again when the link comes back. Triggers on
-`unavailable` never fire, and other state triggers can fire when the entities come back.
+**Why:** before 4.8, on a drop, every relayed entity is removed, then created again when the link comes back.
+Triggers on `unavailable` never fire, and other state triggers can fire when the entities come back. From 4.8 they
+stay, `unavailable` with their attributes, and come back to their state when the link is up again; only those removed
+on the remote meanwhile go away.
 
-**Fix:** in automations that use relayed entities, add a condition on the connection sensor being `connected`. To be
+**Fix:** with 4.8, a trigger without `from`/`to` (any change) now fires on the drop (to `unavailable`) and on the
+return: add `not_from: unavailable` and `not_to: unavailable` where that matters. Before 4.8, in automations that use relayed entities, add a condition on the connection sensor being `connected`. To be
 alerted of a drop, trigger on the connection sensor leaving `connected`. Its states are `connecting`, `connected`,
 `reconnecting`, `disconnected`, `auth_invalid` and `auth_required`.
 
@@ -247,11 +261,18 @@ Actions such as `hdmi_cec.volume`, or a script that lives on the remote, have no
 
 ### KeyError: 'service_description_cache'
 
-**Why:** a known bug ([#190](https://github.com/custom-components/remote_homeassistant/issues/190)): with proxy
+**Why:** before 4.8 ([#190](https://github.com/custom-components/remote_homeassistant/issues/190)): with proxy
 services, the integration expects a cache that Home Assistant only creates once something needs action descriptions
 (a script, the action list).
 
-**Fix:** open Developer tools → Actions once, then reload the entry (⋮ → Reload).
+**Fix:** update to 4.8. Before, open Developer tools → Actions once, then reload the entry (⋮ → Reload).
+
+### An action did nothing on the remote
+
+**From 4.8** the log says why: `remote 4F2K9Q refused light.turn_on for light.desk: …` when the remote refused it
+(an admin-only action with a non-admin token, a device that is offline), or `… was not sent to remote 4F2K9Q` when the
+link was down. Actions are not kept for later: a gate or a heater acting hours after the call would be worse. Proxy
+actions fail at once with the reason, so the automation that called them stops there.
 
 ## Cameras show no image, pictures are blank
 

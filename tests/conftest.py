@@ -52,6 +52,7 @@ class FakeRemote:
         self.camera_delay = 0.0  # seconds the remote takes to answer an image
         self.answer_pings = True  # websocket pings, which aiohttp sends as the link's heartbeat
         self.answer_states = True
+        self.admin_only_events: set[str] = set()  # refused, as to the token of a non-admin user
         self.discovery_body = None  # anything else than the usual answer
         self.websocket_token = TOKEN
         self.websocket_hello = "auth_required"
@@ -123,6 +124,10 @@ class FakeRemote:
         kind, msg_id = msg["type"], msg["id"]
         result = None
         if kind == "subscribe_events":
+            if msg["event_type"] in self.admin_only_events:
+                await ws.send_json({"id": msg_id, "type": "result", "success": False,
+                                    "error": {"code": "unauthorized", "message": "Unauthorized"}})
+                return
             self._subscriptions.setdefault(ws, {})[msg["event_type"]] = msg_id
         elif kind == "get_states":
             if not self.answer_states:

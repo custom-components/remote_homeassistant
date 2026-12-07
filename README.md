@@ -24,10 +24,31 @@ The entity friendly names can optionally be prefixed via the `entity_friendly_na
 
 The component keeps track which objects originate from which instance. Whenever a service is called on an object, the call gets forwarded to the particular remote instance.
 
-When the connection to the remote instance is lost, all previously published states are removed again from the local state registry.
+When the connection to the remote instance is lost, the relayed entities stay, `unavailable` with their attributes, until it is back (from 4.8; before, they were removed). The connection sensor of each remote shows the state of its link.
 
 A possible use case for this is to be able to use different Z-Wave networks, on different Z-Wave sticks (with the second one possible running on another computer in a different location).
 
+
+## What is relayed
+
+| From the remote | On the main instance |
+|---|---|
+| States and attributes of its entities | Same states, under the prefix you choose, filtered by your options |
+| Actions on a relayed entity (`light.turn_on`…) | Forwarded to the remote; a refusal is written to the log |
+| Cameras | Camera entities; images fetched from the remote when someone looks (live view: 1 image per second, no video stream) |
+| `state_changed` events | Always (that is how states arrive) |
+| Other events | Only those listed under "Subscribed events" |
+| Actions without an entity (`hdmi_cec.volume`, a script) | Only through a [proxy service](#proxy-services) |
+| Action responses (weather forecasts, to-do items, calendar events) | Not relayed |
+| Devices, areas, labels, history recorded during an outage | Not relayed |
+
+During an outage, actions are not kept for later: an action called while the link is down is written to the log and dropped.
+
+## Compatibility
+
+- **Main instance:** Home Assistant 2024.12 or later (tested on 2024.12 and the current release).
+- **Remote instance:** any Home Assistant from 0.111, with this integration set up as a remote node. The main instance only uses websocket commands every release since 0.111 knows.
+- **Versions of the integration:** the remote node only serves a discovery page, unchanged since 4.0 apart from the version number added in 4.7. Main and remote can be updated in any order; a remote you cannot reach can stay on its version.
 
 ## Installation
 
@@ -69,6 +90,15 @@ You can generate an access token in the by logging into your remote instance, cl
 
 Check "Secure" if you want to connect via a secure (https/wss) connection
 
+| Field | What to enter |
+|---|---|
+| Host | Host name or IP address of the remote, without `http://` and without a path |
+| Port | 8123 by default; 443 behind a reverse proxy or a tunnel |
+| Access token | A long-lived access token created on the remote (see [a dedicated user](#a-dedicated-user-for-the-link)) |
+| Maximum Message Size | Largest message accepted from the remote, in bytes (16 MiB). Raise it if a large remote disconnects right after connecting |
+| Secure | Use https and wss: on for a reverse proxy or a tunnel |
+| Verify SSL | Check the remote's certificate: off only for a self-signed certificate |
+
 3. After the instance is added, you can configure additional Options by clicking the "Options" button.
 
 <img src="https://raw.githubusercontent.com/lukas-hetzenecker/home-assistant-remote/master/img/options.png" height="200"/>
@@ -82,6 +112,28 @@ Click "Submit" to proceed to the next step.
 5. You can also define filters, that include/exclude specified entities or domains from the remote instance.
 
 <img src="https://raw.githubusercontent.com/lukas-hetzenecker/home-assistant-remote/master/img/step2.png" height="200"/>
+
+The options, step by step:
+
+| Step | Option | Effect |
+|---|---|---|
+| 1 | Entity prefix | Added in front of the relayed entity IDs (`garage_` makes `switch.garage_pump`). Changing it changes every entity ID |
+| 1 | Entity name prefix | Added in front of the relayed names |
+| 1 | Load component | Integrations to load here so that the actions of relayed entities exist (see [Missing Components](#missing-components)) |
+| 1 | Service prefix, Remote Services | [Proxy services](#proxy-services) |
+| 2 | Include / exclude domains and entities | What is relayed. Empty include lists: everything. Exclusions win |
+| 3 | Filters | Ignore numeric states above or below a value, for entities matching a pattern (`sensor.*_power`) and a unit |
+| 4 | Subscribed events | Event types of the remote fired here as well |
+
+Saving the options reconnects the link: relayed entities are written again within seconds.
+
+### Change the address or the token
+
+From 4.8: Settings → Devices & services → Remote Home-Assistant, ⋮ next to the remote → Reconfigure. It must be the same remote (its instance ID is checked); entities and options are kept. When the remote refuses the token, the link stops trying (so that the remote does not ban the main instance) and Home Assistant asks for a new token under Settings → Devices & services. Remotes set up in YAML are changed in `configuration.yaml`.
+
+### A dedicated user for the link
+
+The token does not need an administrator. On the remote, create a user for the link (Settings → People → Add person, "Can only log in from the local network" off if the main instance connects from elsewhere, "Administrator" off), log in as this user once to create its long-lived access token, and use that token. States, actions on entities, proxy services, cameras and the `state_changed` and `service_registered` events work. The remote refuses to a non-administrator: actions reserved to administrators (restarting the remote, for one) and the events outside the list Home Assistant allows to every user; the log then says `remote … does not send the … events: Unauthorized`. Revoking the token, or deleting the user, cuts the link at once.
 
 
 

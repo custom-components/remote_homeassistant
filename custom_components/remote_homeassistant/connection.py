@@ -570,9 +570,16 @@ class RemoteConnection:
         try:
             await self._connection.send_json({"id": _id, "type": "subscribe_events", "event_type": event_type})
             async with asyncio.timeout(CALL_TIMEOUT):
-                await future
+                message = await future
         finally:
             self._pending.pop(_id, None)
+        if not message.get("success", True):
+            # A token of a non-admin user only gets the events Home Assistant allows to everyone.
+            self._subscriptions.pop(_id, None)
+            _LOGGER.warning(
+                "%s does not send the %s events: %s",
+                self.log_name, event_type, self._describe((message.get("error") or {}).get("message", "")),
+            )
 
     @callback
     def _lost(self):

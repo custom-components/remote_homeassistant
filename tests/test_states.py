@@ -227,3 +227,16 @@ async def test_upgrade_keeps_the_connection_sensor_entity_id(hass, remote, confi
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "sensor.remote_connection_to_127_0_0_1_8123") == "connected")
     assert hass.states.get("sensor.garage_connection") is None
+
+
+async def test_events_a_non_admin_token_cannot_get_are_reported(hass, remote, config_entry, caplog):
+    """A token of a non-admin user: states and actions work, custom events are refused by the remote."""
+    remote.admin_only_events = {"doorbell_pressed"}
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    _entry_with_options(config_entry, hass, subscribe_events=["doorbell_pressed"])
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    await wait_for(lambda: "does not send the doorbell_pressed events: Unauthorized" in caplog.text)
+    assert len(config_entry.runtime_data._subscriptions) == 1  # state_changed only
+    await remote.set_state("switch.pump", "off")
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")

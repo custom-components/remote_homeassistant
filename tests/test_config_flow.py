@@ -11,6 +11,7 @@ from homeassistant import config_entries, data_entry_flow
 from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 from homeassistant.setup import async_setup_component
 
+import custom_components.remote_homeassistant as integration
 from custom_components.remote_homeassistant import config_flow
 from custom_components.remote_homeassistant.const import CONF_MAIN, CONF_REMOTE, DOMAIN, REMOTE_ID
 from custom_components.remote_homeassistant.rest_api import UnsupportedVersion
@@ -328,3 +329,69 @@ async def test_yaml_remotes_and_remote_nodes_are_not_reconfigured_from_the_ui(ha
     node.add_to_hass(hass)
     result = await node.start_reconfigure_flow(hass)
     assert result["reason"] == "not_supported"
+
+
+async def test_reload_action_applies_the_yaml_again(hass, remote, monkeypatch):
+    """YAML users change configuration.yaml, then call remote_homeassistant.reload."""
+    instance = {"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN, "entity_prefix": "garage_"}
+    assert await async_setup_component(hass, DOMAIN, {DOMAIN: {"instances": [instance]}})
+    await wait_for(lambda: hass.config_entries.async_entries(DOMAIN))
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await wait_for(lambda: remote.connection_count == 1)
+
+    yaml = {}
+
+    async def _read_yaml(hass, domain):
+        return yaml
+
+    monkeypatch.setattr(integration, "async_integration_yaml_config", _read_yaml)
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)  # the section was removed: nothing changes
+    assert entry.options["entity_prefix"] == "garage_"
+
+    yaml = integration.CONFIG_SCHEMA(
+        {DOMAIN: {"instances": [{**instance, "entity_prefix": "shed_", "exclude": {"domains": ["light"]}}]}}
+    )
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    assert entry.options["entity_prefix"] == "shed_"
+    assert entry.options["exclude_domains"] == ["light"]
+    await wait_for(lambda: remote.connection_count == 2)  # the entry reloads with the new options
+
+    remote.available = False  # reload while the remote is down: logged, nothing lost
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    assert entry.options["entity_prefix"] == "shed_"
+    remote.available = True
+
+
+@pytest.mark.parametrize(
+    ("yaml", "options"),
+    [
+        ({}, {}),
+        (
+            {"include": {"domains": ["light"]}, "exclude": {"entities": ["light.attic"]}},
+            {"include_domains": ["light"], "exclude_entities": ["light.attic"]},
+        ),
+        (
+            {"include": {"entities": ["switch.pump"]}, "exclude": {"domains": ["sensor"]}},
+            {"include_entities": ["switch.pump"], "exclude_domains": ["sensor"]},
+        ),
+    ],
+)
+def test_yaml_filters_become_options(yaml, options):
+    data, result = integration.async_yaml_to_config_entry({"host": "garage.lan", **yaml})
+    assert (data, result) == ({"host": "garage.lan"}, options)
+
+
+async def test_yaml_reload_ignores_a_remote_without_entry(hass, remote):
+    conf = {**_details(remote), "secure": False, "verify_ssl": True}
+    await integration._async_update_config_entry_if_from_yaml(hass, {}, conf, 1)  # nothing to update, no error
+
+
+async def test_components_to_load_are_set_up(hass, remote, config_entry, caplog):
+    """`load_components`: the main instance needs the domain for the relayed actions to show."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, "load_components": ["input_boolean", "not a domain"]}
+    )
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: "input_boolean" in hass.config.components)
+    assert "ignoring the component 'not a domain'" in caplog.text
