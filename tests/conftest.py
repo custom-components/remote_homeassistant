@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pycares
 import pytest
 from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestServer
@@ -47,8 +48,11 @@ class FakeRemote:
         self.answer_html = False  # a login page or a proxy answering instead of Home Assistant
         self.camera_requests: list[web.Request] = []
         self.camera_status = 200
+        self.camera_content_type = "image/jpeg"
+        self.camera_delay = 0.0  # seconds the remote takes to answer an image
         self.answer_pings = True
         self.refuse_calls: str | None = None  # error message for call_service
+        self.answer_calls = True  # False: a call_service is received and never answered
         self._subscriptions: dict[web.WebSocketResponse, dict[str, int]] = {}
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
@@ -78,11 +82,12 @@ class FakeRemote:
 
     async def _camera_proxy(self, request: web.Request) -> web.Response:
         self.camera_requests.append(request)
+        await asyncio.sleep(self.camera_delay)
         if request.headers.get("Authorization") != f"Bearer {TOKEN}":
             return web.Response(status=401)
         if self.camera_status != 200:
             return web.Response(status=self.camera_status)
-        return web.Response(body=f"jpeg of {request.match_info['entity_id']}".encode(), content_type="image/jpeg")
+        return web.Response(body=f"jpeg of {request.match_info['entity_id']}".encode(), content_type=self.camera_content_type)
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         if not self.available:
@@ -121,6 +126,8 @@ class FakeRemote:
             return
         elif kind == "call_service":
             self.service_calls.append(msg)
+            if not self.answer_calls:
+                return
             if self.refuse_calls:
                 await ws.send_json(
                     {
@@ -184,6 +191,16 @@ class _FastAsyncio:
     @staticmethod
     async def sleep(delay, result=None):
         return await asyncio.sleep(min(delay, 0.05), result)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def pycares_shutdown_thread():
+    """Start the thread pycares 4.9 and later keeps to destroy its channels, before the first test.
+
+    It starts with the first DNS resolver, and the test plugin of Home Assistant 2024.12
+    fails the test in which a thread appears. Later plugins allow this one.
+    """
+    pycares.Channel()
 
 
 @pytest.fixture(autouse=True)

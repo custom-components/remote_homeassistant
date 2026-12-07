@@ -1,0 +1,135 @@
+{
+  "config": {
+    "flow_title": "Remoto: {name}",
+    "step": {
+      "user": {
+        "title": "Selecciona el tipo de instalación",
+        "description": "El nodo remoto es la instancia de la que se obtienen los estados"
+      },
+      "connection_details": {
+        "title": "Detalles de la conexión",
+        "data": {
+          "host": "Host",
+          "port": "Puerto",
+          "secure": "Seguro",
+          "verify_ssl": "Verificar SSL",
+          "access_token": "Token de acceso",
+          "max_message_size": "Tamaño máximo de mensaje"
+        },
+        "data_description": {
+          "host": "Nombre de host o dirección IP de la instancia remota, sin http:// y sin ruta.",
+          "port": "Puerto de la instancia remota: 8123 por defecto, 443 detrás de un proxy inverso o un túnel.",
+          "secure": "Usa https y wss. Actívalo cuando el remoto se alcance a través de un proxy inverso o un túnel.",
+          "verify_ssl": "Comprueba el certificado del remoto. Desactívalo solo para un certificado autofirmado.",
+          "access_token": "Token de acceso de larga duración creado en la instancia remota (perfil de usuario → Seguridad).",
+          "max_message_size": "Mayor mensaje aceptado del remoto, en bytes. Auméntalo si un remoto grande se desconecta justo después de conectarse."
+        }
+      }
+    },
+    "error": {
+      "api_problem": "Respuesta incorrecta del servidor",
+      "cannot_connect": "No se pudo conectar con el servidor",
+      "invalid_auth": "Credenciales no válidas",
+      "unsupported_version": "Versión no compatible. Se requiere al menos la versión 0.111.",
+      "unknown": "Se ha producido un error desconocido",
+      "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Configurar como nodo remoto)."
+    },
+    "abort": {
+      "already_configured": "Ya está configurado"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones básicas (paso 1/4)",
+        "data": {
+          "entity_prefix": "Prefijo de las entidades (opcional)",
+          "entity_friendly_name_prefix": "Prefijo del nombre de las entidades (opcional)",
+          "load_components": "Cargar componente (si no está cargado)",
+          "service_prefix": "Prefijo de las acciones",
+          "services": "Acciones remotas"
+        },
+        "data_description": {
+          "entity_prefix": "Se añade delante de los ID de las entidades retransmitidas desde este remoto, como garage_.",
+          "entity_friendly_name_prefix": "Se añade delante de los nombres de las entidades retransmitidas.",
+          "load_components": "Integraciones que se cargan en esta instancia para que existan sus acciones para las entidades retransmitidas.",
+          "service_prefix": "Se añade delante de las acciones del remoto que se ponen a disposición aquí.",
+          "services": "Acciones del remoto que se ponen a disposición en esta instancia."
+        }
+      },
+      "domain_entity_filters": {
+        "title": "Filtros de dominios y entidades (paso 2/4)",
+        "data": {
+          "include_domains": "Incluir dominios",
+          "include_entities": "Incluir entidades",
+          "exclude_domains": "Excluir dominios",
+          "exclude_entities": "Excluir entidades"
+        },
+        "data_description": {
+          "include_domains": "Retransmitir solo estos dominios. Vacío: todos.",
+          "include_entities": "Retransmitir solo estas entidades, además de los dominios incluidos.",
+          "exclude_domains": "No retransmitir nunca estos dominios.",
+          "exclude_entities": "No retransmitir nunca estas entidades."
+        }
+      },
+      "general_filters": {
+        "title": "Filtros (paso 3/4)",
+        "description": "Añade un filtro nuevo indicando el `ID de la entidad` y uno o más atributos del filtro, y pulsa `Enviar`. Quita filtros existentes desmarcándolos en `Filtros`.\n\nDeja `ID de la entidad` vacío y pulsa `Enviar` para no hacer más cambios.",
+        "data": {
+          "filter": "Filtros",
+          "entity_id": "ID de la entidad",
+          "unit_of_measurement": "Unidad de medida",
+          "above": "Por encima de",
+          "below": "Por debajo de"
+        },
+        "data_description": {
+          "filter": "Desmarca un filtro para quitarlo.",
+          "entity_id": "Entidad a la que se aplica el filtro nuevo; se admite *, como en sensor.*_temperature.",
+          "unit_of_measurement": "Aplicar el filtro nuevo solo a los estados con esta unidad.",
+          "above": "Ignorar los estados por encima de este valor.",
+          "below": "Ignorar los estados por debajo de este valor."
+        }
+      },
+      "events": {
+        "title": "Eventos suscritos (paso 4/4)",
+        "description": "Añade un evento suscrito nuevo escribiendo su nombre en `Añadir evento` y pulsa `Enviar`. Quita eventos existentes desmarcándolos en `Eventos`.\n\nDeja `Añadir evento` vacío y pulsa `Enviar` para no hacer más cambios.",
+        "data": {
+          "subscribe_events": "Eventos",
+          "add_new_event": "Añadir evento"
+        },
+        "data_description": {
+          "subscribe_events": "Desmarca un evento para dejar de retransmitirlo.",
+          "add_new_event": "Tipo de evento del remoto que se dispara también en esta instancia."
+        }
+      }
+    },
+    "abort": {
+      "not_supported": "Un nodo remoto no admite opciones de configuración",
+      "not_loaded": "El remoto debe estar cargado para configurarlo: actívalo o arregla antes su conexión"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Conexión",
+        "state": {
+          "initializing": "Inicializando",
+          "disconnected": "Desconectado",
+          "connecting": "Conectando",
+          "connected": "Conectado",
+          "reconnecting": "Reconectando",
+          "auth_invalid": "Token de acceso no válido",
+          "auth_required": "Autenticación necesaria"
+        }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Configurar como nodo remoto",
+        "main": "Añadir un nodo remoto"
+      }
+    }
+  }
+}

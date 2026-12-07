@@ -1,7 +1,7 @@
 """Config flow for Remote Home-Assistant integration."""
 from __future__ import annotations
 import logging
-import enum
+import traceback
 from typing import Any, Mapping
 
 from urllib.parse import urlparse
@@ -23,7 +23,9 @@ from homeassistant.const import (
     CONF_TYPE,
 )
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.instance_id import async_get
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 from homeassistant.util import slugify
 
 from . import async_yaml_to_config_entry, describe_error
@@ -39,7 +41,6 @@ from .const import (
     CONF_MAIN,
     CONF_OPTIONS,
     CONF_REMOTE,
-    CONF_REMOTE_CONNECTION,
     CONF_SECURE,
     CONF_SERVICE_PREFIX,
     CONF_SERVICES,
@@ -63,6 +64,19 @@ _LOGGER = logging.getLogger(__name__)
 ADD_NEW_EVENT = "add_new_event"
 
 FILTER_OPTIONS = [CONF_ENTITY_ID, CONF_UNIT_OF_MEASUREMENT, CONF_ABOVE, CONF_BELOW]
+
+
+def _multi_select(options) -> SelectSelector:
+    """A list that also accepts values it does not offer.
+
+    The choices come from the remote as it is now. A saved value it no longer
+    lists (a removed entity or service) must not block the form (#362).
+    """
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=list(options), multiple=True, custom_value=True, mode=SelectSelectorMode.DROPDOWN
+        )
+    )
 
 
 def _filter_str(index: int, filter_conf: Mapping[str, str | float]) -> str:
@@ -92,11 +106,10 @@ async def validate_input(hass: core.HomeAssistant, conf):
     return {"title": info["location_name"], "uuid": info["uuid"]}
 
 
-class InstanceType(enum.Enum):
-    """Possible options for instance type."""
-
-    remote = "Setup as remote node"
-    main = "Add a remote"
+def _log_failure(message, err, host):
+    """Log err without the address; an unexpected one with where it was raised (frames only: no values)."""
+    where = "" if isinstance(err, HomeAssistantError) else "\n" + "".join(traceback.format_tb(err.__traceback__))
+    _LOGGER.error("%s: %s%s", message, describe_error(err, host), where)
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -139,7 +152,15 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
-                {vol.Required(CONF_TYPE): vol.In([CONF_REMOTE, CONF_MAIN])}
+                {
+                    vol.Required(CONF_TYPE): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[CONF_REMOTE, CONF_MAIN],
+                            translation_key="instance_type",
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
             ),
             errors=errors,
         )
@@ -161,7 +182,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except EndpointMissing:
                 errors["base"] = "missing_endpoint"
             except Exception as err:  # pylint: disable=broad-except
-                _LOGGER.error("Unexpected error: %s", describe_error(err, user_input[CONF_HOST]))
+                _log_failure("Unexpected error", err, user_input[CONF_HOST])
                 errors["base"] = "unknown"
             else:
                 await self.async_set_unique_id(info["uuid"])
@@ -217,11 +238,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             url = properties.get("base_url")
         url = urlparse(url)
 
-        self.prefill = {
+        self.prefill.update({  # keeps the default message size
             CONF_HOST: url.hostname,
             CONF_PORT: port,
             CONF_SECURE: url.scheme == "https",
-        }
+        })
 
         # pylint: disable=no-member # https://github.com/PyCQA/pylint/issues/3167
         self.context["identifier"] = self.unique_id
@@ -233,7 +254,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         try:
             info = await validate_input(self.hass, user_input)
         except Exception as err:  # pylint: disable=broad-except
-            _LOGGER.error("import of a YAML remote instance failed: %s", describe_error(err, user_input[CONF_HOST]))
+            _log_failure(f"import of YAML remote instance #{self.context.get('yaml_position')} failed", err, user_input[CONF_HOST])
             return self.async_abort(reason="import_failed")
 
         conf, options = async_yaml_to_config_entry(user_input)
@@ -264,6 +285,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         """Manage basic options."""
         if self.config_entry.unique_id == REMOTE_ID:
             return self.async_abort(reason="not_supported")
+        if getattr(self.config_entry, "runtime_data", None) is None:  # disabled, or its setup failed
+            return self.async_abort(reason="not_loaded")
 
         if user_input is not None:
             self.options = user_input.copy()
@@ -274,9 +297,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             domains + self.config_entry.options.get(CONF_LOAD_COMPONENTS, [])
         )
 
-        remote = self.hass.data[DOMAIN][self.config_entry.entry_id][
-            CONF_REMOTE_CONNECTION
-        ]
+        remote = self.config_entry.runtime_data
 
         return self.async_show_form(
             step_id="init",
@@ -301,7 +322,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_LOAD_COMPONENTS,
                         default=self._default(CONF_LOAD_COMPONENTS),
-                    ): cv.multi_select(sorted(domains)),
+                    ): _multi_select(sorted(domains)),
                     vol.Required(
                         CONF_SERVICE_PREFIX,
                         default=self.config_entry.options.get(CONF_SERVICE_PREFIX)
@@ -310,7 +331,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_SERVICES,
                         default=self._default(CONF_SERVICES),
-                    ): cv.multi_select(remote.proxy_services.services),
+                    ): _multi_select(remote.proxy_services.services),
                 }
             ),
         )
@@ -329,19 +350,19 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_INCLUDE_DOMAINS,
                         default=self._default(CONF_INCLUDE_DOMAINS),
-                    ): cv.multi_select(domains),
+                    ): _multi_select(domains),
                     vol.Optional(
                         CONF_INCLUDE_ENTITIES,
                         default=self._default(CONF_INCLUDE_ENTITIES),
-                    ): cv.multi_select(entities),
+                    ): _multi_select(entities),
                     vol.Optional(
                         CONF_EXCLUDE_DOMAINS,
                         default=self._default(CONF_EXCLUDE_DOMAINS),
-                    ): cv.multi_select(domains),
+                    ): _multi_select(domains),
                     vol.Optional(
                         CONF_EXCLUDE_ENTITIES,
                         default=self._default(CONF_EXCLUDE_ENTITIES),
-                    ): cv.multi_select(entities),
+                    ): _multi_select(entities),
                 }
             ),
         )
@@ -369,7 +390,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             selected.append(_filter_str(len(self.filters), new_filter))  # type: ignore
             self.filters.append(new_filter)  # type: ignore
         else:
-            self.filters = self.config_entry.options.get(CONF_FILTER, [])
+            self.filters = list(self.config_entry.options.get(CONF_FILTER, []))  # a copy: options changed in place are not saved
             selected = [
                 _filter_str(i, filter_item)
                 for i, filter_item in enumerate(self.filters)  # type: ignore
@@ -434,9 +455,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 
     def _domains_and_entities(self):
         """Return all entities and domains exposed by remote instance."""
-        remote = self.hass.data[DOMAIN][self.config_entry.entry_id][
-            CONF_REMOTE_CONNECTION
-        ]
+        remote = self.config_entry.runtime_data
 
         # Include entities we have in the config explicitly, otherwise they will be
         # pre-selected and not possible to remove if they are no longer present on

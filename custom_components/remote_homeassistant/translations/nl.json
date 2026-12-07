@@ -1,0 +1,135 @@
+{
+  "config": {
+    "flow_title": "Extern: {name}",
+    "step": {
+      "user": {
+        "title": "Kies het installatietype",
+        "description": "Het externe knooppunt is de instantie waarvan de statussen worden opgehaald"
+      },
+      "connection_details": {
+        "title": "Verbindingsgegevens",
+        "data": {
+          "host": "Host",
+          "port": "Poort",
+          "secure": "Beveiligd",
+          "verify_ssl": "SSL verifiëren",
+          "access_token": "Toegangstoken",
+          "max_message_size": "Maximale berichtgrootte"
+        },
+        "data_description": {
+          "host": "Hostnaam of IP-adres van de externe instantie, zonder http:// en zonder pad.",
+          "port": "Poort van de externe instantie: standaard 8123, 443 achter een reverse proxy of een tunnel.",
+          "secure": "Gebruik https en wss. Zet dit aan wanneer de externe instantie via een reverse proxy of een tunnel wordt bereikt.",
+          "verify_ssl": "Controleer het certificaat van de externe instantie. Zet dit alleen uit voor een zelfondertekend certificaat.",
+          "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging).",
+          "max_message_size": "Grootste bericht dat van de externe instantie wordt geaccepteerd, in bytes. Verhoog dit als een grote externe instantie direct na het verbinden de verbinding verbreekt."
+        }
+      }
+    },
+    "error": {
+      "api_problem": "Onjuist antwoord van de server",
+      "cannot_connect": "Verbinding met de server mislukt",
+      "invalid_auth": "Ongeldige inloggegevens",
+      "unsupported_version": "Niet-ondersteunde versie. Minimaal versie 0.111 is vereist.",
+      "unknown": "Er is een onbekende fout opgetreden",
+      "missing_endpoint": "Remote Home-Assistant is niet geladen op deze host: installeer het daar en voeg het dan toe als extern knooppunt (Integratie toevoegen → Remote Home-Assistant → Instellen als extern knooppunt)."
+    },
+    "abort": {
+      "already_configured": "Al geconfigureerd"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Basisopties (stap 1/4)",
+        "data": {
+          "entity_prefix": "Voorvoegsel van entiteiten (optioneel)",
+          "entity_friendly_name_prefix": "Voorvoegsel van entiteitsnamen (optioneel)",
+          "load_components": "Component laden (indien niet geladen)",
+          "service_prefix": "Voorvoegsel van acties",
+          "services": "Externe acties"
+        },
+        "data_description": {
+          "entity_prefix": "Wordt voor de entiteits-ID's gezet die van deze externe instantie worden doorgegeven, zoals garage_.",
+          "entity_friendly_name_prefix": "Wordt voor de namen van de doorgegeven entiteiten gezet.",
+          "load_components": "Integraties die op deze instantie worden geladen, zodat hun acties bestaan voor de doorgegeven entiteiten.",
+          "service_prefix": "Wordt voor de acties van de externe instantie gezet die hier beschikbaar worden gemaakt.",
+          "services": "Acties van de externe instantie die op deze instantie beschikbaar worden gemaakt."
+        }
+      },
+      "domain_entity_filters": {
+        "title": "Domein- en entiteitsfilters (stap 2/4)",
+        "data": {
+          "include_domains": "Domeinen opnemen",
+          "include_entities": "Entiteiten opnemen",
+          "exclude_domains": "Domeinen uitsluiten",
+          "exclude_entities": "Entiteiten uitsluiten"
+        },
+        "data_description": {
+          "include_domains": "Geef alleen deze domeinen door. Leeg: alle.",
+          "include_entities": "Geef alleen deze entiteiten door, naast de opgenomen domeinen.",
+          "exclude_domains": "Geef deze domeinen nooit door.",
+          "exclude_entities": "Geef deze entiteiten nooit door."
+        }
+      },
+      "general_filters": {
+        "title": "Filters (stap 3/4)",
+        "description": "Voeg een nieuw filter toe door de `Entiteits-ID` en een of meer filterattributen op te geven en druk op `Verzenden`. Verwijder bestaande filters door ze uit te vinken bij `Filters`.\n\nLaat `Entiteits-ID` leeg en druk op `Verzenden` om geen verdere wijzigingen aan te brengen.",
+        "data": {
+          "filter": "Filters",
+          "entity_id": "Entiteits-ID",
+          "unit_of_measurement": "Meeteenheid",
+          "above": "Boven",
+          "below": "Onder"
+        },
+        "data_description": {
+          "filter": "Vink een filter uit om het te verwijderen.",
+          "entity_id": "Entiteit waarop het nieuwe filter van toepassing is; * is toegestaan, zoals in sensor.*_temperature.",
+          "unit_of_measurement": "Pas het nieuwe filter alleen toe op statussen met deze eenheid.",
+          "above": "Negeer statussen boven deze waarde.",
+          "below": "Negeer statussen onder deze waarde."
+        }
+      },
+      "events": {
+        "title": "Geabonneerde gebeurtenissen (stap 4/4)",
+        "description": "Voeg een nieuwe gebeurtenis toe door de naam in te vullen bij `Gebeurtenis toevoegen` en druk op `Verzenden`. Verwijder bestaande gebeurtenissen door ze uit te vinken bij `Gebeurtenissen`.\n\nLaat `Gebeurtenis toevoegen` leeg en druk op `Verzenden` om geen verdere wijzigingen aan te brengen.",
+        "data": {
+          "subscribe_events": "Gebeurtenissen",
+          "add_new_event": "Gebeurtenis toevoegen"
+        },
+        "data_description": {
+          "subscribe_events": "Vink een gebeurtenis uit om te stoppen met doorgeven.",
+          "add_new_event": "Gebeurtenistype van de externe instantie dat ook op deze instantie wordt afgevuurd."
+        }
+      }
+    },
+    "abort": {
+      "not_supported": "Een extern knooppunt ondersteunt geen configuratieopties",
+      "not_loaded": "De externe instantie moet geladen zijn om te configureren: schakel hem in of herstel eerst de verbinding"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbinding",
+        "state": {
+          "initializing": "Initialiseren",
+          "disconnected": "Verbroken",
+          "connecting": "Verbinden",
+          "connected": "Verbonden",
+          "reconnecting": "Opnieuw verbinden",
+          "auth_invalid": "Ongeldig toegangstoken",
+          "auth_required": "Authenticatie vereist"
+        }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Instellen als extern knooppunt",
+        "main": "Een extern knooppunt toevoegen"
+      }
+    }
+  }
+}

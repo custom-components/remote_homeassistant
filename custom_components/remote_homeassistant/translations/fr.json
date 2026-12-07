@@ -1,0 +1,135 @@
+{
+  "config": {
+    "flow_title": "Distant : {name}",
+    "step": {
+      "user": {
+        "title": "Choisir le type d'installation",
+        "description": "Le nœud distant est l'instance d'où les états sont récupérés"
+      },
+      "connection_details": {
+        "title": "Détails de la connexion",
+        "data": {
+          "host": "Hôte",
+          "port": "Port",
+          "secure": "Sécurisé",
+          "verify_ssl": "Vérifier le SSL",
+          "access_token": "Jeton d'accès",
+          "max_message_size": "Taille maximale des messages"
+        },
+        "data_description": {
+          "host": "Nom d'hôte ou adresse IP de l'instance distante, sans http:// et sans chemin.",
+          "port": "Port de l'instance distante : 8123 par défaut, 443 derrière un reverse proxy ou un tunnel.",
+          "secure": "Utilise https et wss. À activer quand le distant est joint par un reverse proxy ou un tunnel.",
+          "verify_ssl": "Vérifie le certificat du distant. À désactiver seulement pour un certificat auto-signé.",
+          "access_token": "Jeton d'accès longue durée créé sur l'instance distante (profil de l'utilisateur → Sécurité).",
+          "max_message_size": "Taille maximale d'un message accepté du distant, en octets. À augmenter si un gros distant se déconnecte juste après la connexion."
+        }
+      }
+    },
+    "error": {
+      "api_problem": "Mauvaise réponse du serveur",
+      "cannot_connect": "Échec de la connexion au serveur",
+      "invalid_auth": "Identifiants invalides",
+      "unsupported_version": "Version non prise en charge. La version 0.111 minimum est requise.",
+      "unknown": "Une erreur inconnue s'est produite",
+      "missing_endpoint": "Remote Home-Assistant n'est pas chargé sur cet hôte : installez-le sur l'hôte distant, puis ajoutez-le comme nœud distant (Ajouter une intégration → Remote Home-Assistant → Configurer comme nœud distant)."
+    },
+    "abort": {
+      "already_configured": "Déjà configuré"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options de base (étape 1/4)",
+        "data": {
+          "entity_prefix": "Préfixe des entités (facultatif)",
+          "entity_friendly_name_prefix": "Préfixe du nom des entités (facultatif)",
+          "load_components": "Charger le composant (s'il n'est pas chargé)",
+          "service_prefix": "Préfixe des actions",
+          "services": "Actions distantes"
+        },
+        "data_description": {
+          "entity_prefix": "Ajouté devant les ID des entités relayées depuis ce distant, par exemple garage_.",
+          "entity_friendly_name_prefix": "Ajouté devant les noms des entités relayées.",
+          "load_components": "Intégrations à charger sur cette instance pour que leurs actions existent pour les entités relayées.",
+          "service_prefix": "Ajouté devant les actions du distant rendues disponibles ici.",
+          "services": "Actions du distant à rendre disponibles sur cette instance."
+        }
+      },
+      "domain_entity_filters": {
+        "title": "Filtres de domaines et d'entités (étape 2/4)",
+        "data": {
+          "include_domains": "Domaines inclus",
+          "include_entities": "Entités incluses",
+          "exclude_domains": "Domaines exclus",
+          "exclude_entities": "Entités exclues"
+        },
+        "data_description": {
+          "include_domains": "Ne relayer que ces domaines. Vide : tous.",
+          "include_entities": "Ne relayer que ces entités, en plus des domaines inclus.",
+          "exclude_domains": "Ne jamais relayer ces domaines.",
+          "exclude_entities": "Ne jamais relayer ces entités."
+        }
+      },
+      "general_filters": {
+        "title": "Filtres (étape 3/4)",
+        "description": "Ajoutez un nouveau filtre en indiquant l'`ID de l'entité` et un ou plusieurs attributs de filtre, puis appuyez sur `Valider`. Supprimez des filtres existants en les décochant dans `Filtres`.\n\nLaissez `ID de l'entité` vide et appuyez sur `Valider` pour ne rien modifier de plus.",
+        "data": {
+          "filter": "Filtres",
+          "entity_id": "ID de l'entité",
+          "unit_of_measurement": "Unité de mesure",
+          "above": "Au-dessus de",
+          "below": "En dessous de"
+        },
+        "data_description": {
+          "filter": "Décochez un filtre pour le supprimer.",
+          "entity_id": "Entité à laquelle s'applique le nouveau filtre ; * est accepté, comme dans sensor.*_temperature.",
+          "unit_of_measurement": "N'appliquer le nouveau filtre qu'aux états ayant cette unité.",
+          "above": "Ignorer les états au-dessus de cette valeur.",
+          "below": "Ignorer les états en dessous de cette valeur."
+        }
+      },
+      "events": {
+        "title": "Événements suivis (étape 4/4)",
+        "description": "Ajoutez un nouvel événement suivi en saisissant son nom dans `Ajouter un événement`, puis appuyez sur `Valider`. Supprimez des événements existants en les décochant dans `Événements`.\n\nLaissez `Ajouter un événement` vide et appuyez sur `Valider` pour ne rien modifier de plus.",
+        "data": {
+          "subscribe_events": "Événements",
+          "add_new_event": "Ajouter un événement"
+        },
+        "data_description": {
+          "subscribe_events": "Décochez un événement pour ne plus le relayer.",
+          "add_new_event": "Type d'événement du distant à déclencher aussi sur cette instance."
+        }
+      }
+    },
+    "abort": {
+      "not_supported": "Aucune option de configuration n'est prise en charge pour un nœud distant",
+      "not_loaded": "Le distant doit être chargé pour être configuré : activez-le ou corrigez d'abord sa connexion"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Connexion",
+        "state": {
+          "initializing": "Initialisation",
+          "disconnected": "Déconnecté",
+          "connecting": "Connexion en cours",
+          "connected": "Connecté",
+          "reconnecting": "Reconnexion en cours",
+          "auth_invalid": "Jeton d'accès invalide",
+          "auth_required": "Authentification requise"
+        }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Configurer comme nœud distant",
+        "main": "Ajouter un nœud distant"
+      }
+    }
+  }
+}

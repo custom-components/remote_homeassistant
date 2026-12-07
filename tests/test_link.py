@@ -6,10 +6,10 @@ import logging
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, STATE_UNAVAILABLE
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
-from custom_components.remote_homeassistant.const import DOMAIN
+from custom_components.remote_homeassistant import async_unload_entry
 
 from .conftest import cancel_retry_loops, connection_state, setup_entry, state_of, wait_for
 
@@ -102,7 +102,6 @@ async def test_unload_closes_the_link_and_removes_the_states(hass, remote, confi
     assert hass.states.get("switch.garage_pump") is None
 
 
-@pytest.mark.xfail(strict=True, reason="Fixed by #402: the retry loop ignores unload", raises=AssertionError)
 async def test_unload_while_the_remote_is_down_stops_the_retries(hass, remote, config_entry):
     """Editing the options while the remote is down reloads the entry: the old link must stop."""
     remote.available = False
@@ -112,10 +111,7 @@ async def test_unload_while_the_remote_is_down_stops_the_retries(hass, remote, c
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     attempts = remote.discovery_count
     await asyncio.sleep(0.3)
-    try:
-        assert remote.discovery_count == attempts
-    finally:
-        await cancel_retry_loops()
+    assert remote.discovery_count == attempts
 
 
 @pytest.mark.xfail(strict=True, reason="Fixed by #402: an exception in a handler ends the receive loop", raises=(TimeoutError, ValueError))
@@ -192,7 +188,7 @@ async def test_wrong_remote_instance_is_not_used(hass, remote, config_entry):
     await wait_for(lambda: remote.discovery_count >= 3)
     assert remote.connection_count == 0
     assert hass.states.get("switch.garage_pump") is None
-    assert hass.data[DOMAIN][config_entry.entry_id]
+    assert config_entry.runtime_data
 
 
 async def test_reload_reconnects(hass, remote, config_entry):
@@ -205,3 +201,47 @@ async def test_reload_reconnects(hass, remote, config_entry):
     await wait_for(lambda: remote.connection_count == 2)
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
+
+
+async def test_reconnections_keep_a_single_shutdown_listener(hass, remote, config_entry):
+    """One listener per link: each reconnection or reload used to add one that stayed until shutdown."""
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: remote.connection_count == 1)
+    link = config_entry.runtime_data
+    await wait_for(lambda: link._remove_stop_listener is not None)
+    listeners = hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STOP, 0)
+
+    await remote.drop()
+    await wait_for(lambda: remote.connection_count == 2)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    assert hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STOP, 0) == listeners
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    assert hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STOP, 0) == listeners - 1
+
+
+async def test_shutdown_stops_the_link_once(hass, remote, config_entry, caplog):
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await wait_for(lambda: not remote.connections)
+    await hass.async_block_till_done()
+    assert config_entry.runtime_data._remove_stop_listener is None
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]  # no "unknown listener" at unload
+
+
+async def test_a_refused_platform_unload_keeps_the_link_working(hass, remote, config_entry, monkeypatch):
+    """The entry stays loaded when its platforms refuse to unload: the link must not be left dead."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+
+    async def refuse(entry, platforms):
+        return False
+
+    monkeypatch.setattr(hass.config_entries, "async_unload_platforms", refuse)
+    assert await async_unload_entry(hass, config_entry) is False
+    assert remote.connection_count == 1 and remote.connections
+    await remote.set_state("switch.pump", "off")
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
+    monkeypatch.undo()  # the fixtures unload the entry for real

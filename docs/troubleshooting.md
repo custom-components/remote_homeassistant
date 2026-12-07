@@ -6,7 +6,7 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 - [Collect information](#collect-information)
 - The link does not connect:
   [Invalid credentials](#invalid-credentials) ·
-  [Missing endpoint](#you-need-to-install-remote-home-assistant-on-this-host) ·
+  [Missing endpoint](#remote-home-assistant-is-not-loaded-on-this-host) ·
   [Failed to connect](#failed-to-connect-to-server) ·
   [Only one remote connects](#only-one-of-two-remotes-connects) ·
   [Instance id not matching](#instance-id-not-matching) ·
@@ -34,8 +34,8 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 **Diagnostics file (4.7 and later).** On the main instance: Settings → Devices & services → Remote Home-Assistant →
 ⋮ next to the remote → Download diagnostics. It shows the versions on both sides, the kind of address in use (private
 IP, Tailscale, host name…), the last 20 link events with their reason, your filters and options, and entities
-registered under another ID. Tokens, host names, IP addresses, the instance ID, the remote's name and your prefixes
-are left out.
+registered under another ID or no longer relayed. Tokens, host names, IP addresses, the instance ID, the remote's name
+and your prefixes are left out. The file can also be downloaded for an entry that is disabled or failed to load.
 
 **Logs.** Settings → System → Logs, search for `remote_homeassistant`. For more detail: on the integration page,
 ⋮ → Enable debug logging, reproduce the problem, then ⋮ → Disable debug logging: Home Assistant downloads the log file.
@@ -59,7 +59,9 @@ token is not always the cause. From 4.7 the diagnostics history shows the HTTP c
 
 - **401, token:** the token is wrong, revoked, or was copied with a space. On the remote, create a new token (your
   profile → Security → Long-lived access tokens), then remove the remote on the main instance and add it again.
-  Entity IDs stay the same.
+  Relayed entities keep their IDs. Older Home Assistant versions (2024.12 for one) do not restore the ID of an entity
+  removed with its entry: there, the connection sensor of an install upgraded from 4.6 comes back as
+  `sensor.garage_connection`, and a camera you renamed under its default ID. Check the automations that use them.
 - **401, local-only user:** the token's user has "Can only log in from the local network" turned on, and the main
   instance connects from elsewhere (VPN, internet). Use a user without this restriction.
 - **403, banned IP:** after failed attempts, a remote with `ip_ban_enabled` in its `http:` configuration bans the main
@@ -67,9 +69,10 @@ token is not always the cause. From 4.7 the diagnostics history shows the HTTP c
   restart it. A proxy or a Cloudflare rule can also answer 403.
 - **400:** "Secure" does not match the port, for example a proxy's HTTPS port reached without "Secure".
 
-### "You need to install Remote Home Assistant on this host…"
+### "Remote Home-Assistant is not loaded on this host…"
 
-**You see:** this message when adding the remote, or `EndpointMissing` in the logs.
+**You see:** this message when adding the remote (before 4.7: "You need to install Remote Home Assistant on this
+host…"), or `EndpointMissing` in the logs.
 
 **Why:** the address does not answer on `/api/remote_homeassistant/discovery`: the integration is missing or not
 loaded on the remote, the address points to another instance (the main one itself, for example), or a proxy does not
@@ -189,7 +192,7 @@ local entity owns the original ID, the remote's states overwrite it.
 
 **Fix:** in Settings → Entities, select the unavailable `_2` entries, then Remove. If a local entity has the same ID,
 set an entity prefix in the integration options. From 4.7, the diagnostics list these entries under
-`registered_under_another_id` and `registered_without_state`.
+`registered_under_another_id` and `registered_not_relayed`.
 
 ### "This entity does not have a unique ID" or "You can only delete 0 of the 1 entities"
 
@@ -219,7 +222,7 @@ service, entity or domain, a disabled device), or many saved values while the li
 unticked because they are not in the list
 ([#362](https://github.com/custom-components/remote_homeassistant/issues/362)).
 
-**Fix:**
+**Fix:** update to 4.7 or later: the form accepts these values, and you can untick them. On 4.6 and earlier:
 1. Check that the connection sensor shows `connected`, then open the options again.
 2. Still refused: remove the remote and add it again, then set the options. Entity IDs stay the same.
 
@@ -255,14 +258,19 @@ services, the integration expects a cache that Home Assistant only creates once 
 **From 4.7**, a remote camera is a camera entity on the main instance. Its still image and its live view come from the
 remote, through the link, only while someone looks at them; nothing extra goes over the link otherwise.
 - The live view is built from still images, one per second (no HLS or WebRTC stream: the remote does not share
-  its stream source). Several people watching the same camera share the same images.
+  its stream source). Several people watching the same camera share the same images, as long as the remote
+  answers faster than the image rate. If the remote misses an image, the live view shows the last one for up to
+  10 seconds before it stops.
 - Data: each image costs what the remote's snapshot weighs (often 20 to 300 kB). A dashboard card refreshes every
   10 seconds while open; a live view pulls one image per second, so a wall tablet left on a live view uses the link
   all day. On a metered link, use a picture card rather than a live view, and prefer a camera's low-resolution entity.
+  To stop the images altogether, add `camera` to "Exclude domains" in the options: the cameras are then not relayed.
 - `camera.turn_on`, `turn_off` and motion detection go to the remote camera.
 - Changed in 4.7: `camera.snapshot` now saves the image on the main instance, not on the remote's disk.
   `camera.record` and `camera.play_stream` no longer reach the remote and fail on the main instance; call them on
-  the remote itself, for example from an automation there.
+  the remote itself, for example from an automation there. Other actions aimed at a relayed camera (`onvif.ptz` and
+  the like) no longer reach the remote either: add them under "Remote Services" in the options, then call the
+  prefixed action with the entity ID the camera has on the remote.
 - During a drop the camera shows unavailable; a camera removed on the remote shows unavailable and can be deleted.
 - A camera keeps the entity ID it had before 4.7. If a local camera already holds that ID, the remote one gets a
   `_2` ID and the log says `camera shown as camera.x_2, because camera.x belongs to another entity`: rename one of

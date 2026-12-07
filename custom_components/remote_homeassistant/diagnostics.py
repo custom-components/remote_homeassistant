@@ -10,12 +10,13 @@ from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST
 from homeassistant.helpers import entity_registry as er
 
 from . import STATE_CONNECTED, describe_error
-from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX, CONF_REMOTE_CONNECTION,
+from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
                     CONF_SERVICE_PREFIX, DOMAIN, REMOTE_ID)
 
 TO_REDACT = {CONF_ACCESS_TOKEN, CONF_HOST}
 # Prefixes are usually the remote's name, which is often a place or a family name.
 PREFIXES = (CONF_ENTITY_PREFIX, CONF_SERVICE_PREFIX)
+PRIVATE_OPTIONS = {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX}
 TAILSCALE = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 
 
@@ -63,26 +64,39 @@ async def async_get_config_entry_diagnostics(hass, entry):
     if entry.unique_id == REMOTE_ID:
         return {"role": "remote node"}
 
-    remote = hass.data[DOMAIN][entry.entry_id][CONF_REMOTE_CONNECTION]
+    prefixes = sorted({p for key in PREFIXES if (p := entry.options.get(key))}, key=len, reverse=True)
+    diagnostics = {
+        "role": "main",
+        "source": entry.source,
+        # Why the entry is not running, when it is not: that is when the file is needed most.
+        "entry": {
+            "state": entry.state.value,
+            "reason": describe_error(entry.reason, entry.data[CONF_HOST]) if entry.reason else None,
+            "disabled_by": entry.disabled_by,
+        },
+        "connection": {
+            # The data of a YAML entry holds its options too until it is set up: never, when disabled.
+            **async_redact_data(dict(entry.data), TO_REDACT | PRIVATE_OPTIONS),
+            "host_kind": host_kind(entry.data[CONF_HOST]),
+        },
+        "options": async_redact_data(dict(entry.options), PRIVATE_OPTIONS),
+    }
+    remote = getattr(entry, "runtime_data", None)
+    if remote is None:  # disabled, or its setup failed: nothing more to tell
+        return _scrub(diagnostics, prefixes)
+
     prefix = f"{entry.unique_id[:16]}_"
     registered = [
         item
         for item in er.async_get(hass).entities.values()
         if item.platform == DOMAIN and item.unique_id.startswith(prefix)
     ]
-    relayed = [*remote._entities, *(camera.entity_id for camera in remote.cameras.values())]
+    # A camera disabled in the registry, or refused by Home Assistant, is never added: no state, entity_id maybe None.
+    relayed = {*remote._entities, *(camera.entity_id for camera in remote.cameras.values() if camera.hass is not None)}
     info = remote.remote_info or {}
     connected = remote.state == STATE_CONNECTED
-    prefixes = sorted({p for key in PREFIXES if (p := entry.options.get(key))}, key=len, reverse=True)
-    diagnostics = {
-        "role": "main",
-        "source": entry.source,
+    diagnostics |= {
         "log_name": remote.log_name,
-        "connection": {
-            **async_redact_data(dict(entry.data), TO_REDACT),
-            "host_kind": host_kind(entry.data[CONF_HOST]),
-        },
-        "options": async_redact_data(dict(entry.options), {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX}),
         "remote": {
             "ha_version": info.get("ha_version"),
             "installation_type": info.get("installation_type"),
@@ -99,11 +113,11 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "relayed": len(relayed),
             "relayed_by_domain": dict(Counter(entity_id.split(".")[0] for entity_id in relayed)),
             "registered": len(registered),
-            # Only meaningful while connected: a drop removes every relayed state.
-            "registered_without_state": sorted(
-                item.entity_id
-                for item in registered
-                if not item.disabled_by and hass.states.get(item.entity_id) is None
+            # Left behind by an entity the remote no longer has, or that a filter now excludes. Home Assistant
+            # gives them an "unavailable" state at startup: a missing state does not find them.
+            # Only meaningful while connected: a drop removes every relayed entity.
+            "registered_not_relayed": sorted(
+                item.entity_id for item in registered if not item.disabled_by and item.entity_id not in relayed
             ) if connected else None,
             "registered_under_another_id": sorted(
                 f"{item.unique_id[len(prefix):]} -> {item.entity_id}"

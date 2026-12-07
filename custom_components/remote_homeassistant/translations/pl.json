@@ -1,0 +1,135 @@
+{
+  "config": {
+    "flow_title": "Zdalna: {name}",
+    "step": {
+      "user": {
+        "title": "Wybierz typ instalacji",
+        "description": "Węzeł zdalny to instancja, z której pobierane są stany"
+      },
+      "connection_details": {
+        "title": "Szczegóły połączenia",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "secure": "Bezpieczne",
+          "verify_ssl": "Weryfikuj SSL",
+          "access_token": "Token dostępu",
+          "max_message_size": "Maksymalny rozmiar wiadomości"
+        },
+        "data_description": {
+          "host": "Nazwa hosta lub adres IP instancji zdalnej, bez http:// i bez ścieżki.",
+          "port": "Port instancji zdalnej: domyślnie 8123, 443 za reverse proxy lub tunelem.",
+          "secure": "Używa https i wss. Włącz, gdy instancja zdalna jest dostępna przez reverse proxy lub tunel.",
+          "verify_ssl": "Sprawdza certyfikat instancji zdalnej. Wyłącz tylko dla certyfikatu z podpisem własnym.",
+          "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo).",
+          "max_message_size": "Największa wiadomość akceptowana od instancji zdalnej, w bajtach. Zwiększ, jeśli duża instancja zdalna rozłącza się zaraz po połączeniu."
+        }
+      }
+    },
+    "error": {
+      "api_problem": "Nieprawidłowa odpowiedź serwera",
+      "cannot_connect": "Nie udało się połączyć z serwerem",
+      "invalid_auth": "Nieprawidłowe dane uwierzytelniające",
+      "unsupported_version": "Nieobsługiwana wersja. Wymagana jest co najmniej wersja 0.111.",
+      "unknown": "Wystąpił nieznany błąd",
+      "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Skonfiguruj jako węzeł zdalny)."
+    },
+    "abort": {
+      "already_configured": "Już skonfigurowano"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje podstawowe (krok 1/4)",
+        "data": {
+          "entity_prefix": "Prefiks encji (opcjonalnie)",
+          "entity_friendly_name_prefix": "Prefiks nazw encji (opcjonalnie)",
+          "load_components": "Załaduj komponent (jeśli nie jest załadowany)",
+          "service_prefix": "Prefiks akcji",
+          "services": "Akcje zdalne"
+        },
+        "data_description": {
+          "entity_prefix": "Dodawany przed identyfikatorami encji przekazywanych z tej instancji zdalnej, na przykład garage_.",
+          "entity_friendly_name_prefix": "Dodawany przed nazwami przekazywanych encji.",
+          "load_components": "Integracje do załadowania na tej instancji, aby ich akcje istniały dla przekazywanych encji.",
+          "service_prefix": "Dodawany przed akcjami instancji zdalnej udostępnionymi tutaj.",
+          "services": "Akcje instancji zdalnej do udostępnienia na tej instancji."
+        }
+      },
+      "domain_entity_filters": {
+        "title": "Filtry domen i encji (krok 2/4)",
+        "data": {
+          "include_domains": "Uwzględnij domeny",
+          "include_entities": "Uwzględnij encje",
+          "exclude_domains": "Wyklucz domeny",
+          "exclude_entities": "Wyklucz encje"
+        },
+        "data_description": {
+          "include_domains": "Przekazuj tylko te domeny. Puste: wszystkie.",
+          "include_entities": "Przekazuj tylko te encje, oprócz uwzględnionych domen.",
+          "exclude_domains": "Nigdy nie przekazuj tych domen.",
+          "exclude_entities": "Nigdy nie przekazuj tych encji."
+        }
+      },
+      "general_filters": {
+        "title": "Filtry (krok 3/4)",
+        "description": "Dodaj nowy filtr, podając `Identyfikator encji` i jeden lub więcej atrybutów filtra, a następnie naciśnij `Prześlij`. Usuń istniejące filtry, odznaczając je w `Filtry`.\n\nPozostaw `Identyfikator encji` puste i naciśnij `Prześlij`, aby nie wprowadzać dalszych zmian.",
+        "data": {
+          "filter": "Filtry",
+          "entity_id": "Identyfikator encji",
+          "unit_of_measurement": "Jednostka miary",
+          "above": "Powyżej",
+          "below": "Poniżej"
+        },
+        "data_description": {
+          "filter": "Odznacz filtr, aby go usunąć.",
+          "entity_id": "Encja, której dotyczy nowy filtr; dozwolony jest znak *, jak w sensor.*_temperature.",
+          "unit_of_measurement": "Stosuj nowy filtr tylko do stanów z tą jednostką.",
+          "above": "Ignoruj stany powyżej tej wartości.",
+          "below": "Ignoruj stany poniżej tej wartości."
+        }
+      },
+      "events": {
+        "title": "Subskrybowane zdarzenia (krok 4/4)",
+        "description": "Dodaj nowe subskrybowane zdarzenie, wpisując jego nazwę w `Dodaj zdarzenie`, a następnie naciśnij `Prześlij`. Usuń istniejące zdarzenia, odznaczając je w `Zdarzenia`.\n\nPozostaw `Dodaj zdarzenie` puste i naciśnij `Prześlij`, aby nie wprowadzać dalszych zmian.",
+        "data": {
+          "subscribe_events": "Zdarzenia",
+          "add_new_event": "Dodaj zdarzenie"
+        },
+        "data_description": {
+          "subscribe_events": "Odznacz zdarzenie, aby przestać je przekazywać.",
+          "add_new_event": "Typ zdarzenia instancji zdalnej, które ma być wywoływane także na tej instancji."
+        }
+      }
+    },
+    "abort": {
+      "not_supported": "Węzeł zdalny nie obsługuje opcji konfiguracji",
+      "not_loaded": "Aby skonfigurować instancję zdalną, musi być załadowana: włącz ją lub najpierw napraw jej połączenie"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Połączenie",
+        "state": {
+          "initializing": "Inicjowanie",
+          "disconnected": "Rozłączono",
+          "connecting": "Łączenie",
+          "connected": "Połączono",
+          "reconnecting": "Ponowne łączenie",
+          "auth_invalid": "Nieprawidłowy token dostępu",
+          "auth_required": "Wymagane uwierzytelnienie"
+        }
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Skonfiguruj jako węzeł zdalny",
+        "main": "Dodaj węzeł zdalny"
+      }
+    }
+  }
+}

@@ -1,7 +1,5 @@
 """Constants used by integration."""
 
-CONF_REMOTE_CONNECTION = "remote_connection"
-CONF_UNSUB_LISTENER = "unsub_listener"
 CONF_OPTIONS = "options"
 CONF_REMOTE_INFO = "remote_info"
 CONF_LOAD_COMPONENTS = "load_components"
@@ -21,9 +19,8 @@ CONF_INCLUDE_ENTITIES = "include_entities"
 CONF_EXCLUDE_DOMAINS = "exclude_domains"
 CONF_EXCLUDE_ENTITIES = "exclude_entities"
 
-# FIXME: There seems to be no way to make these strings translateable
-CONF_MAIN = "Add a remote node"
-CONF_REMOTE = "Setup as remote node"
+CONF_MAIN = "main"  # translation keys of the first screen (selector.instance_type)
+CONF_REMOTE = "remote"
 
 DOMAIN = "remote_homeassistant"
 
