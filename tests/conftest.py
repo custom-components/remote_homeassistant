@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pycares
 import pytest
 from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestServer
@@ -184,6 +185,16 @@ class _FastAsyncio:
     @staticmethod
     async def sleep(delay, result=None):
         return await asyncio.sleep(min(delay, 0.05), result)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def pycares_shutdown_thread():
+    """Start the thread pycares 4.9 and later keeps to destroy its channels, before the first test.
+
+    It starts with the first DNS resolver, and the test plugin of Home Assistant 2024.12
+    fails the test in which a thread appears. Later plugins allow this one.
+    """
+    pycares.Channel()
 
 
 @pytest.fixture(autouse=True)
