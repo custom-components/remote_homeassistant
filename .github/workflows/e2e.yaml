@@ -1,0 +1,56 @@
+name: End to end
+
+# Two real Home Assistant instances in containers: the oldest one declared in hacs.json and the newest,
+# each way round. Slow (a few minutes), so on changes to the integration, weekly, and on demand.
+on:
+  pull_request:
+    paths: ["custom_components/**", "tests/e2e/**", ".github/workflows/e2e.yaml"]
+  push:
+    branches: [master]
+    paths: ["custom_components/**", "tests/e2e/**", ".github/workflows/e2e.yaml"]
+  schedule:
+    - cron: "0 6 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Main ${{ matrix.main }}, remote ${{ matrix.remote }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - main: stable
+            remote: "2024.12.5"
+          - main: "2024.12.5"
+            remote: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install aiohttp
+      - name: Start both instances
+        run: |
+          for name in main remote; do
+            mkdir -p "$RUNNER_TEMP/$name"
+            cp "tests/e2e/config/$name.yaml" "$RUNNER_TEMP/$name/configuration.yaml"
+            cp -r custom_components "$RUNNER_TEMP/$name/"
+          done
+          docker network create e2e
+          docker run -d --name remote --network e2e -p 28123:8123 -v "$RUNNER_TEMP/remote:/config" \
+            ghcr.io/home-assistant/home-assistant:${{ matrix.remote }}
+          docker run -d --name main --network e2e -p 18123:8123 -v "$RUNNER_TEMP/main:/config" \
+            ghcr.io/home-assistant/home-assistant:${{ matrix.main }}
+      - name: Scenario
+        run: python tests/e2e/scenario.py http://localhost:18123 http://localhost:28123 remote
+      - name: Logs
+        if: always()
+        run: |
+          for name in main remote; do
+            echo "::group::$name"; docker logs "$name" 2>&1 | tail -300; echo "::endgroup::"
+          done

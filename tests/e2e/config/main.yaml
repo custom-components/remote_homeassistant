@@ -1,0 +1,10 @@
+# The main instance: the input_boolean actions must exist here to be forwarded, with no entity of its own
+# (an entity with the same ID would collide with the relayed one).
+default_config:
+
+input_boolean:
+
+logger:
+  default: warning
+  logs:
+    custom_components.remote_homeassistant: debug

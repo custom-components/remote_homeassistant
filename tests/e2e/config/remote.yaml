@@ -1,0 +1,14 @@
+# The remote instance: one entity to relay, and the integration loaded as a remote node.
+default_config:
+
+remote_homeassistant:
+  instances:
+
+input_boolean:
+  pump:
+    name: Pump
+
+logger:
+  default: warning
+  logs:
+    custom_components.remote_homeassistant: debug
