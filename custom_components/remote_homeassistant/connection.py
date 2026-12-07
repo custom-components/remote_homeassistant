@@ -172,6 +172,7 @@ class RemoteConnection:
         self._connection : Optional[ClientWebSocketResponse] = None
         self._task = None
         self._failing = False  # an outage is logged once, then at debug level
+        self._unsent_logged = False  # same for the commands it could not send during the outage
         self._is_stopping = False
         self._entities = set()
         self._all_entity_names = set()
@@ -436,7 +437,7 @@ class RemoteConnection:
             self._connection = connection
             self._note("connected")
             _LOGGER.info("connected to %s", self.log_name)
-            self._failing = False
+            self._failing = self._unsent_logged = False
             self.set_connection_state(STATE_CONNECTED)
             dr.async_get(self._hass).async_get_or_create(
                 config_entry_id=self._entry.entry_id,
@@ -631,9 +632,19 @@ class RemoteConnection:
         _LOGGER.debug("forward %s to %s", action, targets)
 
         try:
-            await self.call(event.event_type, **event_data)
+            message = await self.call(event.event_type, **event_data)
         except HomeAssistantError as err:
-            _LOGGER.debug("%s for %s was not sent to %s: %s", action, targets, self.log_name, self._describe(err))
+            # Not queued: a command replayed hours later (a gate, a heater) is worse than a lost one.
+            # Once per outage: an automation repeating every minute must not flood the log.
+            log = _LOGGER.debug if self._unsent_logged else _LOGGER.warning
+            self._unsent_logged = True
+            log("%s for %s was not sent to %s: %s", action, targets, self.log_name, self._describe(err))
+            return
+        if not message.get("success", True):
+            _LOGGER.warning(
+                "%s refused %s for %s: %s",
+                self.log_name, action, targets, self._describe((message.get("error") or {}).get("message", "")),
+            )
 
     async def _init(self):
         def state_changed(entity_id, state, attr):

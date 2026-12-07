@@ -1,6 +1,8 @@
 """Commands sent from the main instance to the remote one."""
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
@@ -75,3 +77,45 @@ async def test_a_service_typed_wrong_is_skipped(hass, remote, config_entry, capl
     assert [service for service in hass.services.async_services() if service.strip() != service or not service] == []
     await remote.set_state("light.desk", "on")
     await wait_for(lambda: hass.states.get("light.garage_desk").state == "on")
+
+
+async def test_refusal_of_the_remote_is_logged(hass, remote, config_entry, caplog):
+    """A lock that refuses to lock at the remote must leave a trace on the main instance."""
+    await _connected(hass, remote, config_entry)
+    async_mock_service(hass, "light", "turn_on")
+    remote.refuse_calls = "Bulb unreachable"
+
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.garage_desk"}, blocking=True)
+    await wait_for(lambda: "refused light.turn_on for light.desk: Bulb unreachable" in caplog.text)
+
+
+async def test_call_during_an_outage_is_logged_once_and_never_sent_later(hass, remote, config_entry, caplog):
+    await _connected(hass, remote, config_entry)
+    async_mock_service(hass, "light", "turn_on")
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: hass.states.get("light.garage_desk").state == "unavailable")
+
+    for _ in range(3):
+        await hass.services.async_call("light", "turn_on", {"entity_id": "light.garage_desk"}, blocking=True)
+    await wait_for(lambda: "light.turn_on for light.desk was not sent" in caplog.text)
+    await hass.async_block_till_done()
+    warned = [r for r in caplog.records if r.levelname == "WARNING" and "was not sent" in r.getMessage()]
+    assert len(warned) == 1
+    remote.available = True
+    await wait_for(lambda: hass.states.get("light.garage_desk").state == "off")
+    await asyncio.sleep(0.1)
+    assert remote.service_calls == []
+
+
+async def test_proxy_service_during_an_outage_fails_at_once(hass, remote, config_entry):
+    remote.services = {"script": {"restart_pump": {"name": "Restart pump", "fields": {}}}}
+    await _connected(hass, remote, config_entry, services=["script.restart_pump"])
+    await wait_for(lambda: hass.services.has_service("script", "garage_restart_pump"))
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: hass.states.get("light.garage_desk").state == "unavailable")
+
+    async with asyncio.timeout(2):  # not after SERVICE_CALL_LIMIT
+        with pytest.raises(HomeAssistantError, match="not connected"):
+            await hass.services.async_call("script", "garage_restart_pump", {}, blocking=True)
