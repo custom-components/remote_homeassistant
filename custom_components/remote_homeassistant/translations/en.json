@@ -24,6 +24,36 @@
           "access_token": "Long-lived access token created on the remote instance (user profile → Security).",
           "max_message_size": "Largest message accepted from the remote, in bytes. Raise it if a large remote disconnects right after connecting."
         }
+      },
+      "reauth_confirm": {
+        "title": "New access token for {name}",
+        "description": "{name} refuses the access token of this link. Create a long-lived access token on that instance (user profile → Security) and paste it here. Nothing else changes: entities and options are kept.",
+        "data": {
+          "access_token": "Access token"
+        },
+        "data_description": {
+          "access_token": "Long-lived access token created on the remote instance (user profile → Security)."
+        }
+      },
+      "reconfigure": {
+        "title": "Connection to {name}",
+        "description": "Change how this instance reaches {name}. It must be the same Home Assistant: entities and options are kept.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "secure": "Secure",
+          "verify_ssl": "Verify SSL",
+          "access_token": "Access token",
+          "max_message_size": "Maximum Message Size"
+        },
+        "data_description": {
+          "host": "Host name or IP address of the remote instance, without http:// and without a path.",
+          "port": "Port of the remote instance: 8123 by default, 443 behind a reverse proxy or a tunnel.",
+          "secure": "Use https and wss. Turn it on when the remote is reached through a reverse proxy or a tunnel.",
+          "verify_ssl": "Check the certificate of the remote. Turn it off only for a self-signed certificate.",
+          "access_token": "Long-lived access token created on the remote instance (user profile → Security).",
+          "max_message_size": "Largest message accepted from the remote, in bytes. Raise it if a large remote disconnects right after connecting."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Invalid credentials",
       "unsupported_version": "Unsupported version. At least version 0.111 is required.",
       "unknown": "An unknown error occurred",
-      "missing_endpoint": "Remote Home-Assistant is not loaded on this host: install it there, then add it as a remote node (Add integration → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "Remote Home-Assistant is not loaded on this host: install it there, then add it as a remote node (Add integration → Remote Home-Assistant → Setup as remote node).",
+      "wrong_instance": "Another Home Assistant answers at this address. To relay a different instance, add it as a new remote."
     },
     "abort": {
-      "already_configured": "Already configured"
+      "already_configured": "Already configured",
+      "reauth_successful": "The new access token works. The link is reconnecting.",
+      "reconfigure_successful": "Saved. The link is reconnecting.",
+      "configured_in_yaml": "This remote comes from configuration.yaml: change it there, then restart Home Assistant or call the remote_homeassistant.reload action.",
+      "not_supported": "A remote node has nothing to configure."
     }
   },
   "options": {

@@ -481,9 +481,12 @@ class RemoteConnection:
 
     def _auth_failed(self, state, event):
         """Stop: more attempts could get this instance banned by the remote, and only the user can fix it."""
-        _LOGGER.error("%s refuses the access token: enter a new one", self.log_name)
+        _LOGGER.error(
+            "%s refuses the access token: enter a new one under Settings > Devices & services", self.log_name
+        )
         self._note(event)
         self.set_connection_state(state)
+        self._entry.async_start_reauth(self._hass)
         raise _AuthFailed
 
     async def _receive(self, connection):

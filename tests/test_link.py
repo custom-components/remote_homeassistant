@@ -98,6 +98,8 @@ async def test_revoked_token_stops_the_attempts(hass, remote, config_entry):
     assert remote.discovery_count == 1
     assert remote.connection_count == 0
     assert hass.states.get("switch.garage_pump") is None
+    flows = hass.config_entries.flow.async_progress_by_handler("remote_homeassistant")
+    assert [flow["context"]["source"] for flow in flows] == ["reauth"]
 
 
 async def test_unload_closes_the_link_and_removes_the_states(hass, remote, config_entry):
@@ -318,6 +320,7 @@ async def test_token_refused_by_the_websocket_stops_the_attempts(hass, remote, c
     await wait_for(lambda: connection_state(hass) == "auth_invalid")
     await asyncio.sleep(0.3)
     assert remote.discovery_count == 1
+    assert hass.config_entries.flow.async_progress_by_handler("remote_homeassistant")
 
 
 @pytest.mark.parametrize(

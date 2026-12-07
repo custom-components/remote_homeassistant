@@ -169,21 +169,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the connection details step."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                info = await validate_input(self.hass, user_input)
-            except ApiProblem:
-                errors["base"] = "api_problem"
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except InvalidAuth:
-                errors["base"] = "invalid_auth"
-            except UnsupportedVersion:
-                errors["base"] = "unsupported_version"
-            except EndpointMissing:
-                errors["base"] = "missing_endpoint"
-            except Exception as err:  # pylint: disable=broad-except
-                _log_failure("Unexpected error", err, user_input[CONF_HOST])
-                errors["base"] = "unknown"
+            info, error = await self._async_try(user_input)
+            if error:
+                errors["base"] = error
             else:
                 await self.async_set_unique_id(info["uuid"])
                 self._abort_if_unique_id_configured()
@@ -218,6 +206,96 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ): bool,
                 }
             ),
+            errors=errors,
+        )
+
+    async def _async_try(self, conf, expected_uuid=None):
+        """Reach the remote with these details. Returns (its info, None) or (None, the error to show)."""
+        try:
+            info = await validate_input(self.hass, conf)
+        except ApiProblem:
+            return None, "api_problem"
+        except CannotConnect:
+            return None, "cannot_connect"
+        except InvalidAuth:
+            return None, "invalid_auth"
+        except UnsupportedVersion:
+            return None, "unsupported_version"
+        except EndpointMissing:
+            return None, "missing_endpoint"
+        except Exception as err:  # pylint: disable=broad-except
+            _log_failure("Unexpected error", err, conf[CONF_HOST])
+            return None, "unknown"
+        if expected_uuid is not None and info["uuid"] != expected_uuid:
+            return None, "wrong_instance"  # the relayed entities belong to the other one
+        return info, None
+
+    def _abort_unless_editable(self, entry):
+        if entry.unique_id == REMOTE_ID:
+            return self.async_abort(reason="not_supported")
+        if entry.source == config_entries.SOURCE_IMPORT:
+            # YAML is read again at each start and would undo the change.
+            return self.async_abort(reason="configured_in_yaml")
+        return None
+
+    def _save_and_reload(self, entry, data_updates, reason):
+        """Reload once: the update listener already reloads a loaded entry whose data changed."""
+        changed = self.hass.config_entries.async_update_entry(entry, data={**entry.data, **data_updates})
+        if not changed or not entry.update_listeners:
+            # Same token after a passing refusal, or an entry that is not loaded: no listener reloads it.
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason=reason)
+
+    async def async_step_reauth(self, entry_data):
+        """The remote refused the token: ask for a new one."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        entry = self._get_reauth_entry()
+        if abort := self._abort_unless_editable(entry):
+            return abort
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            conf = {**entry.data, CONF_ACCESS_TOKEN: user_input[CONF_ACCESS_TOKEN].strip()}  # copied with a space
+            _, error = await self._async_try(conf, entry.unique_id)
+            if not error:
+                return self._save_and_reload(entry, {CONF_ACCESS_TOKEN: conf[CONF_ACCESS_TOKEN]}, "reauth_successful")
+            errors["base"] = error
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_ACCESS_TOKEN): str}),
+            description_placeholders={"name": entry.title},
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(self, user_input=None):
+        """Change the address or the token of a remote, keeping its entities and options."""
+        entry = self._get_reconfigure_entry()
+        if abort := self._abort_unless_editable(entry):
+            return abort
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            user_input = {**user_input, CONF_ACCESS_TOKEN: user_input[CONF_ACCESS_TOKEN].strip()}
+            _, error = await self._async_try(user_input, entry.unique_id)
+            if not error:
+                return self._save_and_reload(entry, user_input, "reconfigure_successful")
+            errors["base"] = error
+        current = {**entry.data, **(user_input or {})}
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=current[CONF_HOST]): str,
+                    vol.Required(CONF_PORT, default=current[CONF_PORT]): int,
+                    vol.Required(CONF_ACCESS_TOKEN, default=current[CONF_ACCESS_TOKEN]): str,
+                    vol.Required(
+                        CONF_MAX_MSG_SIZE, default=current.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
+                    ): int,
+                    vol.Optional(CONF_SECURE, default=current.get(CONF_SECURE, False)): bool,
+                    vol.Optional(CONF_VERIFY_SSL, default=current.get(CONF_VERIFY_SSL, True)): bool,
+                }
+            ),
+            description_placeholders={"name": entry.title},
             errors=errors,
         )
 

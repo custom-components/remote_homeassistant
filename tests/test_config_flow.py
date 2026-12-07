@@ -15,7 +15,7 @@ from custom_components.remote_homeassistant import config_flow
 from custom_components.remote_homeassistant.const import CONF_MAIN, CONF_REMOTE, DOMAIN, REMOTE_ID
 from custom_components.remote_homeassistant.rest_api import UnsupportedVersion
 
-from .conftest import REMOTE_UUID, TOKEN, setup_entry, wait_for
+from .conftest import REMOTE_UUID, TOKEN, MockConfigEntry, setup_entry, wait_for
 
 
 async def _connection_form(hass):
@@ -241,3 +241,90 @@ async def test_first_screen_choices_are_translated(hass):
     (selector,) = result["data_schema"].schema.values()
     assert selector.config["translation_key"] == "instance_type"
     assert selector.config["options"] == [CONF_REMOTE, CONF_MAIN]
+
+
+async def test_new_token_after_the_remote_refused_the_old_one(hass, remote, config_entry, caplog):
+    """The only fix used to be removing the remote and all its entities (#351)."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "access_token": "revoked"})
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.config_entries.flow.async_progress_by_handler(DOMAIN))
+    flow = hass.config_entries.flow.async_progress_by_handler(DOMAIN)[0]
+    assert flow["step_id"] == "reauth_confirm"
+
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"access_token": "still wrong"})
+    assert result["errors"] == {"base": "invalid_auth"}
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"access_token": f" {TOKEN} "})
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert config_entry.data["access_token"] == TOKEN
+
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await hass.async_block_till_done()
+    assert remote.connection_count == 1  # reloaded once
+    assert "update listener" not in caplog.text
+
+
+async def test_same_token_after_a_passing_refusal_reconnects(hass, remote, config_entry):
+    """A proxy answered 401 for a moment: entering the unchanged token must still reconnect."""
+    remote.discovery_status = 401
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    config_entry.add_to_hass(hass)
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.config_entries.flow.async_progress_by_handler(DOMAIN))
+    flow = hass.config_entries.flow.async_progress_by_handler(DOMAIN)[0]
+
+    remote.discovery_status = 200
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"access_token": TOKEN})
+    assert result["reason"] == "reauth_successful"
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+
+
+async def test_move_a_remote_to_a_new_address(hass, remote, config_entry, caplog):
+    """The remote changed IP (#265, #222): entities, options and entity IDs stay."""
+    port = remote.server.port
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "port": 1})  # nothing there
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+
+    result = await config_entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**_details(remote), "port": 2})
+    assert result["errors"] == {"base": "cannot_connect"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["port"] == port
+    assert config_entry.options["entity_prefix"] == "garage_"
+
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await hass.async_block_till_done()
+    assert remote.connection_count == 1  # reloaded once
+    assert "update listener" not in caplog.text
+
+
+async def test_reconfigure_refuses_another_instance(hass, remote, config_entry):
+    """Pointing a remote at another Home Assistant would hand its entities to the wrong house."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, unique_id="f" * 32)
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["errors"] == {"base": "wrong_instance"}
+
+
+async def test_yaml_remotes_and_remote_nodes_are_not_reconfigured_from_the_ui(hass, remote):
+    yaml_entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=REMOTE_UUID, source=config_entries.SOURCE_IMPORT, data=_details(remote)
+    )
+    yaml_entry.add_to_hass(hass)
+    result = await yaml_entry.start_reconfigure_flow(hass)
+    assert result["reason"] == "configured_in_yaml"
+    result = await yaml_entry.start_reauth_flow(hass)
+    assert result["reason"] == "configured_in_yaml"
+
+    node = MockConfigEntry(domain=DOMAIN, unique_id=REMOTE_ID, data={})
+    node.add_to_hass(hass)
+    result = await node.start_reconfigure_flow(hass)
+    assert result["reason"] == "not_supported"

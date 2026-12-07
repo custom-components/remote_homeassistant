@@ -24,6 +24,36 @@
           "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo).",
           "max_message_size": "Największa wiadomość akceptowana od instancji zdalnej, w bajtach. Zwiększ, jeśli duża instancja zdalna rozłącza się zaraz po połączeniu."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nowy token dostępu dla {name}",
+        "description": "{name} odrzuca token dostępu tego połączenia. Utwórz na tej instancji długoterminowy token dostępu (profil użytkownika → Bezpieczeństwo) i wklej go tutaj. Nic więcej się nie zmienia: encje i opcje zostają zachowane.",
+        "data": {
+          "access_token": "Token dostępu"
+        },
+        "data_description": {
+          "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo)."
+        }
+      },
+      "reconfigure": {
+        "title": "Połączenie z {name}",
+        "description": "Zmień sposób, w jaki ta instancja łączy się z {name}. Musi to być ten sam Home Assistant: encje i opcje zostają zachowane.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "secure": "Bezpieczne",
+          "verify_ssl": "Weryfikuj SSL",
+          "access_token": "Token dostępu",
+          "max_message_size": "Maksymalny rozmiar wiadomości"
+        },
+        "data_description": {
+          "host": "Nazwa hosta lub adres IP instancji zdalnej, bez http:// i bez ścieżki.",
+          "port": "Port instancji zdalnej: domyślnie 8123, 443 za reverse proxy lub tunelem.",
+          "secure": "Używa https i wss. Włącz, gdy instancja zdalna jest dostępna przez reverse proxy lub tunel.",
+          "verify_ssl": "Sprawdza certyfikat instancji zdalnej. Wyłącz tylko dla certyfikatu z podpisem własnym.",
+          "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo).",
+          "max_message_size": "Największa wiadomość akceptowana od instancji zdalnej, w bajtach. Zwiększ, jeśli duża instancja zdalna rozłącza się zaraz po połączeniu."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Nieprawidłowe dane uwierzytelniające",
       "unsupported_version": "Nieobsługiwana wersja. Wymagana jest co najmniej wersja 0.111.",
       "unknown": "Wystąpił nieznany błąd",
-      "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Skonfiguruj jako węzeł zdalny)."
+      "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Skonfiguruj jako węzeł zdalny).",
+      "wrong_instance": "Pod tym adresem odpowiada inny Home Assistant. Aby przekazywać inną instancję, dodaj ją jako nową instancję zdalną."
     },
     "abort": {
-      "already_configured": "Już skonfigurowano"
+      "already_configured": "Już skonfigurowano",
+      "reauth_successful": "Nowy token dostępu działa. Połączenie jest nawiązywane ponownie.",
+      "reconfigure_successful": "Zapisano. Połączenie jest nawiązywane ponownie.",
+      "configured_in_yaml": "Ta instancja zdalna pochodzi z configuration.yaml: zmień ją tam, a następnie uruchom ponownie Home Assistant lub wywołaj akcję remote_homeassistant.reload.",
+      "not_supported": "Węzeł zdalny nie ma nic do skonfigurowania."
     }
   },
   "options": {

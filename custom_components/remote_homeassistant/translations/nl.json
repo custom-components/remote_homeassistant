@@ -24,6 +24,36 @@
           "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging).",
           "max_message_size": "Grootste bericht dat van de externe instantie wordt geaccepteerd, in bytes. Verhoog dit als een grote externe instantie direct na het verbinden de verbinding verbreekt."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nieuw toegangstoken voor {name}",
+        "description": "{name} weigert het toegangstoken van deze koppeling. Maak op die instantie een langdurig toegangstoken aan (gebruikersprofiel → Beveiliging) en plak het hier. Verder verandert er niets: entiteiten en opties blijven behouden.",
+        "data": {
+          "access_token": "Toegangstoken"
+        },
+        "data_description": {
+          "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging)."
+        }
+      },
+      "reconfigure": {
+        "title": "Verbinding met {name}",
+        "description": "Wijzig hoe deze instantie {name} bereikt. Het moet dezelfde Home Assistant zijn: entiteiten en opties blijven behouden.",
+        "data": {
+          "host": "Host",
+          "port": "Poort",
+          "secure": "Beveiligd",
+          "verify_ssl": "SSL verifiëren",
+          "access_token": "Toegangstoken",
+          "max_message_size": "Maximale berichtgrootte"
+        },
+        "data_description": {
+          "host": "Hostnaam of IP-adres van de externe instantie, zonder http:// en zonder pad.",
+          "port": "Poort van de externe instantie: standaard 8123, 443 achter een reverse proxy of een tunnel.",
+          "secure": "Gebruik https en wss. Zet dit aan wanneer de externe instantie via een reverse proxy of een tunnel wordt bereikt.",
+          "verify_ssl": "Controleer het certificaat van de externe instantie. Zet dit alleen uit voor een zelfondertekend certificaat.",
+          "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging).",
+          "max_message_size": "Grootste bericht dat van de externe instantie wordt geaccepteerd, in bytes. Verhoog dit als een grote externe instantie direct na het verbinden de verbinding verbreekt."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Ongeldige inloggegevens",
       "unsupported_version": "Niet-ondersteunde versie. Minimaal versie 0.111 is vereist.",
       "unknown": "Er is een onbekende fout opgetreden",
-      "missing_endpoint": "Remote Home-Assistant is niet geladen op deze host: installeer het daar en voeg het dan toe als extern knooppunt (Integratie toevoegen → Remote Home-Assistant → Instellen als extern knooppunt)."
+      "missing_endpoint": "Remote Home-Assistant is niet geladen op deze host: installeer het daar en voeg het dan toe als extern knooppunt (Integratie toevoegen → Remote Home-Assistant → Instellen als extern knooppunt).",
+      "wrong_instance": "Op dit adres antwoordt een andere Home Assistant. Voeg een andere instantie toe als nieuwe externe instantie om die door te sturen."
     },
     "abort": {
-      "already_configured": "Al geconfigureerd"
+      "already_configured": "Al geconfigureerd",
+      "reauth_successful": "Het nieuwe toegangstoken werkt. De koppeling maakt opnieuw verbinding.",
+      "reconfigure_successful": "Opgeslagen. De koppeling maakt opnieuw verbinding.",
+      "configured_in_yaml": "Deze externe instantie komt uit configuration.yaml: wijzig het daar en herstart Home Assistant of roep de actie remote_homeassistant.reload aan.",
+      "not_supported": "Een externe node heeft niets te configureren."
     }
   },
   "options": {

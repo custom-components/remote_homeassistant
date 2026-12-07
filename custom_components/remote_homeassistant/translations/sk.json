@@ -24,6 +24,36 @@
           "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie).",
           "max_message_size": "Najväčšia správa prijatá zo vzdialenej inštancie, v bajtoch. Zvýšte, ak sa veľká vzdialená inštancia odpojí hneď po pripojení."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nový prístupový token pre {name}",
+        "description": "{name} odmieta prístupový token tohto spojenia. Vytvorte na tejto inštancii dlhodobý prístupový token (profil používateľa → Zabezpečenie) a vložte ho sem. Nič iné sa nemení: entity a možnosti zostávajú zachované.",
+        "data": {
+          "access_token": "Prístupový token"
+        },
+        "data_description": {
+          "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie)."
+        }
+      },
+      "reconfigure": {
+        "title": "Pripojenie k {name}",
+        "description": "Zmeňte, ako sa táto inštancia pripája k {name}. Musí to byť ten istý Home Assistant: entity a možnosti zostávajú zachované.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "secure": "Zabezpečiť",
+          "verify_ssl": "Overiť SSL",
+          "access_token": "Prístupový token",
+          "max_message_size": "Maximálna veľkosť správy"
+        },
+        "data_description": {
+          "host": "Názov hostiteľa alebo IP adresa vzdialenej inštancie, bez http:// a bez cesty.",
+          "port": "Port vzdialenej inštancie: predvolene 8123, 443 za reverzným proxy alebo tunelom.",
+          "secure": "Používa https a wss. Zapnite, ak je vzdialená inštancia dostupná cez reverzný proxy alebo tunel.",
+          "verify_ssl": "Kontroluje certifikát vzdialenej inštancie. Vypnite iba pri certifikáte podpísanom sebou samým.",
+          "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie).",
+          "max_message_size": "Najväčšia správa prijatá zo vzdialenej inštancie, v bajtoch. Zvýšte, ak sa veľká vzdialená inštancia odpojí hneď po pripojení."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Neplatné poverenia",
       "unsupported_version": "Nepodporovaná verzia. Vyžaduje sa aspoň verzia 0.111.",
       "unknown": "Vyskytla sa neznáma chyba",
-      "missing_endpoint": "Remote Home-Assistant nie je na tomto hostiteľovi načítaný: nainštalujte ho tam a pridajte ho ako vzdialený uzol (Pridať integráciu → Remote Home-Assistant → Nastaviť ako vzdialený uzol)."
+      "missing_endpoint": "Remote Home-Assistant nie je na tomto hostiteľovi načítaný: nainštalujte ho tam a pridajte ho ako vzdialený uzol (Pridať integráciu → Remote Home-Assistant → Nastaviť ako vzdialený uzol).",
+      "wrong_instance": "Na tejto adrese odpovedá iný Home Assistant. Ak chcete preposielať inú inštanciu, pridajte ju ako novú vzdialenú inštanciu."
     },
     "abort": {
-      "already_configured": "Už je nakonfigurovaný"
+      "already_configured": "Už je nakonfigurovaný",
+      "reauth_successful": "Nový prístupový token funguje. Spojenie sa znova pripája.",
+      "reconfigure_successful": "Uložené. Spojenie sa znova pripája.",
+      "configured_in_yaml": "Táto vzdialená inštancia pochádza z configuration.yaml: zmeňte ju tam a potom reštartujte Home Assistant alebo zavolajte akciu remote_homeassistant.reload.",
+      "not_supported": "Vzdialený uzol nemá čo konfigurovať."
     }
   },
   "options": {

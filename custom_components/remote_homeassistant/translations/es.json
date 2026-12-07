@@ -24,6 +24,36 @@
           "access_token": "Token de acceso de larga duración creado en la instancia remota (perfil de usuario → Seguridad).",
           "max_message_size": "Mayor mensaje aceptado del remoto, en bytes. Auméntalo si un remoto grande se desconecta justo después de conectarse."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nuevo token de acceso para {name}",
+        "description": "{name} rechaza el token de acceso de este enlace. Crea un token de acceso de larga duración en esa instancia (perfil de usuario → Seguridad) y pégalo aquí. Nada más cambia: se conservan las entidades y las opciones.",
+        "data": {
+          "access_token": "Token de acceso"
+        },
+        "data_description": {
+          "access_token": "Token de acceso de larga duración creado en la instancia remota (perfil de usuario → Seguridad)."
+        }
+      },
+      "reconfigure": {
+        "title": "Conexión con {name}",
+        "description": "Cambia cómo esta instancia llega a {name}. Debe ser el mismo Home Assistant: se conservan las entidades y las opciones.",
+        "data": {
+          "host": "Host",
+          "port": "Puerto",
+          "secure": "Seguro",
+          "verify_ssl": "Verificar SSL",
+          "access_token": "Token de acceso",
+          "max_message_size": "Tamaño máximo de mensaje"
+        },
+        "data_description": {
+          "host": "Nombre de host o dirección IP de la instancia remota, sin http:// y sin ruta.",
+          "port": "Puerto de la instancia remota: 8123 por defecto, 443 detrás de un proxy inverso o un túnel.",
+          "secure": "Usa https y wss. Actívalo cuando el remoto se alcance a través de un proxy inverso o un túnel.",
+          "verify_ssl": "Comprueba el certificado del remoto. Desactívalo solo para un certificado autofirmado.",
+          "access_token": "Token de acceso de larga duración creado en la instancia remota (perfil de usuario → Seguridad).",
+          "max_message_size": "Mayor mensaje aceptado del remoto, en bytes. Auméntalo si un remoto grande se desconecta justo después de conectarse."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Credenciales no válidas",
       "unsupported_version": "Versión no compatible. Se requiere al menos la versión 0.111.",
       "unknown": "Se ha producido un error desconocido",
-      "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Configurar como nodo remoto)."
+      "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Configurar como nodo remoto).",
+      "wrong_instance": "Otro Home Assistant responde en esta dirección. Para retransmitir otra instancia, añádela como una nueva instancia remota."
     },
     "abort": {
-      "already_configured": "Ya está configurado"
+      "already_configured": "Ya está configurado",
+      "reauth_successful": "El nuevo token de acceso funciona. El enlace se está reconectando.",
+      "reconfigure_successful": "Guardado. El enlace se está reconectando.",
+      "configured_in_yaml": "Esta instancia remota viene de configuration.yaml: cámbiala allí y reinicia Home Assistant o llama a la acción remote_homeassistant.reload.",
+      "not_supported": "Un nodo remoto no tiene nada que configurar."
     }
   },
   "options": {
