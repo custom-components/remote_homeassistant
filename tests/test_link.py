@@ -17,7 +17,7 @@ try:
 except ImportError:
     from pytest_homeassistant_custom_component.common import async_mock_service
 
-from .conftest import cancel_retry_loops, connection_state, setup_entry, state_of, wait_for
+from .conftest import MockConfigEntry, cancel_retry_loops, connection_state, setup_entry, state_of, wait_for
 
 
 async def test_relays_initial_states_and_updates(hass, remote, config_entry):
@@ -304,7 +304,7 @@ async def test_reloads_during_an_outage_leave_one_link(hass, remote, config_entr
 
 async def test_remote_that_never_sends_its_states_is_reconnected(hass, remote, config_entry, monkeypatch):
     """Connected with no entity would look fine on the sensor and relay nothing."""
-    monkeypatch.setattr(connection, "CALL_TIMEOUT", 0.2)
+    monkeypatch.setattr(connection, "LIST_TIMEOUT", 0.2)
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     remote.answer_states = False
     await setup_entry(hass, config_entry)
@@ -380,7 +380,9 @@ async def test_a_bug_in_the_link_is_logged_once_and_retried(hass, remote, config
     monkeypatch.setattr(connection, "async_get_discovery_info", _broken)
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
-    assert caplog.text.count("Traceback") == 1
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1
+    assert 'File "' in errors[0]  # where it was raised, for the bug report
     assert config_entry.runtime_data.event_counts["error"] == 3
 
 
@@ -457,3 +459,52 @@ async def test_an_outage_changes_each_relayed_entity_once(hass, remote, config_e
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
     await hass.async_block_till_done()
     assert changes == [STATE_UNAVAILABLE, "on"]  # never None (removed)
+
+
+async def test_remote_that_never_answers_at_startup_does_not_block_home_assistant(hass, remote, config_entry):
+    """A remote that accepts the connection and stays silent (frozen, half-open 4G link)."""
+    remote.discovery_hangs = True
+    await setup_entry(hass, config_entry)
+    async with asyncio.timeout(2):
+        await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.LOADED
+
+
+async def test_a_long_action_on_the_remote_is_not_reported_as_not_sent(hass, remote, config_entry, monkeypatch, caplog):
+    """The remote answers a call when the action ends: a long script answers after the timeout."""
+    monkeypatch.setattr(connection, "CALL_TIMEOUT", 0.2)
+    remote.states["script.long"] = {"state": "off", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "script.garage_long") == "off")
+    async_mock_service(hass, "script", "turn_on")
+    remote.answer_calls = False
+
+    await hass.services.async_call("script", "turn_on", {"entity_id": "script.garage_long"}, blocking=True)
+    await wait_for(lambda: "may still be running" in caplog.text)
+    assert "was not sent" not in caplog.text
+    assert config_entry.runtime_data._unsent_logged is False  # the next real outage is still reported
+
+
+async def test_a_refused_state_list_keeps_the_entities_and_retries(hass, remote, config_entry):
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+
+    remote.refuse_states = True
+    await remote.drop()
+    await wait_for(lambda: remote.connection_count >= 3)  # reconnects instead of staying half set up
+    assert state_of(hass, "switch.garage_pump") == STATE_UNAVAILABLE
+    assert "switch.garage_pump" in config_entry.runtime_data._entities
+    remote.refuse_states = False
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+
+
+async def test_refused_token_of_a_yaml_remote_points_to_the_yaml(hass, remote, config_entry, caplog):
+    """A reauth form would refuse to change a YAML entry: say where to fix it instead."""
+    entry = MockConfigEntry(
+        domain=config_entry.domain, unique_id=config_entry.unique_id, title="Garage (YAML)",
+        source="import", data={**config_entry.data, "access_token": "revoked"}, options=config_entry.options,
+    )
+    await setup_entry(hass, entry)
+    await wait_for(lambda: "fix it in configuration.yaml" in caplog.text)
+    assert not hass.config_entries.flow.async_progress_by_handler("remote_homeassistant")

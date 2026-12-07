@@ -6,7 +6,7 @@ from homeassistant.core import valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
-from .const import CONF_SERVICE_PREFIX, CONF_SERVICES, SERVICE_CALL_LIMIT
+from .const import CONF_SERVICE_PREFIX, CONF_SERVICES, LIST_TIMEOUT, SERVICE_CALL_LIMIT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,7 +33,10 @@ class ProxyServices:
 
     async def load(self):
         """Call to make initial registration of services."""
-        self._async_got_services(await self.remote.call("get_services"))
+        message = await self.remote.call("get_services", timeout=LIST_TIMEOUT)
+        if not message.get("success", True):
+            raise HomeAssistantError(f"get_services refused: {(message.get('error') or {}).get('message')}")
+        self._async_got_services(message)
 
     async def unload(self):
         """Call to unregister all registered services."""

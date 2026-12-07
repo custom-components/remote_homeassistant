@@ -152,17 +152,18 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
         await wait_until("new state relayed back", lambda: _is(main.state("input_boolean.pump"), "off"))
 
         # 3. The remote goes away: the entity stays, unavailable; then everything comes back by itself.
-        docker("stop", "remote")
+        docker("stop", "-t", "60", "remote")  # time to save its states, or the pump comes back with an old one
         await wait_until("entity kept as unavailable", lambda: _is(main.state("input_boolean.pump"), "unavailable"), 120)
         docker("start", "remote")
         await wait_until("link back after the remote restarted", lambda: _is(main.state("input_boolean.pump"), "off"))
 
-        # 4. The main instance starts while the remote is off: no wait on the link (#383).
-        docker("stop", "remote")
-        docker("restart", "main")
-        took = await wait_until("main running with the remote off", main.running, 280)
-        assert took < 120, f"the main instance took {took:.0f} s to start with its remote off"
-        docker("start", "remote")
+        # 4. The main instance starts while the remote is frozen: it accepts connections and never answers,
+        # the worst case for a start that would wait on the link (#383). An address that refuses at once proves less.
+        docker("pause", "remote")
+        docker("restart", "-t", "60", "main")
+        took = await wait_until("main running with the remote frozen", main.running, 280)
+        assert took < 120, f"the main instance took {took:.0f} s to start with its remote frozen"
+        docker("unpause", "remote")
         await wait_until("link back after both restarted", lambda: _is(main.state("input_boolean.pump"), "off"))
 
         # 5. A token of a non-admin user, entered with Reconfigure: states and actions still work.

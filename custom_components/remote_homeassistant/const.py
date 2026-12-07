@@ -29,4 +29,8 @@ REMOTE_ID = "remote"
 # replaces 'from homeassistant.core import SERVICE_CALL_LIMIT'
 SERVICE_CALL_LIMIT = 10
 
+# All the states (or actions) of a large remote over a slow upload (4G, ADSL): far more than a command.
+# Only a remote that never answers ends here; a dead link is caught by the heartbeat.
+LIST_TIMEOUT = 300
+
 DEFAULT_MAX_MSG_SIZE = 16*1024*1024

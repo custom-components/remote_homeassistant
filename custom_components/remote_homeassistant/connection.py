@@ -7,6 +7,7 @@ import fnmatch
 import ipaddress
 import logging
 import re
+import traceback
 from collections import Counter, deque
 from contextlib import suppress
 
@@ -24,6 +25,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  CONF_UNIT_OF_MEASUREMENT, CONF_VERIFY_SSL,
                                  EVENT_CALL_SERVICE, EVENT_HOMEASSISTANT_STOP,
                                  EVENT_STATE_CHANGED, STATE_UNAVAILABLE)
+from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.core import Context, EventOrigin, callback, split_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -36,7 +38,7 @@ from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
                     CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_ENTITIES, CONF_FILTER,
                     CONF_INCLUDE_DOMAINS, CONF_INCLUDE_ENTITIES,
                     CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
-                    DEFAULT_MAX_MSG_SIZE, DOMAIN, SERVICE_CALL_LIMIT)
+                    DEFAULT_MAX_MSG_SIZE, DOMAIN, LIST_TIMEOUT, SERVICE_CALL_LIMIT)
 from .proxy_services import ProxyServices
 from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info
 
@@ -55,7 +57,7 @@ RETRY_DELAY = 10
 # does not come back within half of it: a silent link is seen in 45 s. Slow links (4G) answer
 # late, the 5 s of 4.6 cut them about ten times a day.
 HEARTBEAT = 30
-CALL_TIMEOUT = 30  # an answer to a command: all the states of a large remote over a slow link
+CALL_TIMEOUT = 30  # an answer to a command
 
 
 class _LinkError(Exception):
@@ -65,6 +67,10 @@ class _LinkError(Exception):
         super().__init__(message)
         self.event = event
         self.detail = detail
+
+
+class NoAnswer(HomeAssistantError):
+    """Sent, but the remote did not answer in time: the action may still be running there."""
 
 
 class _AuthFailed(Exception):
@@ -121,6 +127,11 @@ def describe_error(err, host, _seen=frozenset()):
 
     text = _IP_IN_ID.sub(lambda m: "<ip>" if _is_ip(m.group().replace("_", ".")) else m.group(), text)
     return _IP_CANDIDATE.sub(_hide, text)
+
+
+def _frames(err):
+    """Where an unexpected error was raised: file, line and code only, no values (they can hold states)."""
+    return "\n" + "".join(traceback.format_tb(err.__traceback__))
 
 
 def _is_ip(value):
@@ -353,8 +364,7 @@ class RemoteConnection:
             self._remove_listener = None
         if self._task is not None:
             self._task.cancel()
-            with suppress(asyncio.CancelledError):
-                await self._task
+            await asyncio.wait([self._task])  # unlike awaiting it, keeps a cancellation of the caller
             self._task = None
         for entity in self._entities:
             self._hass.states.async_remove(entity)
@@ -375,7 +385,7 @@ class RemoteConnection:
                 # A bug here must not end the link for good: nobody is on site to restart.
                 event, reason, message = "error", err, "unexpected error on the link to %s: %s"
                 if not self._failing:
-                    _LOGGER.exception("unexpected error on the link to %s", self.log_name)
+                    _LOGGER.error("unexpected error on the link to %s: %s%s", self.log_name, self._describe(err), _frames(err))
             self._note(event, reason)
             # Once per outage, at info level (quality scale rule); a warning when the user must act.
             if self._failing:
@@ -481,12 +491,15 @@ class RemoteConnection:
 
     def _auth_failed(self, state, event):
         """Stop: more attempts could get this instance banned by the remote, and only the user can fix it."""
-        _LOGGER.error(
-            "%s refuses the access token: enter a new one under Settings > Devices & services", self.log_name
-        )
         self._note(event)
         self.set_connection_state(state)
-        self._entry.async_start_reauth(self._hass)
+        if self._entry.source == SOURCE_IMPORT:
+            _LOGGER.error("%s refuses the access token: fix it in configuration.yaml, then call "
+                          "remote_homeassistant.reload", self.log_name)
+        else:
+            _LOGGER.error("%s refuses the access token: enter a new one under Settings > Devices & services",
+                          self.log_name)
+            self._entry.async_start_reauth(self._hass)
         raise _AuthFailed
 
     async def _receive(self, connection):
@@ -558,7 +571,7 @@ class RemoteConnection:
         except (aiohttp.ClientError, ConnectionError) as err:
             raise HomeAssistantError(f"{self.log_name} is not connected: {self._describe(err)}") from err
         except TimeoutError as err:
-            raise HomeAssistantError(f"{self.log_name} did not answer") from err
+            raise NoAnswer(f"{self.log_name} did not answer") from err
         finally:
             self._pending.pop(_id, None)
 
@@ -643,6 +656,10 @@ class RemoteConnection:
 
         try:
             message = await self.call(event.event_type, **event_data)
+        except NoAnswer:
+            # Sent: the remote answers a call_service when the action ends, a long script answers late.
+            _LOGGER.debug("%s for %s: no answer from %s yet, it may still be running", action, targets, self.log_name)
+            return
         except HomeAssistantError as err:
             # Not queued: a command replayed hours later (a gate, a heater) is worse than a lost one.
             # Once per outage: an automation repeating every minute must not flood the log.
@@ -686,18 +703,16 @@ class RemoteConnection:
                         continue
                 try:
                     if f[CONF_BELOW] is not None and float(state) < f[CONF_BELOW]:
-                        _LOGGER.info(
-                            "%s: ignoring state '%s', because below '%s'",
-                            entity_id,
-                            state,
+                        _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
+                            "%s: ignoring a state below '%s'",
+                            self.log_name,
                             f[CONF_BELOW],
                         )
                         return
                     if f[CONF_ABOVE] is not None and float(state) > f[CONF_ABOVE]:
-                        _LOGGER.info(
-                            "%s: ignoring state '%s', because above '%s'",
-                            entity_id,
-                            state,
+                        _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
+                            "%s: ignoring a state above '%s'",
+                            self.log_name,
                             f[CONF_ABOVE],
                         )
                         return
@@ -811,7 +826,10 @@ class RemoteConnection:
         try:
             for event in self._subscribe_events:
                 await self.subscribe(fire_event, event)
-            got_states(await self.call("get_states"))
+            states = await self.call("get_states", timeout=LIST_TIMEOUT)
+            if not states.get("success", True):
+                raise HomeAssistantError(f"get_states refused: {(states.get('error') or {}).get('message')}")
+            got_states(states)
             await self.proxy_services.load()
         except (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError) as err:
             # Connected without its states is worse than a retry: close, the loop reconnects.
@@ -821,4 +839,5 @@ class RemoteConnection:
         except Exception as err:  # pylint: disable=broad-except
             # A bug here must not cost the link: what was read so far keeps being relayed.
             self._note("error", err)
-            _LOGGER.exception("%s: unexpected error while reading the states and actions", self.log_name)
+            _LOGGER.error("%s: unexpected error while reading the states and actions: %s%s",
+                          self.log_name, self._describe(err), _frames(err))

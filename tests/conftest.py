@@ -52,6 +52,8 @@ class FakeRemote:
         self.camera_delay = 0.0  # seconds the remote takes to answer an image
         self.answer_pings = True  # websocket pings, which aiohttp sends as the link's heartbeat
         self.answer_states = True
+        self.refuse_states = False
+        self.discovery_hangs = False  # a remote that accepts the connection and never answers
         self.admin_only_events: set[str] = set()  # refused, as to the token of a non-admin user
         self.discovery_body = None  # anything else than the usual answer
         self.websocket_token = TOKEN
@@ -67,6 +69,8 @@ class FakeRemote:
 
     async def _discovery(self, request: web.Request) -> web.Response:
         self.discovery_count += 1
+        if self.discovery_hangs:
+            await asyncio.Event().wait()  # cancelled when the server closes
         if not self.available:
             return web.Response(status=503)
         if request.headers.get("Authorization") != f"Bearer {TOKEN}":
@@ -131,6 +135,10 @@ class FakeRemote:
             self._subscriptions.setdefault(ws, {})[msg["event_type"]] = msg_id
         elif kind == "get_states":
             if not self.answer_states:
+                return
+            if self.refuse_states:
+                await ws.send_json({"id": msg_id, "type": "result", "success": False,
+                                    "error": {"code": "unknown_error", "message": "Unknown error"}})
                 return
             result = [{"entity_id": e, **s} for e, s in self.states.items()]
         elif kind == "get_services":
