@@ -127,7 +127,7 @@ async def test_camera_shows_unavailable_during_a_drop(hass, remote, config_entry
     await wait_for(lambda: connection_state(hass) != "connected")
 
     assert state_of(hass, "camera.garage_porch") == "unavailable"
-    assert state_of(hass, "switch.garage_pump") is None  # plain states still go, as before
+    assert state_of(hass, "switch.garage_pump") == "unavailable"
     _later(hass, 6)
     await hass.async_block_till_done()
     assert state_of(hass, "camera.garage_porch") == "unavailable"

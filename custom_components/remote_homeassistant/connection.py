@@ -23,7 +23,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  CONF_ENTITY_ID, CONF_HOST, CONF_PORT,
                                  CONF_UNIT_OF_MEASUREMENT, CONF_VERIFY_SSL,
                                  EVENT_CALL_SERVICE, EVENT_HOMEASSISTANT_STOP,
-                                 EVENT_STATE_CHANGED)
+                                 EVENT_STATE_CHANGED, STATE_UNAVAILABLE)
 from homeassistant.core import Context, EventOrigin, callback, split_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -572,14 +572,13 @@ class RemoteConnection:
 
     @callback
     def _lost(self):
-        """The link dropped."""
-        # Remove all published entries; cameras are entities, they show unavailable instead.
-        for entity in self._entities:
-            self._hass.states.async_remove(entity)
+        """The link dropped: keep the entities, unavailable with their attributes, until it is back."""
+        if not self._is_stopping:  # unloaded: async_stop removes them
+            for entity_id in self._entities:
+                if (state := self._hass.states.get(entity_id)) is not None:
+                    self._hass.states.async_set(entity_id, STATE_UNAVAILABLE, state.attributes)
         for camera in self.cameras.values():
             camera.async_set_unavailable()
-        self._entities = set()
-        self._all_entity_names = set()
         if not self._is_stopping:  # a reload or an options save is not a drop: automations watch this state
             self.set_connection_state(STATE_DISCONNECTED)
 
@@ -764,6 +763,9 @@ class RemoteConnection:
 
         def got_states(message):
             """Called when list of remote states is available."""
+            known = self._entities
+            self._entities = set()
+            self._all_entity_names = set()
             for gone in set(self.cameras) - {entity["entity_id"] for entity in message["result"]}:
                 self.cameras.pop(gone).async_remote_removed()  # removed on the remote during a drop
             for entity in message["result"]:
@@ -781,6 +783,9 @@ class RemoteConnection:
                 except Exception as err:  # pylint: disable=broad-except
                     # one entity we cannot relay must not hide the others
                     _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+            for entity_id in known - self._entities:
+                # kept as unavailable during the outage, gone from the remote (or filtered out) since
+                self._hass.states.async_remove(entity_id)
 
         try:
             for event in self._subscribe_events:

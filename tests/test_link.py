@@ -79,6 +79,7 @@ async def test_silent_link_is_closed_and_reopened(hass, remote, config_entry):
     await wait_for(lambda: remote.connection_count == 2)
     remote.answer_pings = True
     assert config_entry.runtime_data.event_counts["heartbeat_timeout"] == 1  # what the diagnostics count per day
+    await wait_for(lambda: state_of(hass, "sensor.garage_temp") == "12")  # back from unavailable
     await remote.set_state("sensor.temp", "13")
     await wait_for(lambda: state_of(hass, "sensor.garage_temp") == "13")
 
@@ -142,7 +143,6 @@ async def test_updates_flow_before_any_service_description_was_loaded(hass, remo
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off", timeout=2)
 
 
-@pytest.mark.xfail(strict=True, reason="#319, fixed by #403: entities are deleted while disconnected", raises=AssertionError)
 async def test_entities_stay_unavailable_while_disconnected(hass, remote, config_entry):
     """Automations and dashboards must keep their entities through an outage."""
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
@@ -404,3 +404,53 @@ async def test_remote_without_a_prefix_keeps_its_entity_ids(hass, remote, config
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "switch.pump") == "on")
+
+
+async def test_entity_removed_on_the_remote_during_an_outage_goes_away(hass, remote, config_entry):
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    remote.states["switch.old"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_old") == "on")
+
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "switch.garage_old") == STATE_UNAVAILABLE)
+    del remote.states["switch.old"]
+    remote.available = True
+
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    await wait_for(lambda: hass.states.get("switch.garage_old") is None)
+
+
+async def test_unavailable_entities_keep_their_attributes(hass, remote, config_entry):
+    """Dashboards keep the name, the unit and the device class through an outage."""
+    remote.states["sensor.temp"] = {"state": "12", "attributes": {"friendly_name": "Temp", "unit_of_measurement": "°C"}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_temp") == "12")
+
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "sensor.garage_temp") == STATE_UNAVAILABLE)
+    assert hass.states.get("sensor.garage_temp").attributes["unit_of_measurement"] == "°C"
+    assert connection_state(hass) in ("disconnected", "reconnecting")
+
+
+async def test_an_outage_changes_each_relayed_entity_once(hass, remote, config_entry):
+    """No removal then re-creation: automations triggered on any change would fire twice."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    changes = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda event: changes.append(event.data["new_state"] and event.data["new_state"].state)
+        if event.data["entity_id"] == "switch.garage_pump" else None,
+    )
+
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == STATE_UNAVAILABLE)
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    await hass.async_block_till_done()
+    assert changes == [STATE_UNAVAILABLE, "on"]  # never None (removed)
