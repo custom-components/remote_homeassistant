@@ -75,6 +75,11 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
     assert diagnostics["entities"]["registered_not_relayed"] == []
     assert diagnostics["proxy_services"] == ["script.<prefix>restart"]
 
+    await remote.remove_state("light.desk")
+    await wait_for(lambda: state_of(hass, "light.garage_desk") is None)
+    entities = (await _diagnostics(hass, config_entry))["entities"]
+    assert (entities["seen_on_remote"], entities["relayed"]) == (1, 1)
+
 
 async def test_diagnostics_tell_why_the_link_dropped(hass, remote, config_entry):
     remote.discovery_status = 403  # a ban or a proxy rule, not a wrong token
@@ -168,6 +173,18 @@ async def test_diagnostics_of_an_entry_that_is_not_loaded(hass, remote, config_e
     assert "link" not in diagnostics
 
 
+async def test_diagnostics_of_a_disabled_yaml_entry(hass, remote, config_entry):
+    """The import puts the YAML options back in the entry's data at each start; only a setup moves them out."""
+    options = {**config_entry.options, "entity_friendly_name_prefix": "Garage "}
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=REMOTE_UUID, source=config_entries.SOURCE_IMPORT,
+        disabled_by=config_entries.ConfigEntryDisabler.USER, data={**config_entry.data, "options": options},
+    )
+    entry.add_to_hass(hass)
+    diagnostics = await _diagnostics(hass, entry)
+    assert set(diagnostics["connection"]["options"].values()) == {"**REDACTED**"}
+
+
 async def test_remote_node_diagnostics(hass):
     entry = MockConfigEntry(domain=DOMAIN, unique_id=REMOTE_ID, data={})
     assert await async_get_config_entry_diagnostics(hass, entry) == {"role": "remote node"}
@@ -240,9 +257,26 @@ async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog)
         (OSError("url='wss://xn--bcher-kva.example/api'"), "bücher.example", "OSError: url='wss://<host>/api'"),
         (OSError("Cannot connect to host xn--fa-hia.invalid:8123"), "faß.invalid", "OSError: Cannot connect to host <host>:8123"),
         (OSError("WSServerHandshakeError from ha:8123"), "ha", "OSError: WSServerHandshakeError from <host>:8123"),
+        (  # a login portal on another name: aiohttp followed the redirect
+            OSError("200, url='http://auth.example.org:8123/?rd=http://ha.example.org:8123/api'"),
+            "ha.example.org",
+            "OSError: 200, url='http://<host>:8123/?rd=http://<host>:8123/api'",
+        ),
+        (OSError("Cannot connect to host www.example.org:443"), "example.org", "OSError: Cannot connect to host <host>:443"),
+        (  # a bare name: quoted by the SSL errors, and hyphenated names are no word of a sentence
+            OSError("certificate is not valid for 'nas-dupont'"), "nas-dupont", "OSError: certificate is not valid for '<host>'",
+        ),
+        (OSError("certificate is not valid for 'nas-dupont'. Retry nas-dupont"), "NAS-Dupont", "OSError: certificate is not valid for '<host>'. Retry <host>"),
+        (OSError("hostname 'nas' doesn't match"), "nas", "OSError: hostname '<host>' doesn't match"),
+        ("sensor.ha is on", "ha", "sensor.ha is on"),
+        (OSError("Server disconnected"), "server", "OSError: Server disconnected"),
+        ("SSL routines::certificate verify failed", None, "SSL routines::certificate verify failed"),
+        (OSError("Connection refused by peer:192.168.1.10"), None, "OSError: Connection refused by peer:<ip>"),
+        ("switch.shelly1_192_168_1_55", None, "switch.shelly1_<ip>"),
         (aiohttp.WSServerHandshakeError(None, (), status=403), "ha", "WSServerHandshakeError"),  # str() raises
         (OSError("No route to fd7a:115c:a1e0::1 at 12:30:45."), None, "OSError: No route to <ip> at 12:30:45."),
         (OSError("Version 2026.12.1 refused 10.0.0.2."), None, "OSError: Version 2026.12.1 refused <ip>."),
+        ("host_192.168.1.10 and ip192.168.1.10", None, "host_<ip> and ip192.168.1.10"),  # "_" is no part of a word here
         ("binary_sensor.192_168_1_10 and sensor.s1_2", None, "binary_sensor.<ip> and sensor.s1_2"),
         (TimeoutError(), None, "TimeoutError"),
         ("close, code 1006", None, "close, code 1006"),
@@ -250,6 +284,12 @@ async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog)
 )
 def test_errors_are_described_without_addresses(error, host, expected):
     assert describe_error(error, host) == expected
+
+
+def test_describing_an_error_whose_causes_loop_does_not_raise():
+    first, second = OSError("first"), ValueError("second")
+    first.__cause__, second.__cause__ = second, first
+    assert describe_error(first, None) == "OSError: first (ValueError: second)"
 
 
 @pytest.mark.parametrize(

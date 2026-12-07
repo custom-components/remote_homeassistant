@@ -6,7 +6,7 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 - [Collect information](#collect-information)
 - The link does not connect:
   [Invalid credentials](#invalid-credentials) ·
-  [Missing endpoint](#you-need-to-install-remote-home-assistant-on-this-host) ·
+  [Missing endpoint](#remote-home-assistant-is-not-loaded-on-this-host) ·
   [Failed to connect](#failed-to-connect-to-server) ·
   [Only one remote connects](#only-one-of-two-remotes-connects) ·
   [Instance id not matching](#instance-id-not-matching) ·
@@ -59,7 +59,9 @@ token is not always the cause. From 4.7 the diagnostics history shows the HTTP c
 
 - **401, token:** the token is wrong, revoked, or was copied with a space. On the remote, create a new token (your
   profile → Security → Long-lived access tokens), then remove the remote on the main instance and add it again.
-  Entity IDs stay the same.
+  Relayed entities keep their IDs. Older Home Assistant versions (2024.12 for one) do not restore the ID of an entity
+  removed with its entry: there, the connection sensor of an install upgraded from 4.6 comes back as
+  `sensor.garage_connection`, and a camera you renamed under its default ID. Check the automations that use them.
 - **401, local-only user:** the token's user has "Can only log in from the local network" turned on, and the main
   instance connects from elsewhere (VPN, internet). Use a user without this restriction.
 - **403, banned IP:** after failed attempts, a remote with `ip_ban_enabled` in its `http:` configuration bans the main
@@ -67,9 +69,10 @@ token is not always the cause. From 4.7 the diagnostics history shows the HTTP c
   restart it. A proxy or a Cloudflare rule can also answer 403.
 - **400:** "Secure" does not match the port, for example a proxy's HTTPS port reached without "Secure".
 
-### "You need to install Remote Home Assistant on this host…"
+### "Remote Home-Assistant is not loaded on this host…"
 
-**You see:** this message when adding the remote, or `EndpointMissing` in the logs.
+**You see:** this message when adding the remote (before 4.7: "You need to install Remote Home Assistant on this
+host…"), or `EndpointMissing` in the logs.
 
 **Why:** the address does not answer on `/api/remote_homeassistant/discovery`: the integration is missing or not
 loaded on the remote, the address points to another instance (the main one itself, for example), or a proxy does not
@@ -255,10 +258,13 @@ services, the integration expects a cache that Home Assistant only creates once 
 **From 4.7**, a remote camera is a camera entity on the main instance. Its still image and its live view come from the
 remote, through the link, only while someone looks at them; nothing extra goes over the link otherwise.
 - The live view is built from still images, one per second (no HLS or WebRTC stream: the remote does not share
-  its stream source). Several people watching the same camera share the same images.
+  its stream source). Several people watching the same camera share the same images, as long as the remote
+  answers faster than the image rate. If the remote misses an image, the live view shows the last one for up to
+  10 seconds before it stops.
 - Data: each image costs what the remote's snapshot weighs (often 20 to 300 kB). A dashboard card refreshes every
   10 seconds while open; a live view pulls one image per second, so a wall tablet left on a live view uses the link
   all day. On a metered link, use a picture card rather than a live view, and prefer a camera's low-resolution entity.
+  To stop the images altogether, add `camera` to "Exclude domains" in the options: the cameras are then not relayed.
 - `camera.turn_on`, `turn_off` and motion detection go to the remote camera.
 - Changed in 4.7: `camera.snapshot` now saves the image on the main instance, not on the remote's disk.
   `camera.record` and `camera.play_stream` no longer reach the remote and fail on the main instance; call them on

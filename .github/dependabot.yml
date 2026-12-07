@@ -12,3 +12,7 @@ updates:
       # The minimum stays at the oldest Home Assistant declared in hacs.json.
       - dependency-name: pytest-homeassistant-custom-component
       - dependency-name: pycares
+      # Pinned by Home Assistant itself (package_constraints.txt): they move with pytest-homeassistant.
+      - dependency-name: numpy
+      - dependency-name: PyTurboJPEG
+      - dependency-name: av

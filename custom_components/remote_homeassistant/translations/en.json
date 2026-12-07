@@ -104,7 +104,8 @@
       }
     },
     "abort": {
-      "not_supported": "No configuration options supported for a remote node"
+      "not_supported": "No configuration options supported for a remote node",
+      "not_loaded": "The remote must be loaded to be configured: enable it or fix its connection first"
     }
   },
   "entity": {

@@ -5,6 +5,7 @@ import logging
 from typing import Any
 
 import voluptuous as vol
+from homeassistant.core import valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
@@ -60,7 +61,7 @@ class ProxyServices:
 
         description_cache = self.hass.data[SERVICE_DESCRIPTION_CACHE]
         for service in self.entry.options.get(CONF_SERVICES, []):
-            if service.count(".") != 1:  # free text in the options form
+            if not valid_entity_id(service):  # free text in the options form; same format as an entity ID
                 _LOGGER.warning("%s: ignoring the service %r, expected domain.service", self.remote.log_name, service)
                 continue
             domain, service_name = service.split(".")

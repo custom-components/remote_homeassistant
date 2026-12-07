@@ -100,6 +100,24 @@ async def test_add_then_remove_a_threshold_filter(hass, remote, config_entry):
     await wait_for(lambda: remote.connection_count == 3)
 
 
+async def test_add_a_filter_to_options_saved_before(hass, remote, config_entry):
+    """Saved options hold `filter: []`: the new filter must not change that list in place, or nothing is saved."""
+    await _connected(hass, remote, config_entry)
+    result = await _to_step(hass, config_entry, "general_filters")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert config_entry.options["filter"] == []
+    await wait_for(lambda: remote.connection_count == 2)
+
+    result = await _to_step(hass, config_entry, "general_filters")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"entity_id": "sensor.b", "above": 5.0})
+    label = "1. sensor.b, unit: None, above: 5.0, below: None"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"filter": [label]})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await wait_for(lambda: remote.connection_count == 3)  # saved, and the link reloaded to apply it
+    assert len(config_entry.runtime_data._filter) == 1
+
+
 async def test_add_an_event_to_relay(hass, remote, config_entry):
     await _connected(hass, remote, config_entry)
 
@@ -128,3 +146,14 @@ async def test_a_remote_node_has_no_options(hass):
     result = await hass.config_entries.options.async_init(result["result"].entry_id)
     assert result["type"] is data_entry_flow.FlowResultType.ABORT
     assert result["reason"] == "not_supported"
+
+
+async def test_options_of_an_entry_that_is_not_loaded(hass, remote, config_entry):
+    """Disabled, or its setup failed: Configure explains instead of ending in an internal error."""
+    await _connected(hass, remote, config_entry)
+    await hass.config_entries.async_set_disabled_by(config_entry.entry_id, config_entries.ConfigEntryDisabler.USER)
+    assert not hasattr(config_entry, "runtime_data")
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "not_loaded"

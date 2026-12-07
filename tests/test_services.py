@@ -63,12 +63,15 @@ async def test_proxy_service_runs_on_the_remote(hass, remote, config_entry):
     assert not hass.services.has_service("script", "garage_restart_pump")
 
 
-async def test_a_service_without_domain_is_skipped(hass, remote, config_entry, caplog):
+@pytest.mark.parametrize("typed", ["restart_pump", " script.restart_pump", ".restart_pump", "script.", "Script.Restart"])
+async def test_a_service_typed_wrong_is_skipped(hass, remote, config_entry, caplog, typed):
     remote.services = {"script": {"open_gate": {}}}
-    await _connected(hass, remote, config_entry, services=["restart_pump", "script.open_gate"])
+    await _connected(hass, remote, config_entry, services=[typed, "script.open_gate"], load_components=["sensor.template"])
     await wait_for(lambda: hass.services.has_service("script", "garage_open_gate"))
 
     # Named by its code, not by its title: users paste their logs in public issues.
-    assert f"{config_entry.runtime_data.log_name}: ignoring the service 'restart_pump'" in caplog.text
+    assert f"{config_entry.runtime_data.log_name}: ignoring the service {typed!r}" in caplog.text
+    assert "ignoring the component 'sensor.template', expected a domain" in caplog.text
+    assert [service for service in hass.services.async_services() if service.strip() != service or not service] == []
     await remote.set_state("light.desk", "on")
     await wait_for(lambda: hass.states.get("light.garage_desk").state == "on")

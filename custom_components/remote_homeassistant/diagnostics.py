@@ -16,6 +16,7 @@ from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
 TO_REDACT = {CONF_ACCESS_TOKEN, CONF_HOST}
 # Prefixes are usually the remote's name, which is often a place or a family name.
 PREFIXES = (CONF_ENTITY_PREFIX, CONF_SERVICE_PREFIX)
+PRIVATE_OPTIONS = {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX}
 TAILSCALE = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 
 
@@ -74,10 +75,11 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "disabled_by": entry.disabled_by,
         },
         "connection": {
-            **async_redact_data(dict(entry.data), TO_REDACT),
+            # The data of a YAML entry holds its options too until it is set up: never, when disabled.
+            **async_redact_data(dict(entry.data), TO_REDACT | PRIVATE_OPTIONS),
             "host_kind": host_kind(entry.data[CONF_HOST]),
         },
-        "options": async_redact_data(dict(entry.options), {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX}),
+        "options": async_redact_data(dict(entry.options), PRIVATE_OPTIONS),
     }
     remote = getattr(entry, "runtime_data", None)
     if remote is None:  # disabled, or its setup failed: nothing more to tell
@@ -89,7 +91,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
         for item in er.async_get(hass).entities.values()
         if item.platform == DOMAIN and item.unique_id.startswith(prefix)
     ]
-    relayed = {*remote._entities, *(camera.entity_id for camera in remote.cameras.values())}
+    # A camera disabled in the registry, or refused by Home Assistant, is never added: no state, entity_id maybe None.
+    relayed = {*remote._entities, *(camera.entity_id for camera in remote.cameras.values() if camera.hass is not None)}
     info = remote.remote_info or {}
     connected = remote.state == STATE_CONNECTED
     diagnostics |= {

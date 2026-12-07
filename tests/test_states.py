@@ -194,6 +194,30 @@ async def test_connection_sensor_is_named_after_the_remote(hass, remote, config_
     assert "disconnected" in state.attributes["options"]
 
 
+async def test_connection_sensor_keeps_the_entry_title(hass, remote, config_entry):
+    """A YAML remote's title is not the remote's name: the sensor name must not change once connected."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, title="Garage (YAML)")
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_yaml_connection") == "connected")
+    assert hass.states.get("sensor.garage_yaml_connection").name == "Garage (YAML) Connection"
+
+
+async def test_connection_sensor_is_not_disconnected_by_a_reload(hass, remote, config_entry):
+    """Saving the options reloads the entry: automations on `to: disconnected` must not fire."""
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_connection") == "connected")
+    states = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda event: states.append(event.data["new_state"] and event.data["new_state"].state)
+        if event.data["entity_id"] == "sensor.garage_connection" else None,
+    )
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await wait_for(lambda: state_of(hass, "sensor.garage_connection") == "connected")
+    assert "disconnected" not in states
+
+
 async def test_upgrade_keeps_the_connection_sensor_entity_id(hass, remote, config_entry):
     """4.6 named it after the address; automations use that entity ID."""
     config_entry.add_to_hass(hass)

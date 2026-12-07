@@ -2,13 +2,20 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.abc
 import logging
+import sys
+import time
 from datetime import timedelta
+from unittest.mock import AsyncMock
 
+import aiohttp
 import pytest
 from homeassistant.components import camera
+from homeassistant.components.camera import Camera
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_values import EntityValues
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -17,6 +24,9 @@ try:
 except ImportError:
     from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+import custom_components.remote_homeassistant as integration
+from custom_components.remote_homeassistant import DATA_CUSTOMIZE
+from custom_components.remote_homeassistant.camera import RemoteCamera
 from custom_components.remote_homeassistant.const import DOMAIN
 from custom_components.remote_homeassistant.diagnostics import async_get_config_entry_diagnostics
 
@@ -70,10 +80,43 @@ async def test_remote_camera_is_a_local_camera(hass, remote, config_entry):
     assert diagnostics["entities"]["relayed_by_domain"] == {"switch": 1, "camera": 1}
 
 
+async def test_image_keeps_the_remote_content_type(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry)
+    remote.camera_content_type = "image/png"
+    assert (await camera.async_get_image(hass, "camera.garage_porch")).content_type == "image/png"
+
+
 async def test_images_are_fetched_only_when_asked(hass, remote, config_entry):
     await _connected(hass, remote, config_entry)
     await remote.set_state("camera.porch", "recording", **PORCH["attributes"])
     await wait_for(lambda: state_of(hass, "camera.garage_porch") == "recording")
+    assert remote.camera_requests == []
+
+
+async def test_nothing_is_fetched_while_nobody_looks(hass, remote, config_entry):
+    """Metered links: no image goes over the link on its own, not at set-up, not on token renewals, not on reconnection."""
+    await _connected(hass, remote, config_entry)
+    for _ in range(3):
+        _later(hass, 6)  # the camera renews its access token every 5 minutes, and writes its state
+        await hass.async_block_till_done()
+    await remote.drop()
+    await wait_for(lambda: remote.connection_count == 2)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await remote.set_state("camera.porch", "recording", **PORCH["attributes"])
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "recording")
+    assert remote.camera_requests == []
+
+
+async def test_excluding_the_camera_domain_stops_the_cameras(hass, remote, config_entry):
+    """The way out for a metered link, as the changelog says: no camera, no image."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "exclude_domains": ["camera"]})
+    remote.states["camera.porch"] = PORCH
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    assert hass.states.get("camera.garage_porch") is None
+    assert config_entry.runtime_data.cameras == {}
     assert remote.camera_requests == []
 
 
@@ -108,6 +151,17 @@ async def test_camera_removed_on_the_remote_goes_away(hass, remote, config_entry
     await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
 
 
+async def test_camera_removed_on_the_remote_during_a_drop_goes_away(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry)
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "unavailable")
+    del remote.states["camera.porch"]
+    remote.available = True
+    await wait_for(lambda: hass.states.get("camera.garage_porch").attributes.get("restored") is True)
+    assert config_entry.runtime_data.cameras == {}
+
+
 async def test_snapshot_stays_local_and_controls_reach_the_remote(hass, remote, config_entry, tmp_path):
     await _connected(hass, remote, config_entry)
     hass.config.allowlist_external_dirs = {str(tmp_path)}
@@ -122,6 +176,15 @@ async def test_snapshot_stays_local_and_controls_reach_the_remote(hass, remote, 
     assert [(c["domain"], c["service"], c["service_data"]) for c in remote.service_calls] == [
         ("camera", "turn_off", {"entity_id": "camera.porch"})  # once, and no snapshot written on the remote
     ]
+
+
+async def test_camera_control_refused_by_the_remote(hass, remote, config_entry, caplog):
+    await _connected(hass, remote, config_entry)
+    caplog.set_level(logging.DEBUG, logger="custom_components.remote_homeassistant")
+    remote.refuse_calls = "Camera is locked by its privacy shutter"
+    with pytest.raises(HomeAssistantError, match="privacy shutter"):
+        await hass.services.async_call("camera", "turn_off", {"entity_id": "camera.garage_porch"}, blocking=True)
+    assert "refused: Camera is locked by its privacy shutter" in caplog.text  # forwarded calls leave this trace
 
 
 async def test_homeassistant_turn_off_reaches_the_remote_once(hass, remote, config_entry):
@@ -159,6 +222,23 @@ async def test_local_camera_with_the_same_id_is_left_alone(hass, remote, config_
     await wait_for(lambda: state_of(hass, "camera.garage_porch_2") == "idle")
 
 
+@pytest.mark.parametrize("attributes", [{"friendly_name": "Porch"}, {}], ids=["customized", "no name"])
+async def test_camera_updates_leave_the_registry_alone(hass, remote, config_entry, attributes):
+    """Past 100 registry writes in an hour, Home Assistant asks users to report a bug."""
+    hass.data[DATA_CUSTOMIZE] = EntityValues(exact={"camera.garage_porch": {"friendly_name": "Front porch"}})
+    remote.states["camera.porch"] = {"state": "idle", "attributes": attributes}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
+    await hass.async_block_till_done()
+    updates = []
+    hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, updates.append)
+    for state in ("recording", "idle", "recording"):
+        await remote.set_state("camera.porch", state, **attributes)
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "recording")
+    await hass.async_block_till_done()
+    assert updates == []
+
+
 async def test_renamed_camera_keeps_working(hass, remote, config_entry):
     await _connected(hass, remote, config_entry)
     er.async_get(hass).async_update_entity("camera.garage_porch", new_entity_id="camera.front_door")
@@ -181,6 +261,17 @@ async def test_image_failure_leaves_the_link_alone(hass, remote, config_entry):
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
 
 
+async def test_one_failed_image_does_not_end_the_live_view(hass, remote, config_entry):
+    """Home Assistant ends the live view at the first empty image, and the browser does not reopen it."""
+    await _connected(hass, remote, config_entry)
+    config_entry.runtime_data.cameras["camera.porch"]._attr_frame_interval = 0.05
+    await camera.async_get_image(hass, "camera.garage_porch")
+    remote.camera_status = 500
+    await asyncio.sleep(0.1)
+    assert (await camera.async_get_image(hass, "camera.garage_porch")).content == b"jpeg of camera.porch"
+    assert len(remote.camera_requests) == 2  # asked again, and the last image served meanwhile
+
+
 async def test_reload_brings_the_camera_back(hass, remote, config_entry):
     await _connected(hass, remote, config_entry)
     assert await hass.config_entries.async_reload(config_entry.entry_id)
@@ -191,12 +282,16 @@ async def test_camera_update_during_a_reload(hass, remote, config_entry, monkeyp
     """Saving the options reloads the entry: an update in between must not leave a camera nobody owns."""
     await _connected(hass, remote, config_entry)
     unload = hass.config_entries.async_forward_entry_unload
+    stopped = config_entry.runtime_data
 
     async def unload_then_update(entry, platform):
         unloaded = await unload(entry, platform)
-        if platform == "camera":
-            await remote.set_state("camera.porch", "recording", **PORCH["attributes"])
-            await asyncio.sleep(0.1)
+        if platform == "camera":  # a message the stopped link had already received
+            fire_event = next(h for h in stopped._handlers.values() if getattr(h, "__name__", "") == "fire_event")
+            new_state = {"state": "recording", "attributes": dict(PORCH["attributes"])}
+            fire_event({"type": "event", "event": {"event_type": "state_changed",
+                                                   "data": {"entity_id": "camera.porch", "new_state": new_state}}})
+            await hass.async_block_till_done()
         return unloaded
 
     monkeypatch.setattr(hass.config_entries, "async_forward_entry_unload", unload_then_update)
@@ -205,6 +300,24 @@ async def test_camera_update_during_a_reload(hass, remote, config_entry, monkeyp
     await remote.set_state("camera.porch", "idle", **PORCH["attributes"])
     await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
     assert "already exists" not in caplog.text
+    assert "does not generate unique IDs" not in caplog.text
+    assert config_entry.runtime_data.cameras["camera.porch"].hass is not None
+
+
+async def test_reload_during_an_outage_leaves_the_camera_to_the_new_link(hass, remote, config_entry, caplog):
+    """The stopped link used to come back too and take the camera: refused for good on the new one."""
+    remote.available = False
+    remote.states["camera.porch"] = PORCH
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: remote.discovery_count >= 2)
+    assert await hass.config_entries.async_reload(config_entry.entry_id)  # options saved during the outage
+
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
+    await asyncio.sleep(0.3)  # the old loop retried every 0.05 s
+    assert remote.connection_count == 1
+    assert config_entry.runtime_data.cameras["camera.porch"].entity_id == "camera.garage_porch"
+    assert "does not generate unique IDs" not in caplog.text
 
 
 async def test_viewers_share_one_image_per_interval(hass, remote, config_entry):
@@ -225,6 +338,19 @@ async def test_viewers_share_one_image_per_interval(hass, remote, config_entry):
     assert len(remote.camera_requests) == 3  # the live view moves on
 
 
+async def test_live_view_gets_one_image_per_interval(hass, remote, config_entry):
+    """Home Assistant asks again one interval after its last request, not after the image arrived."""
+    await _connected(hass, remote, config_entry)
+    porch = config_entry.runtime_data.cameras["camera.porch"]
+    porch._attr_frame_interval = 0.3
+    remote.camera_delay = 0.1
+    for _ in range(3):
+        asked = time.monotonic()
+        await camera.async_get_image(hass, "camera.garage_porch")
+        await asyncio.sleep(asked + porch.frame_interval - time.monotonic())
+    assert len(remote.camera_requests) == 3
+
+
 async def test_upgrade_keeps_the_camera_entity_id(hass, remote, config_entry):
     """4.6 wrote the state to the plain id, even when its registry entry says `_2`: dashboards use it."""
     registry = er.async_get(hass)
@@ -238,12 +364,35 @@ async def test_upgrade_keeps_the_camera_entity_id(hass, remote, config_entry):
     assert registry.async_get("camera.garage_porch").config_entry_id == config_entry.entry_id
 
 
+async def test_upgrade_takes_the_camera_id_back_from_an_older_registration(hass, remote, config_entry):
+    """The remote was reinstalled once (new instance ID): its old camera holds the plain ID 4.6 wrote to."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create("camera", DOMAIN, "fedcba9876543210_camera.garage_porch", suggested_object_id="garage_porch")
+    assert registry.async_get_or_create("camera", DOMAIN, UNIQUE_ID, suggested_object_id="garage_porch").entity_id == "camera.garage_porch_2"
+
+    await _connected(hass, remote, config_entry)
+    assert registry.async_get("camera.garage_porch").unique_id == UNIQUE_ID
+    assert registry.async_get("camera.garage_porch_2") is None
+
+
 async def test_upgrade_keeps_a_camera_the_user_renamed_in_4_7(hass, remote, config_entry):
     await _connected(hass, remote, config_entry)
     er.async_get(hass).async_update_entity("camera.garage_porch", new_entity_id="camera.front_door")
     assert await hass.config_entries.async_reload(config_entry.entry_id)
     await wait_for(lambda: remote.connection_count == 2 and state_of(hass, "camera.front_door") == "idle")
     assert hass.states.get("camera.garage_porch") is None
+
+
+async def test_diagnostics_count_only_cameras_with_a_state(hass, remote, config_entry):
+    er.async_get(hass).async_get_or_create(
+        "camera", DOMAIN, UNIQUE_ID, suggested_object_id="garage_porch", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await _connected_plain(hass, remote, config_entry, lambda: state_of(hass, "switch.garage_pump") == "on")
+    link = config_entry.runtime_data
+    # Refused by Home Assistant (its unique ID was taken): never added, no entity ID.
+    link.cameras["camera.yard"] = RemoteCamera(link, "camera.yard", "taken")
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert diagnostics["entities"]["relayed_by_domain"] == {"switch": 1}
 
 
 async def test_disabled_camera_removed_on_the_remote(hass, remote, config_entry, caplog):
@@ -258,7 +407,7 @@ async def test_disabled_camera_removed_on_the_remote(hass, remote, config_entry,
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
-async def test_cameras_stay_plain_states_when_the_camera_component_fails(hass, remote, config_entry, monkeypatch):
+async def test_cameras_stay_plain_states_when_the_camera_component_fails(hass, remote, config_entry, monkeypatch, caplog):
     """The link and the other entities still work, reload included."""
 
     async def broken(hass, config):
@@ -267,8 +416,33 @@ async def test_cameras_stay_plain_states_when_the_camera_component_fails(hass, r
     monkeypatch.setattr(camera, "async_setup", broken)
     await _connected_plain(hass, remote, config_entry, lambda: state_of(hass, "camera.garage_porch") == "idle")
     assert hass.states.get("camera.garage_porch").attributes["friendly_name"] == "Porch"
+    assert "remote cameras stay plain states, the camera component cannot load" in caplog.text  # not only on ImportError
     assert await hass.config_entries.async_reload(config_entry.entry_id)
     await wait_for(lambda: remote.connection_count == 2 and state_of(hass, "camera.garage_porch") == "idle")
+
+
+class _NoNumpy(importlib.abc.MetaPathFinder):
+    """A core-only install lacks numpy, which Home Assistant's camera imports."""
+
+    def find_spec(self, name, path, target=None):
+        if name == "homeassistant.components.camera":
+            raise ModuleNotFoundError("No module named 'numpy'", name="numpy")
+
+
+async def test_link_works_when_the_camera_component_cannot_be_imported(hass, remote, config_entry, caplog):
+    camera_modules = ("homeassistant.components.camera", "homeassistant.components.stream", f"custom_components.{DOMAIN}.camera")
+    saved = {name: sys.modules.pop(name) for name in list(sys.modules) if name.startswith(camera_modules)}
+    sys.meta_path.insert(0, blocker := _NoNumpy())
+    try:
+        await _connected_plain(hass, remote, config_entry, lambda: state_of(hass, "camera.garage_porch") == "idle")
+        assert state_of(hass, "switch.garage_pump") == "on"
+        assert "remote cameras stay plain states, the camera component cannot load" in caplog.text
+        assert await hass.config_entries.async_unload(config_entry.entry_id)
+    finally:
+        sys.meta_path.remove(blocker)
+        for name in [name for name in sys.modules if name.startswith(camera_modules)]:
+            del sys.modules[name]
+        sys.modules.update(saved)
 
 
 async def _connected_plain(hass, remote, config_entry, ready):
@@ -276,3 +450,66 @@ async def _connected_plain(hass, remote, config_entry, ready):
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(ready)
+
+
+async def test_camera_control_with_no_link_fails_at_once(hass, remote, config_entry, monkeypatch):
+    """No answer can come: the user sees a refusal now, not a bare timeout after SERVICE_CALL_LIMIT."""
+    await _connected(hass, remote, config_entry)
+    link = config_entry.runtime_data
+
+    class Dropped:
+        async def send_json(self, data):
+            raise aiohttp.ClientConnectionResetError("Cannot write to closing transport")
+
+    disconnected = AsyncMock()  # the receive loop handles the drop: no second reconnection here
+    monkeypatch.setattr(link, "_disconnected", disconnected)
+    for connection in (Dropped(), None):  # the link dropped just now, and there is none
+        monkeypatch.setattr(link, "_connection", connection)
+        async with asyncio.timeout(2):  # SERVICE_CALL_LIMIT is 10 s
+            with pytest.raises(HomeAssistantError, match="not connected"):
+                await link.async_call_service("camera", "turn_off", "camera.porch")
+    assert disconnected.await_count == 1
+    monkeypatch.undo()  # the fixtures unload the entry for real
+
+
+async def test_camera_control_the_remote_never_answers(hass, remote, config_entry, monkeypatch):
+    await _connected(hass, remote, config_entry)
+    monkeypatch.setattr(integration, "SERVICE_CALL_LIMIT", 0.2)
+    remote.answer_calls = False
+    with pytest.raises(HomeAssistantError, match="did not answer"):
+        await hass.services.async_call("camera", "turn_off", {"entity_id": "camera.garage_porch"}, blocking=True)
+
+
+@pytest.mark.parametrize("content_type", ["text/html", "application/json"])
+async def test_an_answer_that_is_no_image_is_not_served_as_one(hass, remote, config_entry, content_type):
+    """A tunnel or a login page answering 200 must not set the type of every later frame."""
+    await _connected(hass, remote, config_entry)
+    assert (await camera.async_get_image(hass, "camera.garage_porch")).content_type == "image/jpeg"
+    entity = config_entry.runtime_data.cameras["camera.porch"]
+    entity._last_image = (None, 0.0, None)  # past the interval shared by viewers
+    remote.camera_content_type = content_type
+    with pytest.raises(HomeAssistantError):
+        await camera.async_get_image(hass, "camera.garage_porch")
+    assert entity.content_type == "image/jpeg"
+
+
+async def test_camera_removed_on_the_remote_while_it_is_being_added_does_not_come_back(hass, remote, config_entry, monkeypatch):
+    """A burst on connect: removed while Home Assistant still adds it, the add used to register an orphan."""
+    await _connected(hass, remote, config_entry)
+    link = config_entry.runtime_data
+    added = Camera.async_added_to_hass
+
+    async def slow(self):
+        await asyncio.sleep(0.05)  # what the stream and WebRTC set-up of a real camera takes
+        await added(self)
+
+    monkeypatch.setattr(Camera, "async_added_to_hass", slow)
+    link._update_camera("camera.yard", "camera.garage_yard", f"{REMOTE_UUID[:16]}_camera.garage_yard", "idle", {"friendly_name": "Yard"})
+    await asyncio.sleep(0.01)  # the add has started
+    link.cameras.pop("camera.yard").async_remote_removed()  # what the removal event does
+    await hass.async_block_till_done()
+
+    assert "camera.yard" not in link.cameras
+    assert state_of(hass, "camera.garage_yard") in (None, "unavailable")
+    assert state_of(hass, "camera.garage_porch") == "idle"
+    monkeypatch.undo()  # the fixtures unload the entry for real

@@ -24,7 +24,7 @@
       "invalid_auth": "Ungültige Anmeldeinformationen",
       "unsupported_version": "Version nicht unterstützt. Mindestens Version 0.111 benötigt.",
       "unknown": "Ein unbekannter Fehler trat auf",
-      "missing_endpoint": "Sie müssen Remote Home Assistant auf diesem Host installieren und remote_homeassistant: zu seiner Konfiguration hinzufügen."
+      "missing_endpoint": "Remote Home-Assistant ist auf diesem Host nicht geladen: Installieren Sie es dort und fügen Sie es als Remote Node hinzu (Integration hinzufügen → Remote Home-Assistant → Setup as remote node)."
     },
     "abort": {
       "already_configured": "Bereits konfiguriert"
@@ -70,6 +70,9 @@
           "add_new_event": "Neue Events hinzufügen"
         }
       }
+    },
+    "abort": {
+      "not_loaded": "Die Gegenstelle muss geladen sein, um konfiguriert zu werden: aktivieren Sie sie oder beheben Sie zuerst ihre Verbindung"
     }
   },
   "entity": {
@@ -77,6 +80,7 @@
       "connection": {
         "name": "Verbindung",
         "state": {
+          "initializing": "Wird initialisiert",
           "disconnected": "Getrennt",
           "connecting": "Verbindet",
           "connected": "Verbunden",

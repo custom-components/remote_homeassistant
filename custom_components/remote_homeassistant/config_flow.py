@@ -2,6 +2,7 @@
 from __future__ import annotations
 import logging
 import enum
+import traceback
 from typing import Any, Mapping
 
 from urllib.parse import urlparse
@@ -23,6 +24,7 @@ from homeassistant.const import (
     CONF_TYPE,
 )
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.instance_id import async_get
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 from homeassistant.util import slugify
@@ -105,6 +107,12 @@ async def validate_input(hass: core.HomeAssistant, conf):
     return {"title": info["location_name"], "uuid": info["uuid"]}
 
 
+def _log_failure(message, err, host):
+    """Log err without the address; an unexpected one with where it was raised (frames only: no values)."""
+    where = "" if isinstance(err, HomeAssistantError) else "\n" + "".join(traceback.format_tb(err.__traceback__))
+    _LOGGER.error("%s: %s%s", message, describe_error(err, host), where)
+
+
 class InstanceType(enum.Enum):
     """Possible options for instance type."""
 
@@ -174,7 +182,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except EndpointMissing:
                 errors["base"] = "missing_endpoint"
             except Exception as err:  # pylint: disable=broad-except
-                _LOGGER.error("Unexpected error: %s", describe_error(err, user_input[CONF_HOST]))
+                _log_failure("Unexpected error", err, user_input[CONF_HOST])
                 errors["base"] = "unknown"
             else:
                 await self.async_set_unique_id(info["uuid"])
@@ -230,11 +238,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             url = properties.get("base_url")
         url = urlparse(url)
 
-        self.prefill = {
+        self.prefill.update({  # keeps the default message size
             CONF_HOST: url.hostname,
             CONF_PORT: port,
             CONF_SECURE: url.scheme == "https",
-        }
+        })
 
         # pylint: disable=no-member # https://github.com/PyCQA/pylint/issues/3167
         self.context["identifier"] = self.unique_id
@@ -246,7 +254,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         try:
             info = await validate_input(self.hass, user_input)
         except Exception as err:  # pylint: disable=broad-except
-            _LOGGER.error("import of a YAML remote instance failed: %s", describe_error(err, user_input[CONF_HOST]))
+            _log_failure(f"import of YAML remote instance #{self.context.get('yaml_position')} failed", err, user_input[CONF_HOST])
             return self.async_abort(reason="import_failed")
 
         conf, options = async_yaml_to_config_entry(user_input)
@@ -277,6 +285,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         """Manage basic options."""
         if self.config_entry.unique_id == REMOTE_ID:
             return self.async_abort(reason="not_supported")
+        if getattr(self.config_entry, "runtime_data", None) is None:  # disabled, or its setup failed
+            return self.async_abort(reason="not_loaded")
 
         if user_input is not None:
             self.options = user_input.copy()
@@ -380,7 +390,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             selected.append(_filter_str(len(self.filters), new_filter))  # type: ignore
             self.filters.append(new_filter)  # type: ignore
         else:
-            self.filters = self.config_entry.options.get(CONF_FILTER, [])
+            self.filters = list(self.config_entry.options.get(CONF_FILTER, []))  # a copy: options changed in place are not saved
             selected = [
                 _filter_str(i, filter_item)
                 for i, filter_item in enumerate(self.filters)  # type: ignore

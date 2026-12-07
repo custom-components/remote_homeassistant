@@ -317,7 +317,7 @@ On the remote instance: delete the "Remote instance" entry and the `remote_homea
 The most common problems, with their fixes, are in the [troubleshooting guide](docs/troubleshooting.md):
 
 - **Invalid credentials**: wrong or revoked token, a user limited to the local network, an IP banned by the remote, or "Secure" not matching the port.
-- **"You need to install Remote Home Assistant on this host"**: the integration is not loaded on the remote (add it there as "Setup as remote node").
+- **"Remote Home-Assistant is not loaded on this host"** (before 4.7: "You need to install Remote Home Assistant on this host"): the integration is not loaded on the remote (add it there as "Setup as remote node").
 - **Failed to connect**: host without `http://` or port, 443 behind a proxy or Cloudflare, websockets allowed by the proxy.
 - **Only one of two remotes connects**: a copied remote shares the other's instance ID; delete `.storage/core.uuid` on it and restart.
 - **"… is not a valid option" in the options**: fixed in 4.7; before, values the remote no longer has block the form.

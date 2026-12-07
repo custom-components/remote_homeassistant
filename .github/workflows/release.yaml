@@ -47,7 +47,13 @@ jobs:
           echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((a|b|rc)[0-9]+)?$' || fail "$VERSION is not a version such as 4.7b1 or 4.7"
           manifest=$(jq -r .version custom_components/remote_homeassistant/manifest.json)
           [ "$manifest" = "$VERSION" ] || fail "manifest.json says $manifest, not $VERSION"
-          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then fail "$VERSION is already tagged"; fi
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null || status=$?
+          case $status in  # 2: no such tag; anything else but 0 is a failed lookup, not an answer
+            0) fail "$VERSION is already tagged" ;;
+            2) ;;
+            *) fail "Could not look up the tags (git ls-remote exited with $status)" ;;
+          esac
           case "$VERSION" in *a*|*b*|*rc*) echo prerelease=true ;; *) echo prerelease=false ;; esac >> "$GITHUB_OUTPUT"
       - name: Notes from CHANGELOG.md
         id: notes

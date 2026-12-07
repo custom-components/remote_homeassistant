@@ -158,6 +158,7 @@ async def test_instance_found_on_the_network_prefills_the_form(hass, remote):
     defaults = {str(key): key.default() for key in result["data_schema"].schema if key.default is not vol.UNDEFINED}
     assert defaults["host"] == "garage.local"
     assert defaults["port"] == 8123
+    assert defaults["max_message_size"] == 16 * 1024 * 1024
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
@@ -194,17 +195,19 @@ async def test_this_instance_found_on_the_network_is_not_offered(hass):
     ("raised", "error"),
     [(UnsupportedVersion(), "unsupported_version"), (ValueError("boom"), "unknown")],
 )
-async def test_add_a_remote_other_errors(hass, remote, monkeypatch, raised, error):
+async def test_add_a_remote_other_errors(hass, remote, monkeypatch, caplog, raised, error):
     async def _fail(*args):
         raise raised
 
-    monkeypatch.setattr(config_flow, "async_get_discovery_info", _fail)
-    result = await _connection_form(hass)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    with monkeypatch.context() as patch:  # undo() would also undo the fast waits of the autouse fixture
+        patch.setattr(config_flow, "async_get_discovery_info", _fail)
+        result = await _connection_form(hass)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
     assert result["errors"] == {"base": error}
+    if error == "unknown":
+        assert "in _fail" in caplog.text  # where it was raised, to find the bug
 
     # the form can be sent again once the remote answers
-    monkeypatch.undo()
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     await wait_for(lambda: remote.connection_count == 1)
@@ -219,3 +222,14 @@ async def test_yaml_configuration_of_an_offline_remote_is_not_imported(hass, rem
     )
     assert result["type"] is data_entry_flow.FlowResultType.ABORT
     assert result["reason"] == "import_failed"
+
+
+async def test_yaml_import_failure_says_which_instance_and_why(hass, remote, caplog):
+    """Three remotes in YAML, one offline at startup: the log must tell which one, and why, without its address."""
+    port = remote.server.port
+    await remote.server.close()  # nothing listens on its port any more
+    assert await async_setup_component(
+        hass, DOMAIN, {DOMAIN: {"instances": [{"host": "127.0.0.1", "port": port, "access_token": TOKEN}]}}
+    )
+    await hass.async_block_till_done()
+    assert "import of YAML remote instance #1 failed: CannotConnect (ClientConnectorError: Cannot connect to host <ip>:" in caplog.text
