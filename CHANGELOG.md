@@ -2,6 +2,36 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
+## 4.8b1 - A link that heals by itself, and a new token without removing the remote
+
+Only the main instance needs this version. Remote nodes on any 4.x keep working.
+
+### New
+
+- **Change the address or the token of a remote without removing it**: ⋮ → Reconfigure next to the remote. It must be the same remote; its entities, their IDs and the options are kept (#351, #265, #222).
+- **A refused token asks for a new one.** The link stops trying, Home Assistant asks for a new token under Settings → Devices & services, and nothing is removed.
+- **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The README explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
+
+### Fixes
+
+- **A remote that is switched off no longer delays the start of Home Assistant** (#170, #364, #383, #389).
+- **The link always comes back.** A timeout, an unexpected message or an error could end it until the next restart, with the sensor still showing "connected" (#190, #211, #215, #338).
+- **No more drops on slow links.** The link is checked after 30 seconds without traffic and closed after 15 seconds without an answer, instead of 5 (#292, #303, #317).
+- **Relayed entities stay during an outage**, as `unavailable` with their attributes, instead of being removed and created again (#194, #254, #319, #346).
+- Changing the options during an outage no longer leaves a second link, which sent every action twice.
+- Memory no longer grows with each message sent to the remote.
+- An outage writes one line to the log, at info level, when it starts and one when it ends, instead of an error every 10 seconds. Another Home Assistant answering at the remote's address stays a warning: it needs you.
+- An action the remote refuses is written to the log of the main instance. An action called during an outage is written to the log once per outage. A proxy action called during an outage fails at once instead of after 10 seconds.
+- `KeyError: 'service_description_cache'` right after a restart.
+
+### Check before updating
+
+- **Automations.** During an outage the relayed entities are `unavailable` instead of missing. A trigger on any state change now fires on the drop and on the return (add `not_from: unavailable` and `not_to: unavailable` where that matters); a trigger "to `on`" no longer fires at each reconnection. Templates that test `states('…') == 'unknown'` for a missing entity get `unavailable`.
+- **Revoked token.** After a refusal (HTTP 401) the main instance stops trying until you enter a token, where it used to retry every 10 seconds; those retries got it banned by remotes with `ip_ban_enabled`.
+- A silent link is now noticed after about 45 seconds instead of 25.
+- Log messages changed: adjust alerts that match the old text (`heartbeat failed`, `Could not connect to …, retry in 10 seconds`). Outages are now info lines: an alert on errors no longer sees them, the connection sensor does.
+- An action sent during an outage is not replayed when the link is back: it never was, the log now says so.
+
 ## 4.7 - Remote cameras, diagnostics, and options that save again
 
 Only the main instance needs this version. Remote nodes on 4.6 keep working; update them as well to see their version in the diagnostics.
