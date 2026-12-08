@@ -1,0 +1,235 @@
+# Configuration
+
+- [Set up the remote instance](#set-up-the-remote-instance)
+- [Add the remote on the main instance](#add-the-remote-on-the-main-instance)
+- [Options](#options)
+- [Change the address or the token](#change-the-address-or-the-token)
+- [A dedicated user for the link](#a-dedicated-user-for-the-link)
+- [YAML](#yaml)
+- [Missing components](#missing-components)
+- [Proxy actions](#proxy-actions)
+- [Actions](#actions)
+- [Removal](#removal)
+
+```mermaid
+flowchart LR
+  subgraph remote["Remote instance"]
+    A["1. Install the integration"] --> B["2. Add it as<br/>Setup as remote node"]
+    B --> C["3. Create a long-lived<br/>access token"]
+  end
+  subgraph main["Main instance"]
+    D["4. Install the integration"] --> E["5. Add a remote node:<br/>host, port, token"]
+    E --> F["6. Options: prefixes,<br/>what is relayed"]
+  end
+  C -->|"token"| E
+```
+
+## Set up the remote instance
+
+1. Install the integration (HACS, or copy `custom_components/remote_homeassistant`) and restart.
+2. Settings → Devices & services → Add integration → Remote Home-Assistant → **Setup as remote node**. Or add this to `configuration.yaml`:
+
+   ```yaml
+   remote_homeassistant:
+     instances:
+   ```
+
+3. Create a long-lived access token: user profile → Security → Long-lived access tokens → Create token. A [dedicated user](#a-dedicated-user-for-the-link) is better than your own.
+
+That is all on the remote: it only answers a discovery page. It can stay on any 4.x version.
+
+## Add the remote on the main instance
+
+Settings → Devices & services → Add integration → Remote Home-Assistant → **Add a remote node**. Home Assistant instances found on the network also show under "Discovered", with the host and port filled in.
+
+<img src="https://raw.githubusercontent.com/lukas-hetzenecker/home-assistant-remote/master/img/device.png" height="400"/>
+
+| Field | What to enter |
+|---|---|
+| Host | Host name or IP address of the remote, without `http://` and without a path |
+| Port | 8123 by default; 443 behind a reverse proxy or a tunnel |
+| Access token | The long-lived access token created on the remote |
+| Maximum Message Size | Largest message accepted from the remote, in bytes (16 MiB). Raise it if a large remote disconnects right after connecting |
+| Secure | Use https and wss: on for a reverse proxy or a tunnel |
+| Verify SSL | Check the remote's certificate: off only for a self-signed certificate |
+
+Once added, every entity of the remote is relayed. Use the options to add a prefix and choose what is relayed.
+
+## Options
+
+Settings → Devices & services → Remote Home-Assistant → **Configure**. Four steps:
+
+| Step | Option | Effect |
+|---|---|---|
+| 1 | Entity prefix | Added in front of the relayed entity IDs (`garage_` makes `switch.garage_pump`). Changing it changes every entity ID |
+| 1 | Entity name prefix | Added in front of the relayed names |
+| 1 | Load component | Integrations to load here so that the actions of relayed entities exist (see [Missing components](#missing-components)) |
+| 1 | Service prefix, Remote Services | [Proxy actions](#proxy-actions) |
+| 2 | Only / Never | What is relayed, by domain, label, area, entity or pattern. Only empty: everything. Never wins over Only. See [Choosing what is relayed](filtering.md#only-and-never) |
+| 3 | Filters | Ignore numeric states above or below a value, for entities matching a pattern (`sensor.*_power`) and a unit. See [filters](filtering.md#ignore-outliers-filters-above--below) |
+| 4 | Subscribed events | Event types of the remote fired here as well. See [subscribed events](filtering.md#subscribed-events) |
+
+Saving the options reconnects the link: relayed entities are written again within seconds.
+
+## Change the address or the token
+
+From 4.8: Settings → Devices & services → Remote Home-Assistant, ⋮ next to the remote → **Reconfigure**. It must be the same remote (its instance ID is checked); entities and options are kept. Leave the token empty to keep the current one.
+
+When the remote refuses the token, the link stops trying (so that the remote does not ban the main instance) and Home Assistant asks for a new token under Settings → Devices & services. Remotes set up in YAML are changed in `configuration.yaml`.
+
+## A dedicated user for the link
+
+The token does not need an administrator. On the remote:
+
+1. Settings → People → Add person. "Administrator" off; "Can only log in from the local network" off if the main instance connects from elsewhere.
+2. Log in as this user once and create its long-lived access token.
+3. Use that token on the main instance.
+
+| Works with a non-administrator token | Refused to it |
+|---|---|
+| States, actions on entities, proxy actions, cameras | Actions reserved to administrators (restarting the remote, for one) |
+| `state_changed` and `service_registered` events | Events outside the list Home Assistant allows to every user; the log says `remote … does not send the … events: Unauthorized` |
+
+Revoking the token, or deleting the user, cuts the link at once.
+
+## YAML
+
+Remotes can also be set up in `configuration.yaml` of the main instance. They show in Settings → Devices & services like the others, but are changed in the file; `remote_homeassistant.reload` applies the changes without a restart.
+
+Simple example:
+
+```yaml
+remote_homeassistant:
+  instances:
+  - host: raspberrypi.local
+    access_token: !secret remote_token
+```
+
+Full example:
+
+```yaml
+remote_homeassistant:
+  instances:
+  - host: localhost
+    port: 8124
+    access_token: !secret first_token
+  - host: localhost
+    port: 8125
+    secure: true
+    verify_ssl: false
+    access_token: !secret second_token
+    entity_prefix: "instance02_"
+    entity_friendly_name_prefix: "Instance02 "
+    include:
+      domains:
+      - sensor
+      - switch
+      - group
+      entities:
+      - zwave.controller
+      - zwave.desk_light
+      - sensor.*_battery
+    exclude:
+      domains:
+      - persistent_notification
+      entities:
+      - group.all_switches
+      labels:
+      - private
+    filter:
+    - entity_id: sensor.faulty_pc_energy
+      above: 100
+    - unit_of_measurement: W
+      below: 0
+      above: 1000
+    - entity_id: sensor.faulty_*_power
+      unit_of_measurement: W
+      below: 500
+    subscribe_events:
+    - zwave.network_ready
+    - zwave.node_event
+    load_components:
+    - zwave
+    service_prefix: instance02_
+    services:
+    - hdmi_cec.volume
+```
+
+<details>
+<summary>Every key</summary>
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `host` | string | required | Host name or IP address of the remote instance |
+| `port` | int | 8123 | Port of the remote instance |
+| `secure` | bool | false | Use TLS (https, wss) |
+| `verify_ssl` | bool | true | Check the remote's certificate |
+| `access_token` | string | required | Long-lived access token of the remote |
+| `max_message_size` | int | 16777216 | Largest message accepted from the remote, in bytes |
+| `entity_prefix` | string | | Prefix of the relayed entity IDs |
+| `entity_friendly_name_prefix` | string | | Prefix of the relayed names |
+| `include` | mapping | everything | Only: `domains`, `entities` (IDs or patterns), `labels` (label IDs, remote 2024.4+), `areas` (area IDs) |
+| `exclude` | mapping | nothing | Never, same keys. Wins over `include` |
+| `filter` | list | | Each item: `entity_id` (pattern), `unit_of_measurement`, `above`, `below`. See [filters](filtering.md#ignore-outliers-filters-above--below) |
+| `subscribe_events` | list | | Other event types of the remote fired on the main instance. State changes always come through |
+| `load_components` | list | | Integrations to load on the main instance, see [Missing components](#missing-components) |
+| `service_prefix` | string | `remote_` | Prefix of the proxy actions. Must be unique for all remotes |
+| `services` | list | | Actions of the remote to mirror as [proxy actions](#proxy-actions) |
+
+</details>
+
+## Missing components
+
+An action on a relayed entity must exist on the main instance (see [the path of an action](how-it-works.md#the-path-of-an-action)). If the remote has a domain the main instance does not load (`zwave`, say), list it under "Load component" in the options, or `load_components` in YAML. Otherwise the call fails with `Call service failed` or "Action not found".
+
+```yaml
+remote_homeassistant:
+  instances:
+  - host: 10.0.0.2
+    load_components:
+    - zwave
+```
+
+## Proxy actions
+
+Some integrations handle their actions without an entity, such as `hdmi_cec.volume` or a script. Those cannot be forwarded like actions on entities. A proxy action mirrors one of them: it is registered on the main instance, and calling it calls the action of the remote. Errors come back to the main instance.
+
+```mermaid
+sequenceDiagram
+  participant A as Automation
+  participant M as Main instance
+  participant R as Remote instance
+  A->>M: hdmi_cec.remote_volume
+  M->>R: hdmi_cec.volume, same data
+  R-->>M: done, or the error
+  M-->>A: done, or the error
+```
+
+The proxy action is named `<domain>.<service prefix><action>`: with the prefix `remote_`, `hdmi_cec.volume` becomes `hdmi_cec.remote_volume`. Choose them in the options (step 1, Service prefix and Remote Services), or in YAML:
+
+```yaml
+remote_homeassistant:
+  instances:
+  - host: 10.0.0.2
+    service_prefix: remote_
+    services:
+    - hdmi_cec.volume
+```
+
+During an outage a proxy action fails at once. Action responses (weather forecasts, to-do items) are not relayed.
+
+## Actions
+
+- `remote_homeassistant.reload`: reads the YAML configuration again and applies it to the remotes set up from YAML. Remotes added from the UI are not changed.
+- Proxy actions: each action of the remote selected under "Remote Services" exists on the main instance as `<domain>.<service prefix><action>`, see [Proxy actions](#proxy-actions).
+
+## Removal
+
+On the main instance:
+
+1. Settings → Devices & services → Remote Home-Assistant, then ⋮ next to the remote → Delete. The relayed states go away at once.
+2. Remove the `remote_homeassistant:` section from `configuration.yaml` if you used YAML, otherwise the remote is added again at the next restart.
+3. Relayed entities still listed under Settings → Entities (shown as no longer provided by the integration) can be selected and deleted there.
+4. Remove the integration in HACS, or delete the `custom_components/remote_homeassistant` folder, and restart Home Assistant.
+
+On the remote instance: delete the "Remote instance" entry and the `remote_homeassistant:` line of `configuration.yaml`, then step 4. You can also revoke the long-lived access token of the link (user profile → Security).

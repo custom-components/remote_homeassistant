@@ -12,7 +12,8 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - **A refused token asks for a new one.** The link stops trying, Home Assistant asks for a new token under Settings → Devices & services, and nothing is removed.
 - **Choose what is relayed by label, area or pattern.** The filter screen now has two parts, Only and Never, each taking domains, labels and areas of the remote, entity IDs and patterns such as `sensor.*_battery` (#409). A label changed on the remote applies without a reload. Also in YAML: `labels:` and `areas:` under `include` and `exclude`, patterns in `entities:`.
 - **Less data on metered links.** A remote with Home Assistant 2024.9 or later sends only the entities that pass the filter, and only what changes in them (#410, #343). An older remote sends everything, as before.
-- **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The README explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
+- **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The documentation explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
+- **Documentation with diagrams**: [how it works](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md), [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md) and [choosing what is relayed](https://github.com/custom-components/remote_homeassistant/blob/master/docs/filtering.md), next to the troubleshooting guide. The README is now a short overview.
 
 ### Fixes
 

@@ -261,7 +261,7 @@ domain (lock, cover, alarm_control_panel…) is not loaded on the main instance,
 ### Actions that do not target an entity
 
 Actions such as `hdmi_cec.volume`, or a script that lives on the remote, have no relayed entity to follow. Set up a
-[proxy service](../README.md#proxy-services).
+[proxy action](configuration.md#proxy-actions).
 
 ### KeyError: 'service_description_cache'
 
