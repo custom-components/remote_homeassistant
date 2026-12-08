@@ -26,6 +26,8 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - An outage writes one line to the log, at info level, when it starts and one when it ends, instead of an error every 10 seconds. Another Home Assistant answering at the remote's address stays a warning: it needs you.
 - An action the remote refuses is written to the log of the main instance. An action called during an outage is written to the log once per outage. A proxy action called during an outage fails at once instead of after 10 seconds.
 - `KeyError: 'service_description_cache'` right after a restart.
+- Adding a remote by hand or in YAML while Home Assistant shows it under Discovered no longer aborts with `already_in_progress`, and the YAML remote is no longer skipped.
+- A remote that refuses to list its actions still relays its states; only the proxy actions are missing, and the log says so.
 - A remote that accepts the connection and no longer answers (frozen, half-open link) is retried after 30 seconds, instead of 5 minutes.
 - An entity removed on the remote no longer removes a local entity with the same ID, when there is no prefix and a filter kept the remote's one out.
 

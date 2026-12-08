@@ -35,7 +35,10 @@ class ProxyServices:
         """Call to make initial registration of services."""
         message = await self.remote.call("get_services", timeout=LIST_TIMEOUT)
         if not message.get("success", True):
-            raise HomeAssistantError(f"get_services refused: {(message.get('error') or {}).get('message')}")
+            # Only the proxy actions need the list: the states still come, a retry would refuse again.
+            _LOGGER.warning("%s does not list its actions, proxy actions are not available: %s",
+                            self.remote.log_name, self.remote._error_of(message))
+            return
         self._async_got_services(message)
 
     async def unload(self):

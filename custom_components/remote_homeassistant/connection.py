@@ -189,6 +189,7 @@ class RemoteConnection:
         self._registry_warned = False  # a remote too old for the label and area filters, said once
         self._is_stopping = False
         self._entities = set()
+        self._before_outage = {}  # entity_id -> its last state before the outage, for the threshold filters
         self._all_entity_names = set()
         self._pending = {}  # message id -> future of its answer
         self._on_answer = {}  # message id -> applies its result before the next message is handled
@@ -627,6 +628,8 @@ class RemoteConnection:
         if not self._is_stopping:  # unloaded: async_stop removes them
             for entity_id in self._entities:
                 if (state := self._hass.states.get(entity_id)) is not None:
+                    if state.state != STATE_UNAVAILABLE:  # a failed reconnection must not overwrite it
+                        self._before_outage[entity_id] = state
                     self._hass.states.async_set(entity_id, STATE_UNAVAILABLE, state.attributes)
         for camera in self.cameras.values():
             camera.async_set_unavailable()
@@ -825,11 +828,17 @@ class RemoteConnection:
             except Exception as err:  # pylint: disable=broad-except
                 # one entity we cannot relay must not hide the others
                 _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
-        # Still listed and let through: a threshold filter that left its current value out keeps its last state.
-        self._entities |= known & {
+        # Still listed and let through: a threshold filter that left its current value out keeps its last state,
+        # the one from before the outage rather than unavailable.
+        kept = (known - self._entities) & {
             self._prefixed_entity_id(entity_id) for entity_id in listed
             if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
         }
+        for entity_id in kept:
+            if (state := self._before_outage.get(entity_id)) is not None:
+                self._hass.states.async_set(entity_id, state.state, state.attributes)
+        self._entities |= kept
+        self._before_outage = {}
         for entity_id in known - self._entities:
             # kept as unavailable during the outage, gone from the remote (or filtered out) since
             self._hass.states.async_remove(entity_id)

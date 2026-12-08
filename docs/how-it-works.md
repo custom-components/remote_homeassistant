@@ -125,7 +125,7 @@ An automation that should react to an outage can watch the connection sensor, or
 | What | How |
 |---|---|
 | Remote node | Only registers the discovery page. Everything else is Home Assistant's own websocket and HTTP API |
-| Websocket commands used | `auth`, `subscribe_events`, `subscribe_entities` (remote 2024.9+), `get_states` (older remote), `get_services`, `call_service`, `config/entity_registry/list_for_display` and `config/device_registry/list` (labels and areas), `unsubscribe_events` |
+| Websocket commands used | `auth`, `subscribe_events`, `subscribe_entities` (remote 2024.9+), `get_states` (older remote), `get_services`, `call_service`, `config/entity_registry/list_for_display` and `config/device_registry/list` (labels and areas), `config/label_registry/list` (label filters), `unsubscribe_events`; the options form also sends `get_states`, `config/label_registry/list` and `config/area_registry/list` |
 | HTTP requests | `GET /api/remote_homeassistant/discovery` before each connection, `GET /api/camera_proxy/<camera>` for images, both with the token |
 | Relayed entities | Written as states, with an entity registry entry so they can be renamed. Unique ID: first 16 characters of the remote's instance ID, then the entity ID. Cameras are real camera entities |
 | Other events | Fired on the main instance's event bus with their data and context, marked as coming from a remote |

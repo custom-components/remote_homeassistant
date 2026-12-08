@@ -537,7 +537,8 @@ async def test_a_change_right_after_the_state_list_wins(hass, remote, config_ent
 async def test_a_remote_that_fails_after_the_login_is_one_outage(hass, remote, config_entry, caplog):
     """Logged once, no flip of the connection sensor nor of the entities at each attempt."""
     caplog.set_level(logging.INFO)
-    remote.unknown_commands = {"get_services"}
+    remote.unknown_commands = {"subscribe_entities"}  # before 2024.9: the states come as a list
+    remote.refuse_states = True
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: remote.connection_count >= 3)
@@ -549,7 +550,7 @@ async def test_a_remote_that_fails_after_the_login_is_one_outage(hass, remote, c
     assert "connected to" not in caplog.text
     assert len([r for r in caplog.records if r.levelno == logging.INFO and "lost" in r.getMessage()]) == 1
 
-    remote.unknown_commands = set()
+    remote.refuse_states = False
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on" and connection_state(hass) == "connected")
 
 
@@ -587,7 +588,7 @@ async def test_a_threshold_filter_keeps_the_entity_when_the_list_is_read_again(h
     await remote.drop()
     await wait_for(lambda: remote.connection_count == 2)
     await wait_for(lambda: connection_state(hass) == "connected")
-    assert state_of(hass, "sensor.garage_power") == STATE_UNAVAILABLE  # kept, as during the outage
+    assert state_of(hass, "sensor.garage_power") == "100"  # its value from before the outage
     await remote.set_state("sensor.power", "200")
     await wait_for(lambda: state_of(hass, "sensor.garage_power") == "200")
 
@@ -624,3 +625,14 @@ async def test_a_bug_before_the_states_are_asked_for_is_retried(hass, remote, co
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
     assert remote.connection_count == 4
     assert len([r for r in caplog.records if r.levelno >= logging.ERROR and "boom" in r.getMessage()]) == 1
+
+
+async def test_a_remote_that_does_not_list_its_actions_still_relays_its_states(hass, remote, config_entry, caplog):
+    """Only the proxy actions need the list: no reconnection loop for them."""
+    remote.unknown_commands = {"get_services"}
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on" and connection_state(hass) == "connected")
+    assert "does not list its actions" in caplog.text
+    await asyncio.sleep(0.2)
+    assert remote.connection_count == 1
