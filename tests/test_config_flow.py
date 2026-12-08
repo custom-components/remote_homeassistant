@@ -166,6 +166,26 @@ async def test_instance_found_on_the_network_prefills_the_form(hass, remote):
     await wait_for(lambda: remote.connection_count == 1)
 
 
+@pytest.mark.parametrize("how", ["by hand", "from YAML"])
+async def test_add_a_remote_already_waiting_under_discovered(hass, remote, how):
+    """The main instance found the remote on the network: adding it by hand or in YAML must still work."""
+    discovered = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=_zeroconf()
+    )
+    assert discovered["step_id"] == "connection_details"
+    if how == "by hand":
+        result = await _connection_form(hass)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+        assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    else:
+        assert await async_setup_component(hass, DOMAIN, {DOMAIN: {"instances": [
+            {"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN}]}})
+        await wait_for(lambda: hass.config_entries.async_entries(DOMAIN))
+    assert [entry.unique_id for entry in hass.config_entries.async_entries(DOMAIN)] == [REMOTE_UUID]
+    await hass.async_block_till_done()
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)  # the discovery was ended
+
+
 async def test_instance_found_on_the_network_by_an_older_announcement(hass, remote):
     """Older instances announce base_url instead of internal_url."""
     info = SimpleNamespace(
