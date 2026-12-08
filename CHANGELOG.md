@@ -8,9 +8,9 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 
 ### New
 
-- **Change the address or the token of a remote without removing it**: ⋮ → Reconfigure next to the remote. It must be the same remote; its entities, their IDs and the options are kept (#351, #265, #222).
+- **Change the address or the token of a remote without removing it**: ⋮ → Reconfigure next to the remote. It must be the same remote; its entities, their IDs and the options are kept (#351, #265, #222). The saved token is not shown; left empty, it is kept.
 - **A refused token asks for a new one.** The link stops trying, Home Assistant asks for a new token under Settings → Devices & services, and nothing is removed.
-- **Choose what is relayed by label, area or pattern.** The filter screen now has two parts, Only and Never, each taking domains, labels and areas of the remote, entity IDs and patterns such as `sensor.*_battery` (#409). A label changed on the remote applies without a reload. Also in YAML: `labels:` and `areas:` under `include` and `exclude`, patterns in `entities:`.
+- **Choose what is relayed by label, area or pattern.** The filter screen now has two parts, Only and Never, each taking domains, labels and areas of the remote, entity IDs and patterns such as `sensor.*_battery` (#409). A label changed on the remote applies without a reload. Also in YAML: `labels:` and `areas:` under `include` and `exclude`, patterns in `entities:`. Labels need a remote on Home Assistant 2024.4 or later; an older one says so once in the log.
 - **Less data on metered links.** A remote with Home Assistant 2024.9 or later sends only the entities that pass the filter, and only what changes in them (#410, #343). An older remote sends everything, as before.
 - **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The documentation explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
 - **Documentation with diagrams**: [how it works](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md), [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md) and [choosing what is relayed](https://github.com/custom-components/remote_homeassistant/blob/master/docs/filtering.md), next to the troubleshooting guide. The README is now a short overview.
@@ -26,6 +26,8 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - An outage writes one line to the log, at info level, when it starts and one when it ends, instead of an error every 10 seconds. Another Home Assistant answering at the remote's address stays a warning: it needs you.
 - An action the remote refuses is written to the log of the main instance. An action called during an outage is written to the log once per outage. A proxy action called during an outage fails at once instead of after 10 seconds.
 - `KeyError: 'service_description_cache'` right after a restart.
+- A remote that accepts the connection and no longer answers (frozen, half-open link) is retried after 30 seconds, instead of 5 minutes.
+- An entity removed on the remote no longer removes a local entity with the same ID, when there is no prefix and a filter kept the remote's one out.
 
 ### Check before updating
 

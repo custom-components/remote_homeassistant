@@ -38,7 +38,10 @@ The remote only answers a small discovery page. The main instance does the rest 
 ## Compatibility
 
 - **Main instance:** Home Assistant 2024.12 or later (tested on 2024.12 and the current release).
-- **Remote instance:** any Home Assistant from 0.111, with this integration set up as a remote node. The main instance only uses websocket commands every release since 0.111 knows.
+- **Remote instance:** any Home Assistant from 0.111, with this integration set up as a remote node. Some features need a more recent remote; an older one keeps working without them:
+  - filtering on the remote, so that it sends only what passes the filter: 2024.9;
+  - filters by label: 2024.4;
+  - filters by area: 2023.3.
 - **Versions of the integration:** the remote node only serves a discovery page, unchanged since 4.0 apart from the version number added in 4.7. Main and remote can be updated in any order; a remote you cannot reach can stay on its version.
 
 ## Installation

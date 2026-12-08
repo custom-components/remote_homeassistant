@@ -186,6 +186,7 @@ class RemoteConnection:
         self._task = None
         self._failing = False  # an outage is logged once, then at debug level
         self._unsent_logged = False  # same for the commands it could not send during the outage
+        self._registry_warned = False  # a remote too old for the label and area filters, said once
         self._is_stopping = False
         self._entities = set()
         self._all_entity_names = set()
@@ -501,8 +502,10 @@ class RemoteConnection:
         self._note(event)
         self.set_connection_state(state)
         if self._entry.source == SOURCE_IMPORT:
+            # The reload action only reloads a YAML remote whose configuration changed.
             _LOGGER.error("%s refuses the access token: fix it in configuration.yaml, then call "
-                          "remote_homeassistant.reload", self.log_name)
+                          "remote_homeassistant.reload; if the fix was on the remote (same token), reload the "
+                          "entry: Settings > Devices & services, ⋮ next to the remote > Reload", self.log_name)
         else:
             _LOGGER.error("%s refuses the access token: enter a new one under Settings > Devices & services",
                           self.log_name)
@@ -902,12 +905,19 @@ class RemoteConnection:
         entities = await self.call("config/entity_registry/list_for_display", timeout=LIST_TIMEOUT)
         devices = await self.call("config/device_registry/list", timeout=LIST_TIMEOUT)
         if not (entities.get("success", True) and devices.get("success", True)):
-            _LOGGER.warning(
-                "%s does not tell the labels and areas of its entities (it needs Home Assistant 2024.4 or "
-                "later): the label and area filters match nothing", self.log_name,
-            )
+            self._registry_missing("labels and areas", "label and area")
             return {}
+        uses_labels = self._entity_filter.include.labels or self._entity_filter.exclude.labels
+        if uses_labels and not (await self.call("config/label_registry/list", timeout=LIST_TIMEOUT)).get("success", True):
+            self._registry_missing("labels", "label")  # 2023.3 to 2024.3: the registries answer, without labels
         return placement(entities["result"]["entities"], devices["result"])
+
+    def _registry_missing(self, what, filters):
+        """Once per entry: it is read again at each connection and at each registry change."""
+        log = _LOGGER.debug if self._registry_warned else _LOGGER.warning
+        self._registry_warned = True
+        log("%s does not tell the %s of its entities (it needs Home Assistant 2024.4 or later): the %s filters "
+            "match nothing", self.log_name, what, filters)
 
     def _registry_changed(self, message):
         """A label, area or device changed on the remote: read the registries again."""

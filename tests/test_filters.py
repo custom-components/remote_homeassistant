@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import pytest
 import voluptuous as vol
@@ -336,3 +337,17 @@ def test_yaml_labels_and_areas_become_options():
     assert options["include_labels"] == ["garage"]
     assert options["exclude_areas"] == ["cellar"]
     assert options["exclude_entities"] == ["sensor.*_battery"]
+
+
+async def test_a_remote_without_labels_says_so_once(hass, remote, config_entry, caplog):
+    """2023.3 to 2024.3: the registries answer, without labels; a label filter matches nothing, the log says why."""
+    remote.unknown_commands = {"config/label_registry/list"}
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "include_labels": ["garage"]})
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await remote.drop()
+    await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "does not tell the labels" in r.getMessage()]
+    assert len(warnings) == 1
