@@ -43,6 +43,7 @@ sequenceDiagram
   Note over M: not the saved ID: stop, retry in 10 s
   M->>R: open /api/websocket, send the token
   R-->>M: auth_ok
+  M->>R: get_services, for the proxy actions
   M->>R: subscribe to the "Subscribed events"
   opt Only or Never uses labels or areas
     M->>R: read the entity and device registries, follow their changes
@@ -54,7 +55,7 @@ sequenceDiagram
     M->>R: subscribe to state_changed, then get_states
     R-->>M: every state, filtered by the main instance
   end
-  M->>R: get_services, for the proxy actions
+  Note over M: connected: the sensor says so once the states are in
   loop While connected
     R-->>M: state changes and subscribed events
     M->>R: actions on relayed entities
@@ -98,7 +99,7 @@ The main instance does not run the action itself: it watches the actions called 
 ```mermaid
 stateDiagram-v2
   [*] --> connecting
-  connecting --> connected : discovery and login succeed
+  connecting --> connected : discovery, login and first states
   connecting --> reconnecting : remote unreachable
   connected --> disconnected : link lost
   disconnected --> reconnecting
@@ -111,7 +112,7 @@ These are the states of the connection sensor of each remote: automations can wa
 
 - relayed entities stay, `unavailable`, with their last attributes;
 - actions are not sent, and not kept for later: the log says so, once per outage;
-- once the link is back, every state is written again, and entities removed on the remote in the meantime go away. What happened during the outage is not recorded in the history.
+- once the link is back, every state is written again, and entities removed on the remote in the meantime go away. An entity whose new value a [filter above / below](filtering.md#ignore-outliers-filters-above--below) ignores gets back its value from before the outage. What happened during the outage is not recorded in the history.
 
 When the remote refuses the token, the link stops trying, so that the remote does not ban the main instance, and Home Assistant asks for a new token (see [Change the address or the token](configuration.md#change-the-address-or-the-token)).
 
@@ -130,7 +131,7 @@ An automation that should react to an outage can watch the connection sensor, or
 | Relayed entities | Written as states, with an entity registry entry so they can be renamed. Unique ID: first 16 characters of the remote's instance ID, then the entity ID. Cameras are real camera entities |
 | Other events | Fired on the main instance's event bus with their data and context, marked as coming from a remote |
 | Label and area changes | Registries read again 2 seconds after the last change, then the subscription is renewed |
-| Timers | Ping every 30 s (no answer in 15 s: link closed), retry every 10 s, 30 s to answer a command, 300 s for the full lists |
+| Timers | Ping every 30 s (no answer in 15 s: link closed), retry every 10 s, 30 s for the discovery page, the connection and each command, 300 s for the full lists |
 | Logs | The remote is named `remote <end of its entry ID>`; addresses and state values are left out |
 
 </details>

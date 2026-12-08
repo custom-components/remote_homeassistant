@@ -35,7 +35,7 @@ An entity is "listed" when any one of these matches it:
 | Labels | A label of the remote, set on the entity or on its device | `Private` |
 | Areas | An area of the remote: the entity's, else its device's | `Garage` |
 
-Labels need Home Assistant 2024.4 or later on the remote. A label or an area added or removed on the remote applies within seconds, without a reload.
+Labels need Home Assistant 2024.4 or later on the remote: with an older one, label filters match nothing, and the log says so once. A label or an area added or removed on the remote applies within seconds, without a reload.
 
 ### Examples
 
@@ -70,7 +70,7 @@ When both Only and Never are set, only Only goes to the remote; Never is then ap
 
 ## Ignore outliers: filters above / below
 
-A filter ignores a numeric state above or below a value, for example a power sensor that sometimes reports 65 535 W. The entity keeps its previous state.
+A filter ignores a numeric state above or below a value, for example a power sensor that sometimes reports 65 535 W. The entity keeps its previous state, also after an outage.
 
 Each filter has:
 

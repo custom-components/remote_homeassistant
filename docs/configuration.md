@@ -75,7 +75,7 @@ Saving the options reconnects the link: relayed entities are written again withi
 
 From 4.8: Settings → Devices & services → Remote Home-Assistant, ⋮ next to the remote → **Reconfigure**. It must be the same remote (its instance ID is checked); entities and options are kept. Leave the token empty to keep the current one.
 
-When the remote refuses the token, the link stops trying (so that the remote does not ban the main instance) and Home Assistant asks for a new token under Settings → Devices & services. Remotes set up in YAML are changed in `configuration.yaml`.
+When the remote refuses the token, the link stops trying (so that the remote does not ban the main instance) and Home Assistant asks for a new token under Settings → Devices & services. Remotes set up in YAML are changed in `configuration.yaml`, then `remote_homeassistant.reload`; if the fix was on the remote (same token), reload the entry instead: ⋮ next to the remote → Reload.
 
 ## A dedicated user for the link
 
@@ -216,7 +216,7 @@ remote_homeassistant:
     - hdmi_cec.volume
 ```
 
-During an outage a proxy action fails at once. Action responses (weather forecasts, to-do items) are not relayed.
+During an outage a proxy action fails at once. Action responses (weather forecasts, to-do items) are not relayed. A remote that refuses to list its actions still relays its states; its proxy actions are not available, and the log says so.
 
 ## Actions
 
