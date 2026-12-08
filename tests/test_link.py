@@ -26,7 +26,7 @@ async def test_relays_initial_states_and_updates(hass, remote, config_entry):
 
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
     assert state_of(hass, "switch.garage_pump") == "on"
-    assert connection_state(hass) == "connected"
+    await wait_for(lambda: connection_state(hass) == "connected")  # once the states are read
 
     await remote.set_state("switch.pump", "off", friendly_name="Pump")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
@@ -47,7 +47,7 @@ async def test_remote_down_at_startup_does_not_block_home_assistant(hass, remote
 
     remote.available = True
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
-    assert connection_state(hass) == "connected"
+    await wait_for(lambda: connection_state(hass) == "connected")  # once the states are read
 
 
 async def test_reconnects_after_the_remote_restarts(hass, remote, config_entry):
@@ -167,14 +167,14 @@ async def test_an_outage_is_logged_once(hass, remote, config_entry, caplog):
     """A remote down for a night must not write thousands of tracebacks."""
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await wait_for(lambda: connection_state(hass) == "connected")  # its log line written
 
     caplog.clear()
     remote.available = False
     await remote.drop()
     await wait_for(lambda: remote.discovery_count >= 10)
     remote.available = True
-    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on" and connection_state(hass) == "connected")
 
     ours = [r for r in caplog.records if r.levelno >= logging.INFO and r.name.startswith("custom_components")]
     assert [(r.levelname, r.getMessage().split(" remote ")[0]) for r in ours] == [
@@ -550,8 +550,7 @@ async def test_a_remote_that_fails_after_the_login_is_one_outage(hass, remote, c
     assert len([r for r in caplog.records if r.levelno == logging.INFO and "lost" in r.getMessage()]) == 1
 
     remote.unknown_commands = set()
-    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
-    assert connection_state(hass) == "connected"
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on" and connection_state(hass) == "connected")
 
 
 async def test_an_entity_removed_on_the_remote_leaves_a_local_one_of_the_same_id(hass, remote, config_entry):

@@ -152,7 +152,7 @@ async def test_diagnostics_show_entities_under_another_id(hass, remote, config_e
     hass.states.async_set("sensor.garage_gone", "unavailable", {"restored": True})
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await wait_for(lambda: connection_state(hass) == "connected")  # what is not relayed is only told then
 
     entities = (await _diagnostics(hass, config_entry))["entities"]
     assert entities["registered_under_another_id"] == ["switch.<prefix>pump -> switch.pool_pump"]
