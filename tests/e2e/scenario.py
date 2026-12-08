@@ -196,7 +196,9 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
         await wait_until("only the labelled entity relayed", lambda: _all(
             _is(main.state("input_boolean.pump"), "on"), _is(main.state("input_boolean.heater"), None)))
         diagnostics = await main.get(f"/api/diagnostics/config_entry/{entry_id}")
-        assert diagnostics["data"]["entities"]["filtered_by_remote"] is True, diagnostics["data"]["entities"]
+        # From 2024.9 the remote filters; an older one sends every state, filtered on the main instance.
+        filters = tuple(int(part) for part in (await remote.get("/api/config"))["version"].split(".")[:2]) >= (2024, 9)
+        assert diagnostics["data"]["entities"]["filtered_by_remote"] is filters, diagnostics["data"]["entities"]
         await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.heater", "labels": [label]})
         await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.pump", "labels": []})
         await wait_until("the label moved, without a reload", lambda: _all(

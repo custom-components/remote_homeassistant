@@ -2,8 +2,9 @@ name: End to end
 
 # Two real Home Assistant instances in containers: the oldest one declared in hacs.json and the newest,
 # each way round; then a remote node left on an older release of the integration, as during an update
-# (the main instance first, a remote out of reach later). Slow (a few minutes), so on changes to the
-# integration, weekly, and on demand.
+# (the main instance first, a remote out of reach later), once on a remote before 2024.9, which sends
+# every state (filtered on the main instance). Slow (a few minutes), so on changes to the integration,
+# weekly, and on demand. Weekly and on demand only: the next release of Home Assistant (beta).
 on:
   pull_request:
     paths: ["custom_components/**", "tests/e2e/**", ".github/workflows/e2e.yaml"]
@@ -33,7 +34,10 @@ jobs:
           - main: stable
             remote: "2024.12.5"
             remote_integration: "4.6.1"  # last release before 4.7
-    steps:
+          - main: stable
+            remote: "2024.6.4"  # before 2024.9: no filter on the remote; labels since 2024.4
+            remote_integration: "4.6.1"
+    steps: &e2e-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -67,3 +71,19 @@ jobs:
           for name in main remote; do
             echo "::group::$name"; docker logs "$name" 2>&1 | tail -300; echo "::endgroup::"
           done
+
+  e2e-beta:
+    # A week before each release, while there is time to fix: it does not hold pull requests.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Main ${{ matrix.main }}, remote ${{ matrix.remote }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - main: beta
+            remote: stable
+          - main: stable
+            remote: beta
+    steps: *e2e-steps
