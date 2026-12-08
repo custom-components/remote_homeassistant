@@ -51,7 +51,7 @@
           "port": "Port vzdialenej inštancie: predvolene 8123, 443 za reverzným proxy alebo tunelom.",
           "secure": "Používa https a wss. Zapnite, ak je vzdialená inštancia dostupná cez reverzný proxy alebo tunel.",
           "verify_ssl": "Kontroluje certifikát vzdialenej inštancie. Vypnite iba pri certifikáte podpísanom sebou samým.",
-          "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie).",
+          "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie). Nechajte prázdne, ak chcete ponechať súčasný.",
           "max_message_size": "Najväčšia správa prijatá zo vzdialenej inštancie, v bajtoch. Zvýšte, ak sa veľká vzdialená inštancia odpojí hneď po pripojení."
         }
       }

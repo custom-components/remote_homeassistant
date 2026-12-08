@@ -571,3 +571,57 @@ async def test_an_entity_removed_on_the_remote_leaves_a_local_one_of_the_same_id
     await remote.set_state("switch.other", "off")  # after the removal on the link
     await wait_for(lambda: state_of(hass, "switch.other") == "off")
     assert state_of(hass, "switch.pump") == "local"
+
+
+async def test_a_threshold_filter_keeps_the_entity_when_the_list_is_read_again(hass, remote, config_entry):
+    """A value out of the filter's range at a reconnection keeps the last state: the entity is not removed."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={
+        **config_entry.options,
+        "filter": [{"entity_id": "sensor.power", "unit_of_measurement": None, "above": 5000.0, "below": None}],
+    })
+    remote.states["sensor.power"] = {"state": "100", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "100")
+
+    remote.states["sensor.power"] = {"state": "9000", "attributes": {}}  # changed during the drop
+    await remote.drop()
+    await wait_for(lambda: remote.connection_count == 2)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    assert state_of(hass, "sensor.garage_power") == STATE_UNAVAILABLE  # kept, as during the outage
+    await remote.set_state("sensor.power", "200")
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "200")
+
+
+async def test_another_instance_at_the_address_is_a_warning_during_an_outage(hass, remote, config_entry, caplog):
+    """The remote rebooted (outage logged), then another Home Assistant got its address: the user must act."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: config_entry.runtime_data.event_counts["discovery_failed"] >= 1)
+
+    remote.discovery_body = {"uuid": "f" * 32, "location_name": "Other", "ha_version": "2024.1.0"}
+    remote.available = True
+    await wait_for(lambda: config_entry.runtime_data.event_counts["wrong_instance"] >= 3)
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "another Home Assistant" in r.getMessage()]
+    assert len(warnings) == 1
+
+
+async def test_a_bug_before_the_states_are_asked_for_is_retried(hass, remote, config_entry, monkeypatch, caplog):
+    """Nothing would come: the link must not look connected, it retries, and the bug is logged once."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    subscribe_entities, failures = connection.RemoteConnection._subscribe_entities, []
+
+    async def _broken(self):
+        if len(failures) < 3:
+            failures.append(1)
+            raise RuntimeError("boom")
+        return await subscribe_entities(self)
+
+    monkeypatch.setattr(connection.RemoteConnection, "_subscribe_entities", _broken)
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    assert remote.connection_count == 4
+    assert len([r for r in caplog.records if r.levelno >= logging.ERROR and "boom" in r.getMessage()]) == 1

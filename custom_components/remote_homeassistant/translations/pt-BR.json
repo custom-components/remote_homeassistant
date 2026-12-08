@@ -51,7 +51,7 @@
           "port": "Porta da instância remota: 8123 por padrão, 443 atrás de um proxy reverso ou de um túnel.",
           "secure": "Usa https e wss. Ative quando o remoto for acessado por um proxy reverso ou um túnel.",
           "verify_ssl": "Verifica o certificado do remoto. Desative apenas para um certificado autoassinado.",
-          "access_token": "Token de acesso de longa duração criado na instância remota (perfil do usuário → Segurança).",
+          "access_token": "Token de acesso de longa duração criado na instância remota (perfil do usuário → Segurança). Deixe vazio para manter o atual.",
           "max_message_size": "Maior mensagem aceita do remoto, em bytes. Aumente se um remoto grande se desconectar logo após conectar."
         }
       }

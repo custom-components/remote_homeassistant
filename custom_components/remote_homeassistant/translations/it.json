@@ -51,7 +51,7 @@
           "port": "Porta dell'istanza remota: 8123 per impostazione predefinita, 443 dietro un reverse proxy o un tunnel.",
           "secure": "Usa https e wss. Attivalo quando il remoto è raggiunto tramite un reverse proxy o un tunnel.",
           "verify_ssl": "Controlla il certificato del remoto. Disattivalo solo per un certificato autofirmato.",
-          "access_token": "Token di accesso di lunga durata creato sull'istanza remota (profilo utente → Sicurezza).",
+          "access_token": "Token di accesso di lunga durata creato sull'istanza remota (profilo utente → Sicurezza). Lasciare vuoto per mantenere quello attuale.",
           "max_message_size": "Messaggio più grande accettato dal remoto, in byte. Aumentalo se un remoto grande si disconnette subito dopo la connessione."
         }
       }

@@ -55,7 +55,7 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
     await setup_entry(hass, config_entry)
     await wait_for(lambda: hass.services.has_service("script", "garage_restart") and state_of(hass, "light.garage_desk"))
     await remote.drop()  # services are registered again at each connection
-    await wait_for(lambda: remote.connection_count == 2 and state_of(hass, "light.garage_desk"))
+    await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")  # states read
 
     diagnostics = await _diagnostics(hass, config_entry)
     assert diagnostics["log_name"] == f"remote {config_entry.entry_id[-6:]}"

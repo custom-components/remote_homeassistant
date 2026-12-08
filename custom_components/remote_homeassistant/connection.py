@@ -389,12 +389,14 @@ class RemoteConnection:
                 event, reason, message = "error", err, "unexpected error on the link to %s: %s"
                 if not self._failing:
                     _LOGGER.error("unexpected error on the link to %s: %s%s", self.log_name, self._describe(err), _frames(err))
+            previous = self.history[-1]["event"] if self.history else None
             self._note(event, reason)
-            # Once per outage, at info level (quality scale rule); a warning when the user must act.
-            if self._failing:
-                log = _LOGGER.debug
-            elif event == "wrong_instance":
+            # Once per outage, at info level (quality scale rule); a warning when the user must act, even
+            # in an outage that began otherwise (the remote rebooted, then another one got its address).
+            if event == "wrong_instance" and previous != "wrong_instance":
                 log = _LOGGER.warning
+            elif self._failing:
+                log = _LOGGER.debug
             else:
                 log = _LOGGER.info
             log(message + ("" if self._failing else f"; retrying every {RETRY_DELAY} seconds"),
@@ -820,6 +822,11 @@ class RemoteConnection:
             except Exception as err:  # pylint: disable=broad-except
                 # one entity we cannot relay must not hide the others
                 _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        # Still listed and let through: a threshold filter that left its current value out keeps its last state.
+        self._entities |= known & {
+            self._prefixed_entity_id(entity_id) for entity_id in listed
+            if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
+        }
         for entity_id in known - self._entities:
             # kept as unavailable during the outage, gone from the remote (or filtered out) since
             self._hass.states.async_remove(entity_id)
@@ -975,8 +982,14 @@ class RemoteConnection:
             bug = err  # a bug here must not cost the link: what was read so far keeps being relayed
         if bug is not None:
             self._note("error", bug)
-            _LOGGER.error("%s: unexpected error while reading the states and actions: %s%s",
-                          self.log_name, self._describe(bug), _frames(bug))
+            (_LOGGER.debug if self._failing else _LOGGER.error)(
+                "%s: unexpected error while reading the states and actions: %s%s",
+                self.log_name, self._describe(bug), _frames(bug),
+            )
+            if not self._states_subscribed:  # nothing comes: a retry, not a link that looks connected
+                if self._connection is not None:
+                    await self._connection.close()
+                return
         # Up only now: a remote that fails here at each attempt is one outage, logged once.
         _LOGGER.info("connected to %s", self.log_name)
         self._failing = self._unsent_logged = False

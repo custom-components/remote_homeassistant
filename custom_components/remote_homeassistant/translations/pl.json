@@ -51,7 +51,7 @@
           "port": "Port instancji zdalnej: domyślnie 8123, 443 za reverse proxy lub tunelem.",
           "secure": "Używa https i wss. Włącz, gdy instancja zdalna jest dostępna przez reverse proxy lub tunel.",
           "verify_ssl": "Sprawdza certyfikat instancji zdalnej. Wyłącz tylko dla certyfikatu z podpisem własnym.",
-          "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo).",
+          "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo). Pozostaw puste, aby zachować obecny.",
           "max_message_size": "Największa wiadomość akceptowana od instancji zdalnej, w bajtach. Zwiększ, jeśli duża instancja zdalna rozłącza się zaraz po połączeniu."
         }
       }

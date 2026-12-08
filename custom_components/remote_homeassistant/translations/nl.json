@@ -51,7 +51,7 @@
           "port": "Poort van de externe instantie: standaard 8123, 443 achter een reverse proxy of een tunnel.",
           "secure": "Gebruik https en wss. Zet dit aan wanneer de externe instantie via een reverse proxy of een tunnel wordt bereikt.",
           "verify_ssl": "Controleer het certificaat van de externe instantie. Zet dit alleen uit voor een zelfondertekend certificaat.",
-          "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging).",
+          "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging). Leeg laten om het huidige te behouden.",
           "max_message_size": "Grootste bericht dat van de externe instantie wordt geaccepteerd, in bytes. Verhoog dit als een grote externe instantie direct na het verbinden de verbinding verbreekt."
         }
       }

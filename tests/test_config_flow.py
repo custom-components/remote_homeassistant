@@ -415,3 +415,19 @@ async def test_components_to_load_are_set_up(hass, remote, config_entry, caplog)
     await setup_entry(hass, config_entry)
     await wait_for(lambda: "input_boolean" in hass.config.components)
     assert "ignoring the component 'not a domain'" in caplog.text
+
+
+async def test_reconfigure_does_not_show_the_token_and_keeps_it_when_left_empty(hass, remote, config_entry):
+    """Screen shares and screenshots in issues: the saved token is not shown."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    result = await config_entry.start_reconfigure_flow(hass)
+    token_key = next(key for key in result["data_schema"].schema if key.schema == "access_token")
+    assert token_key.default is vol.UNDEFINED
+    details = {key: value for key, value in _details(remote).items() if key != "access_token"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**details, "port": remote.server.port})
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["access_token"] == TOKEN
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)  # reloaded, link up
+    await hass.async_block_till_done()

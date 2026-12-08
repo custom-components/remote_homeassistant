@@ -132,8 +132,8 @@ stays disconnected rather than mix up two instances.
 2024.9 or later, only those your filters keep; before, all of them. On large installations this message exceeds the
 limit (16 MB by default, 4 MB in old versions).
 
-**Fix:** with a remote on 2024.9 or later, relay less (Only, Never). Otherwise, in YAML, set `max_message_size: 33554432` (32 MB). With the UI, the value is asked when adding the remote:
-remove it and add it again with a larger value.
+**Fix:** with a remote on 2024.9 or later, relay less (Only, Never). Otherwise, in YAML, set `max_message_size: 33554432` (32 MB). With the UI, ⋮ next to the remote → Reconfigure, and
+enter a larger value: entities and options are kept.
 
 ## The link is unstable
 

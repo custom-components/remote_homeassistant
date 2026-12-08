@@ -311,7 +311,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return abort
         errors: dict[str, str] = {}
         if user_input is not None:
-            user_input = {**user_input, CONF_ACCESS_TOKEN: user_input[CONF_ACCESS_TOKEN].strip()}
+            # Not shown in the form (screen shares, screenshots in issues): left empty, the saved one is kept.
+            token = user_input.get(CONF_ACCESS_TOKEN, "").strip() or entry.data[CONF_ACCESS_TOKEN]
+            user_input = {**user_input, CONF_ACCESS_TOKEN: token}
             _, error = await self._async_try(user_input, entry.unique_id)
             if not error:
                 return self._save_and_reload(entry, user_input, "reconfigure_successful")
@@ -323,7 +325,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_HOST, default=current[CONF_HOST]): str,
                     vol.Required(CONF_PORT, default=current[CONF_PORT]): int,
-                    vol.Required(CONF_ACCESS_TOKEN, default=current[CONF_ACCESS_TOKEN]): str,
+                    vol.Optional(CONF_ACCESS_TOKEN): str,
                     vol.Required(
                         CONF_MAX_MSG_SIZE, default=current.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
                     ): int,

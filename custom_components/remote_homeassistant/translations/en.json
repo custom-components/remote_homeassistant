@@ -51,7 +51,7 @@
           "port": "Port of the remote instance: 8123 by default, 443 behind a reverse proxy or a tunnel.",
           "secure": "Use https and wss. Turn it on when the remote is reached through a reverse proxy or a tunnel.",
           "verify_ssl": "Check the certificate of the remote. Turn it off only for a self-signed certificate.",
-          "access_token": "Long-lived access token created on the remote instance (user profile → Security).",
+          "access_token": "Long-lived access token created on the remote instance (user profile → Security). Leave empty to keep the current one.",
           "max_message_size": "Largest message accepted from the remote, in bytes. Raise it if a large remote disconnects right after connecting."
         }
       }

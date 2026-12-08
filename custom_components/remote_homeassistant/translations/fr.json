@@ -51,7 +51,7 @@
           "port": "Port de l'instance distante : 8123 par défaut, 443 derrière un reverse proxy ou un tunnel.",
           "secure": "Utilise https et wss. À activer quand le distant est joint par un reverse proxy ou un tunnel.",
           "verify_ssl": "Vérifie le certificat du distant. À désactiver seulement pour un certificat auto-signé.",
-          "access_token": "Jeton d'accès longue durée créé sur l'instance distante (profil de l'utilisateur → Sécurité).",
+          "access_token": "Jeton d'accès longue durée créé sur l'instance distante (profil de l'utilisateur → Sécurité). Laisser vide pour garder le jeton actuel.",
           "max_message_size": "Taille maximale d'un message accepté du distant, en octets. À augmenter si un gros distant se déconnecte juste après la connexion."
         }
       }
