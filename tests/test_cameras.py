@@ -286,10 +286,7 @@ async def test_camera_update_during_a_reload(hass, remote, config_entry, monkeyp
     async def unload_then_update(entry, platform):
         unloaded = await unload(entry, platform)
         if platform == "camera":  # a message the stopped link had already received
-            fire_event = next(h for h in stopped._subscriptions.values() if getattr(h, "__name__", "") == "fire_event")
-            new_state = {"state": "recording", "attributes": dict(PORCH["attributes"])}
-            fire_event({"type": "event", "event": {"event_type": "state_changed",
-                                                   "data": {"entity_id": "camera.porch", "new_state": new_state}}})
+            stopped._entities_changed({"c": {"camera.porch": {"+": {"s": "recording"}}}}, first=False)
             await hass.async_block_till_done()
         return unloaded
 

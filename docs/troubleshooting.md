@@ -128,10 +128,11 @@ stays disconnected rather than mix up two instances.
 
 **You see:** `websocket connection had an error`, then `please consider increasing message size with max_message_size`.
 
-**Why:** at each connection the remote sends all its states in one message, whatever your filters (they apply on the
-main instance). On large installations this message exceeds the limit (16 MB by default, 4 MB in old versions).
+**Why:** at each connection the remote sends all its states in one message. From 4.8 with a remote on Home Assistant
+2024.9 or later, only those your filters keep; before, all of them. On large installations this message exceeds the
+limit (16 MB by default, 4 MB in old versions).
 
-**Fix:** in YAML, set `max_message_size: 33554432` (32 MB). With the UI, the value is asked when adding the remote:
+**Fix:** with a remote on 2024.9 or later, relay less (Only, Never). Otherwise, in YAML, set `max_message_size: 33554432` (32 MB). With the UI, the value is asked when adding the remote:
 remove it and add it again with a larger value.
 
 ## The link is unstable
@@ -174,9 +175,12 @@ if you can.
 
 ### The link uses a lot of mobile data
 
-**Why:** the remote sends every state change; filters only decide what the main instance shows. Chatty sensors (power,
-signal, uptime) cost data even when excluded. No setting reduces this yet
-([#343](https://github.com/custom-components/remote_homeassistant/issues/343)).
+**Why:** before 4.8, or with a remote older than Home Assistant 2024.9, the remote sends every state change and the
+filters only decide what the main instance shows: chatty sensors (power, signal, uptime) cost data even when excluded.
+
+**Fix:** update the main instance to 4.8 and the remote to Home Assistant 2024.9 or later: the remote then sends only
+what passes the filter, and only what changed. Exclude chatty sensors (Never → `sensor.*_power`, `sensor.*_signal`),
+or list only what you need under Only. `filtered_by_remote: true` in the diagnostics confirms it.
 
 ## Entities
 

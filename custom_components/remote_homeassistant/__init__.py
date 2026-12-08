@@ -24,11 +24,10 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.remote_homeassistant.views import DiscoveryInfoView
 
-from .const import (CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_ENTITIES,
-                    CONF_INCLUDE_DOMAINS, CONF_INCLUDE_ENTITIES,
-                    CONF_LOAD_COMPONENTS, CONF_OPTIONS,
+from .const import (CONF_LOAD_COMPONENTS, CONF_OPTIONS,
                     CONF_SERVICE_PREFIX, CONF_SERVICES,
                     DOMAIN, REMOTE_ID, DEFAULT_MAX_MSG_SIZE)
+from .entity_filter import is_pattern
 from .connection import (  # noqa: F401  re-exported: sensor, diagnostics, config flow, tests
     DATA_CUSTOMIZE, STATE_AUTH_INVALID, STATE_AUTH_REQUIRED, STATE_CONNECTED, STATE_CONNECTING,
     STATE_DISCONNECTED, STATE_INIT, STATE_RECONNECTING, RemoteConnection, describe_error)
@@ -45,10 +44,33 @@ CONF_ENTITY_PREFIX = "entity_prefix"
 CONF_ENTITY_FRIENDLY_NAME_PREFIX = "entity_friendly_name_prefix"
 CONF_FILTER = "filter"
 CONF_MAX_MSG_SIZE = "max_message_size"
+CONF_LABELS = "labels"
+CONF_AREAS = "areas"
 
 
 DEFAULT_ENTITY_PREFIX = ""
 DEFAULT_ENTITY_FRIENDLY_NAME_PREFIX = ""
+
+def entity_ids_or_patterns(value):
+    """Entity IDs as Home Assistant validates them, or shell patterns such as sensor.*_battery."""
+    if value is None:
+        raise vol.Invalid("Entity IDs can not be None")
+    if isinstance(value, str):
+        value = [item.strip() for item in value.split(",")]
+    return [
+        item.lower() if isinstance(item, str) and is_pattern(item) else cv.entity_id(item)
+        for item in cv.ensure_list(value)
+    ]
+
+
+FILTER_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_ENTITIES, default=[]): entity_ids_or_patterns,
+        vol.Optional(CONF_DOMAINS, default=[]): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(CONF_LABELS, default=[]): vol.All(cv.ensure_list, [cv.string]),  # label IDs of the remote
+        vol.Optional(CONF_AREAS, default=[]): vol.All(cv.ensure_list, [cv.string]),  # area IDs of the remote
+    }
+)
 
 INSTANCES_SCHEMA = vol.Schema(
     {
@@ -58,22 +80,8 @@ INSTANCES_SCHEMA = vol.Schema(
         vol.Optional(CONF_VERIFY_SSL, default=True): cv.boolean,
         vol.Required(CONF_ACCESS_TOKEN): cv.string,
         vol.Optional(CONF_MAX_MSG_SIZE, default=DEFAULT_MAX_MSG_SIZE): vol.Coerce(int),
-        vol.Optional(CONF_EXCLUDE, default={}): vol.Schema(
-            {
-                vol.Optional(CONF_ENTITIES, default=[]): cv.entity_ids,
-                vol.Optional(CONF_DOMAINS, default=[]): vol.All(
-                    cv.ensure_list, [cv.string]
-                ),
-            }
-        ),
-        vol.Optional(CONF_INCLUDE, default={}): vol.Schema(
-            {
-                vol.Optional(CONF_ENTITIES, default=[]): cv.entity_ids,
-                vol.Optional(CONF_DOMAINS, default=[]): vol.All(
-                    cv.ensure_list, [cv.string]
-                ),
-            }
-        ),
+        vol.Optional(CONF_EXCLUDE, default={}): FILTER_SCHEMA,
+        vol.Optional(CONF_INCLUDE, default={}): FILTER_SCHEMA,
         vol.Optional(CONF_FILTER, default=[]): vol.All(
             cv.ensure_list,
             [
@@ -117,19 +125,9 @@ def async_yaml_to_config_entry(instance_conf):
     conf = instance_conf.copy()
     options = {}
 
-    if CONF_INCLUDE in conf:
-        include = conf.pop(CONF_INCLUDE)
-        if CONF_ENTITIES in include:
-            options[CONF_INCLUDE_ENTITIES] = include[CONF_ENTITIES]
-        if CONF_DOMAINS in include:
-            options[CONF_INCLUDE_DOMAINS] = include[CONF_DOMAINS]
-
-    if CONF_EXCLUDE in conf:
-        exclude = conf.pop(CONF_EXCLUDE)
-        if CONF_ENTITIES in exclude:
-            options[CONF_EXCLUDE_ENTITIES] = exclude[CONF_ENTITIES]
-        if CONF_DOMAINS in exclude:
-            options[CONF_EXCLUDE_DOMAINS] = exclude[CONF_DOMAINS]
+    for side in (CONF_INCLUDE, CONF_EXCLUDE):
+        for key, value in conf.pop(side, {}).items():  # include: {entities: ...} -> include_entities
+            options[f"{side}_{key}"] = value
 
     for option in [
         CONF_FILTER,

@@ -7,6 +7,8 @@ remote_homeassistant:
 input_boolean:
   pump:
     name: Pump
+  heater:  # left out by the label filter of step 6
+    name: Heater
 
 logger:
   default: warning

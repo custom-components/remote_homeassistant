@@ -15,8 +15,20 @@ async def _connected(hass, remote, config_entry, **options):
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, **options})
     await setup_entry(hass, config_entry)
-    remote_connection = config_entry.runtime_data
-    await wait_for(lambda: len(remote_connection._all_entity_names) == 2)
+    await wait_for(lambda: remote.received["get_services"] == 1)  # read after the states
+
+
+NO_FILTER = {"include": {}, "exclude": {}}
+
+
+def _fields(result, part):
+    """Fields of one part (include or exclude) of the filter form: key -> selector."""
+    section = next(value for key, value in result["data_schema"].schema.items() if key.schema == part)
+    return {key.schema: value for key, value in section.schema.schema.items()}
+
+
+def _choices(selector):
+    return [option if isinstance(option, str) else option["value"] for option in selector.config["options"]]
 
 
 async def test_change_the_filters(hass, remote, config_entry):
@@ -28,7 +40,9 @@ async def test_change_the_filters(hass, remote, config_entry):
         result["flow_id"], {"entity_prefix": "garage_", "service_prefix": "garage_"}
     )
     assert result["step_id"] == "domain_entity_filters"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"include_domains": ["switch"]})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"include": {"include_domains": ["switch"]}, "exclude": {}}
+    )
     assert result["step_id"] == "general_filters"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["step_id"] == "events"
@@ -58,7 +72,9 @@ async def test_saved_values_the_remote_no_longer_lists_can_be_kept(hass, remote,
         result["flow_id"],
         {"entity_prefix": "garage_", "service_prefix": "garage_", "services": ["script.old_script"]},
     )
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"include_domains": ["vacuum"]})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"include": {"include_domains": ["vacuum"]}, "exclude": {}}
+    )
     assert result["step_id"] == "general_filters"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
@@ -71,7 +87,10 @@ async def test_saved_values_the_remote_no_longer_lists_can_be_kept(hass, remote,
 async def _to_step(hass, config_entry, step_id):
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     while result["step_id"] != step_id:
-        defaults = {"entity_prefix": "garage_", "service_prefix": "garage_"} if result["step_id"] == "init" else {}
+        defaults = {
+            "init": {"entity_prefix": "garage_", "service_prefix": "garage_"},
+            "domain_entity_filters": NO_FILTER,
+        }.get(result["step_id"], {})
         result = await hass.config_entries.options.async_configure(result["flow_id"], defaults)
     return result
 
@@ -157,3 +176,99 @@ async def test_options_of_an_entry_that_is_not_loaded(hass, remote, config_entry
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     assert result["type"] is data_entry_flow.FlowResultType.ABORT
     assert result["reason"] == "not_loaded"
+
+
+async def test_the_form_lists_what_the_remote_has_even_when_filtered(hass, remote, config_entry):
+    """#410: the remote only sends the states that pass the filter; the form must still offer the others."""
+    remote.labels = {"garage": "Garage", "private": "Private"}
+    remote.areas = {"cellar": "Cellar"}
+    await _connected(hass, remote, config_entry, include_domains=["switch"], include_entities=["sensor.*_battery"])
+    assert remote.entity_filters[-1] == {
+        "include": {"domains": ["switch"], "entities": [], "entity_globs": ["sensor.*_battery"]}
+    }
+
+    result = await _to_step(hass, config_entry, "domain_entity_filters")
+    include, exclude = _fields(result, "include"), _fields(result, "exclude")
+    assert list(include) == ["include_domains", "include_labels", "include_areas", "include_entities"]
+    assert list(exclude) == ["exclude_domains", "exclude_labels", "exclude_areas", "exclude_entities"]
+    assert "light.desk" in _choices(include["include_entities"])  # not relayed, still offered
+    assert "sensor.*_battery" in _choices(include["include_entities"])
+    assert _choices(include["include_domains"]) == ["light", "switch"]  # a pattern is no domain
+    assert include["include_labels"].config["options"] == [
+        {"value": "garage", "label": "Garage"}, {"value": "private", "label": "Private"},
+    ]
+    assert _choices(exclude["exclude_areas"]) == ["cellar"]
+
+
+async def test_save_patterns_labels_and_areas(hass, remote, config_entry):
+    remote.labels = {"garage": "Garage"}
+    remote.areas = {"cellar": "Cellar"}
+    await _connected(hass, remote, config_entry)
+    result = await _to_step(hass, config_entry, "domain_entity_filters")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "include": {"include_labels": ["garage"], "include_entities": [" Sensor.*_Battery", "switch.pump"]},
+            "exclude": {"exclude_areas": ["cellar"]},
+        },
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert config_entry.options["include_labels"] == ["garage"]
+    assert config_entry.options["include_entities"] == ["sensor.*_battery", "switch.pump"]
+    assert config_entry.options["exclude_areas"] == ["cellar"]
+    await wait_for(lambda: remote.connection_count == 2)
+
+
+async def test_an_entry_that_is_no_entity_nor_pattern_is_refused(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry)
+    result = await _to_step(hass, config_entry, "domain_entity_filters")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"include": {"include_domains": ["light"]}, "exclude": {"exclude_entities": ["desk lamp"]}}
+    )
+    assert result["step_id"] == "domain_entity_filters"
+    assert result["errors"] == {"base": "invalid_entity"}
+    keys = {key.schema: key for key in result["data_schema"].schema["include"].schema.schema}
+    assert keys["include_domains"].default() == ["light"]  # what was typed is kept
+
+
+async def test_a_remote_without_labels_shows_no_label_field(hass, remote, config_entry):
+    """Labels came with Home Assistant 2024.4, list_for_display filters with 2024.9: an older remote keeps working."""
+    remote.unknown_commands = {"subscribe_entities", "config/label_registry/list"}
+    await _connected(hass, remote, config_entry)
+    result = await _to_step(hass, config_entry, "domain_entity_filters")
+    assert list(_fields(result, "include")) == ["include_domains", "include_areas", "include_entities"]
+
+
+async def test_the_form_of_an_offline_remote_lists_what_it_knows(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry, exclude_labels=["private"])
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: config_entry.runtime_data._connection is None)
+    result = await _to_step(hass, config_entry, "domain_entity_filters")
+    include, exclude = _fields(result, "include"), _fields(result, "exclude")
+    assert "include_labels" not in include  # unknown offline
+    assert exclude["exclude_labels"].config["options"] == [{"value": "private", "label": "private"}]  # saved: kept
+
+
+async def test_the_filter_form_as_the_browser_gets_it(hass, remote, config_entry, hass_client):
+    """Serialized by Home Assistant's own API: a form it cannot serialize is an error 500 in the browser."""
+    remote.labels = {"garage": "Garage"}
+    await _connected(hass, remote, config_entry, include_labels=["garage"], include_entities=["sensor.*_battery"])
+    assert await async_setup_component(hass, "config", {})
+    client = await hass_client()
+    url = "/api/config/config_entries/options/flow"
+    response = await client.post(url, json={"handler": config_entry.entry_id})
+    flow_id = (await response.json())["flow_id"]
+    response = await client.post(f"{url}/{flow_id}", json={"entity_prefix": "garage_", "service_prefix": "garage_"})
+    assert response.status == 200
+    form = await response.json()
+    assert form["step_id"] == "domain_entity_filters"
+    include = next(field for field in form["data_schema"] if field["name"] == "include")
+    assert include["type"] == "expandable"
+    assert [field["name"] for field in include["schema"]] == [
+        "include_domains", "include_labels", "include_areas", "include_entities",
+    ]
+    response = await client.post(f"{url}/{flow_id}", json={"include": {"include_labels": ["garage"]}, "exclude": {}})
+    assert (await response.json())["step_id"] == "general_filters"

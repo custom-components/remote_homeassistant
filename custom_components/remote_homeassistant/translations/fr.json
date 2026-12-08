@@ -93,18 +93,41 @@
         }
       },
       "domain_entity_filters": {
-        "title": "Filtres de domaines et d'entités (étape 2/4)",
-        "data": {
-          "include_domains": "Domaines inclus",
-          "include_entities": "Entités incluses",
-          "exclude_domains": "Domaines exclus",
-          "exclude_entities": "Entités exclues"
-        },
-        "data_description": {
-          "include_domains": "Ne relayer que ces domaines. Vide : tous.",
-          "include_entities": "Ne relayer que ces entités, en plus des domaines inclus.",
-          "exclude_domains": "Ne jamais relayer ces domaines.",
-          "exclude_entities": "Ne jamais relayer ces entités."
+        "title": "Ce qui est relayé (étape 2/4)",
+        "description": "Laissez Seulement vide pour tout relayer. Jamais l'emporte sur Seulement. Dans les listes d'entités, * remplace n'importe quel texte : sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Seulement",
+            "description": "Ne relayer que ce qui est listé ici. Vide : tout.",
+            "data": {
+              "include_domains": "Domaines",
+              "include_labels": "Étiquettes",
+              "include_areas": "Pièces",
+              "include_entities": "Entités et motifs"
+            },
+            "data_description": {
+              "include_domains": "Toutes les entités de ces domaines, comme light ou sensor.",
+              "include_labels": "Étiquettes du distant, posées sur l'entité ou sur son appareil.",
+              "include_areas": "Pièces du distant : celle de l'entité, sinon celle de son appareil.",
+              "include_entities": "Identifiants d'entités, ou motifs avec * et ?, comme sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Jamais",
+            "description": "Ne jamais relayer ce qui est listé ici, même si Seulement le liste.",
+            "data": {
+              "exclude_domains": "Domaines",
+              "exclude_labels": "Étiquettes",
+              "exclude_areas": "Pièces",
+              "exclude_entities": "Entités et motifs"
+            },
+            "data_description": {
+              "exclude_domains": "Toutes les entités de ces domaines, comme light ou sensor.",
+              "exclude_labels": "Étiquettes du distant, posées sur l'entité ou sur son appareil.",
+              "exclude_areas": "Pièces du distant : celle de l'entité, sinon celle de son appareil.",
+              "exclude_entities": "Identifiants d'entités, ou motifs avec * et ?, comme sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -137,6 +160,9 @@
           "add_new_event": "Type d'événement du distant à déclencher aussi sur cette instance."
         }
       }
+    },
+    "error": {
+      "invalid_entity": "Chaque entité doit être un identifiant, comme sensor.temperature, ou un motif, comme sensor.*_battery."
     },
     "abort": {
       "not_supported": "Aucune option de configuration n'est prise en charge pour un nœud distant",

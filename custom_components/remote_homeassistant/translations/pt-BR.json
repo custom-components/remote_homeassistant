@@ -93,18 +93,41 @@
         }
       },
       "domain_entity_filters": {
-        "title": "Filtros de domínio e entidade (etapa 2/4)",
-        "data": {
-          "include_domains": "Incluir domínios",
-          "include_entities": "Incluir entidades",
-          "exclude_domains": "Excluir domínios",
-          "exclude_entities": "Excluir entidades"
-        },
-        "data_description": {
-          "include_domains": "Retransmitir apenas estes domínios. Vazio: todos.",
-          "include_entities": "Retransmitir apenas estas entidades, além dos domínios incluídos.",
-          "exclude_domains": "Nunca retransmitir estes domínios.",
-          "exclude_entities": "Nunca retransmitir estas entidades."
+        "title": "O que é retransmitido (etapa 2/4)",
+        "description": "Deixe Apenas vazio para retransmitir tudo. Nunca prevalece sobre Apenas. Nas listas de entidades, * substitui qualquer texto: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Apenas",
+            "description": "Retransmitir apenas o que está listado aqui. Vazio: tudo.",
+            "data": {
+              "include_domains": "Domínios",
+              "include_labels": "Etiquetas",
+              "include_areas": "Áreas",
+              "include_entities": "Entidades e padrões"
+            },
+            "data_description": {
+              "include_domains": "Todas as entidades destes domínios, como light ou sensor.",
+              "include_labels": "Etiquetas do remoto, na entidade ou no seu dispositivo.",
+              "include_areas": "Áreas do remoto: a da entidade, senão a do seu dispositivo.",
+              "include_entities": "IDs de entidade, ou padrões com * e ?, como sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nunca",
+            "description": "Nunca retransmitir o que está listado aqui, mesmo que Apenas o liste.",
+            "data": {
+              "exclude_domains": "Domínios",
+              "exclude_labels": "Etiquetas",
+              "exclude_areas": "Áreas",
+              "exclude_entities": "Entidades e padrões"
+            },
+            "data_description": {
+              "exclude_domains": "Todas as entidades destes domínios, como light ou sensor.",
+              "exclude_labels": "Etiquetas do remoto, na entidade ou no seu dispositivo.",
+              "exclude_areas": "Áreas do remoto: a da entidade, senão a do seu dispositivo.",
+              "exclude_entities": "IDs de entidade, ou padrões com * e ?, como sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -137,6 +160,9 @@
           "add_new_event": "Tipo de evento do remoto a disparar também nesta instância."
         }
       }
+    },
+    "error": {
+      "invalid_entity": "Cada entidade deve ser um ID de entidade, como sensor.temperature, ou um padrão, como sensor.*_battery."
     },
     "abort": {
       "not_supported": "Nenhuma opção de configuração é suportada para um nó remoto",

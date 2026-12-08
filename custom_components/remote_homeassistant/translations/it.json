@@ -93,18 +93,41 @@
         }
       },
       "domain_entity_filters": {
-        "title": "Filtri di domini ed entità (passo 2/4)",
-        "data": {
-          "include_domains": "Domini inclusi",
-          "include_entities": "Entità incluse",
-          "exclude_domains": "Domini esclusi",
-          "exclude_entities": "Entità escluse"
-        },
-        "data_description": {
-          "include_domains": "Inoltra solo questi domini. Vuoto: tutti.",
-          "include_entities": "Inoltra solo queste entità, oltre ai domini inclusi.",
-          "exclude_domains": "Non inoltrare mai questi domini.",
-          "exclude_entities": "Non inoltrare mai queste entità."
+        "title": "Cosa viene inoltrato (passo 2/4)",
+        "description": "Lascia vuoto Solo per inoltrare tutto. Mai prevale su Solo. Negli elenchi di entità, * sostituisce qualsiasi testo: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Solo",
+            "description": "Inoltra solo ciò che è elencato qui. Vuoto: tutto.",
+            "data": {
+              "include_domains": "Domini",
+              "include_labels": "Etichette",
+              "include_areas": "Aree",
+              "include_entities": "Entità e modelli"
+            },
+            "data_description": {
+              "include_domains": "Tutte le entità di questi domini, come light o sensor.",
+              "include_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
+              "include_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
+              "include_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Mai",
+            "description": "Non inoltrare mai ciò che è elencato qui, anche se Solo lo elenca.",
+            "data": {
+              "exclude_domains": "Domini",
+              "exclude_labels": "Etichette",
+              "exclude_areas": "Aree",
+              "exclude_entities": "Entità e modelli"
+            },
+            "data_description": {
+              "exclude_domains": "Tutte le entità di questi domini, come light o sensor.",
+              "exclude_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
+              "exclude_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
+              "exclude_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -137,6 +160,9 @@
           "add_new_event": "Tipo di evento del remoto da generare anche su questa istanza."
         }
       }
+    },
+    "error": {
+      "invalid_entity": "Ogni entità deve essere un ID di entità, come sensor.temperature, o un modello, come sensor.*_battery."
     },
     "abort": {
       "not_supported": "Un nodo remoto non supporta opzioni di configurazione",

@@ -93,18 +93,41 @@
         }
       },
       "domain_entity_filters": {
-        "title": "Filtry domen i encji (krok 2/4)",
-        "data": {
-          "include_domains": "Uwzględnij domeny",
-          "include_entities": "Uwzględnij encje",
-          "exclude_domains": "Wyklucz domeny",
-          "exclude_entities": "Wyklucz encje"
-        },
-        "data_description": {
-          "include_domains": "Przekazuj tylko te domeny. Puste: wszystkie.",
-          "include_entities": "Przekazuj tylko te encje, oprócz uwzględnionych domen.",
-          "exclude_domains": "Nigdy nie przekazuj tych domen.",
-          "exclude_entities": "Nigdy nie przekazuj tych encji."
+        "title": "Co jest przekazywane (krok 2/4)",
+        "description": "Zostaw Tylko puste, aby przekazywać wszystko. Nigdy ma pierwszeństwo przed Tylko. Na listach encji * zastępuje dowolny tekst: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Tylko",
+            "description": "Przekazuj tylko to, co jest tu wymienione. Puste: wszystko.",
+            "data": {
+              "include_domains": "Domeny",
+              "include_labels": "Etykiety",
+              "include_areas": "Obszary",
+              "include_entities": "Encje i wzorce"
+            },
+            "data_description": {
+              "include_domains": "Wszystkie encje tych domen, np. light lub sensor.",
+              "include_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
+              "include_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
+              "include_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nigdy",
+            "description": "Nigdy nie przekazuj tego, co jest tu wymienione, nawet jeśli Tylko to wymienia.",
+            "data": {
+              "exclude_domains": "Domeny",
+              "exclude_labels": "Etykiety",
+              "exclude_areas": "Obszary",
+              "exclude_entities": "Encje i wzorce"
+            },
+            "data_description": {
+              "exclude_domains": "Wszystkie encje tych domen, np. light lub sensor.",
+              "exclude_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
+              "exclude_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
+              "exclude_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -137,6 +160,9 @@
           "add_new_event": "Typ zdarzenia instancji zdalnej, które ma być wywoływane także na tej instancji."
         }
       }
+    },
+    "error": {
+      "invalid_entity": "Każda encja musi być identyfikatorem encji, np. sensor.temperature, lub wzorcem, np. sensor.*_battery."
     },
     "abort": {
       "not_supported": "Węzeł zdalny nie obsługuje opcji konfiguracji",

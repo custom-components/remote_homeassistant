@@ -35,10 +35,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
-                    CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_ENTITIES, CONF_FILTER,
-                    CONF_INCLUDE_DOMAINS, CONF_INCLUDE_ENTITIES,
-                    CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
+                    CONF_FILTER, CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
                     DEFAULT_MAX_MSG_SIZE, DOMAIN, LIST_TIMEOUT, SERVICE_CALL_LIMIT)
+from .entity_filter import NOWHERE, EntityFilter, placement
 from .proxy_services import ProxyServices
 from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info
 
@@ -58,6 +57,7 @@ RETRY_DELAY = 10
 # late, the 5 s of 4.6 cut them about ten times a day.
 HEARTBEAT = 30
 CALL_TIMEOUT = 30  # an answer to a command
+REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
 
 
 class _LinkError(Exception):
@@ -153,12 +153,13 @@ class RemoteConnection:
         self._access_token = config_entry.data.get(CONF_ACCESS_TOKEN)
         self._max_msg_size = config_entry.data.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
 
-        # see homeassistant/components/influxdb/__init__.py
-        # for include/exclude logic
-        self._whitelist_e = set(config_entry.options.get(CONF_INCLUDE_ENTITIES, []))
-        self._whitelist_d = set(config_entry.options.get(CONF_INCLUDE_DOMAINS, []))
-        self._blacklist_e = set(config_entry.options.get(CONF_EXCLUDE_ENTITIES, []))
-        self._blacklist_d = set(config_entry.options.get(CONF_EXCLUDE_DOMAINS, []))
+        self._entity_filter = EntityFilter(config_entry.options)
+        self._placement = {}  # entity_id -> (labels, area) on the remote, read when a filter uses them
+        self._registry_task = None
+        self._registry_changes = False  # a registry event not read yet
+        self._states_subscribed = False  # a registry refresh before would not know which way to resubscribe
+        self._entities_subscription = None  # None: the remote sends every state_changed (before 2024.9)
+        self._remote_states = {}  # entity_id -> (state, attributes) as the remote has them, to apply its changes
 
         self._filter = [
             {
@@ -460,8 +461,9 @@ class RemoteConnection:
             init = self._entry.async_create_background_task(self._hass, self._init(), f"{DOMAIN} states of {self.log_name}")
             return await self._receive(connection)
         finally:
-            if init is not None:
-                init.cancel()
+            for task in (init, self._registry_task):
+                if task is not None:
+                    task.cancel()
             was_connected = self._connection is not None
             self._connection = None
             self._subscriptions = {}
@@ -529,12 +531,12 @@ class RemoteConnection:
                 if _LOGGER.isEnabledFor(logging.DEBUG):  # can be turned on while connected
                     # Type and entity only: states hold locations, codes and other private data.
                     event = message.get("event") or {}
-                    _LOGGER.debug(
-                        "received %s %s %s",
-                        message.get("type"),
-                        event.get("event_type", ""),
-                        describe_error((event.get("data") or {}).get("entity_id", ""), None),
-                    )
+                    if "event_type" in event or message.get("type") != "event":
+                        kind, entities = event.get("event_type", ""), (event.get("data") or {}).get("entity_id", "")
+                    else:  # subscribe_entities: the first event adds them all, keep it to a count
+                        kind = f"states +{len(event.get('a', {}))}"
+                        entities = " ".join([*event.get("c", {}), *event.get("r", ())])
+                    _LOGGER.debug("received %s %s %s", message.get("type"), kind, describe_error(entities, None))
                     if message.get("success") is False:
                         _LOGGER.debug("refused: %s", describe_error((message.get("error") or {}).get("message", ""), None))
                 future = self._pending.pop(message.get("id"), None)
@@ -575,24 +577,30 @@ class RemoteConnection:
         finally:
             self._pending.pop(_id, None)
 
-    async def subscribe(self, handler, event_type):
-        """Have handler called with each event of this type fired on the remote."""
+    async def _subscribe(self, handler, **command):
+        """Send a subscription command, handler then gets its events. Returns its id and the remote's answer."""
         _id = self._next_id()
         self._subscriptions[_id] = handler
         future = self._pending[_id] = self._hass.loop.create_future()
         try:
-            await self._connection.send_json({"id": _id, "type": "subscribe_events", "event_type": event_type})
+            await self._connection.send_json({"id": _id, **command})
             async with asyncio.timeout(CALL_TIMEOUT):
                 message = await future
         finally:
             self._pending.pop(_id, None)
         if not message.get("success", True):
-            # A token of a non-admin user only gets the events Home Assistant allows to everyone.
             self._subscriptions.pop(_id, None)
-            _LOGGER.warning(
-                "%s does not send the %s events: %s",
-                self.log_name, event_type, self._describe((message.get("error") or {}).get("message", "")),
-            )
+        return _id, message
+
+    def _error_of(self, message):
+        return self._describe((message.get("error") or {}).get("message", ""))
+
+    async def subscribe(self, handler, event_type):
+        """Have handler called with each event of this type fired on the remote."""
+        _id, message = await self._subscribe(handler, type="subscribe_events", event_type=event_type)
+        if not message.get("success", True):
+            # A token of a non-admin user only gets the events Home Assistant allows to everyone.
+            _LOGGER.warning("%s does not send the %s events: %s", self.log_name, event_type, self._error_of(message))
 
     @callback
     def _lost(self):
@@ -670,166 +678,268 @@ class RemoteConnection:
         if not message.get("success", True):
             _LOGGER.warning(
                 "%s refused %s for %s: %s",
-                self.log_name, action, targets, self._describe((message.get("error") or {}).get("message", "")),
+                self.log_name, action, targets, self._error_of(message),
             )
+
+    def _relay(self, entity_id, state, attr):
+        """Publish a remote state on this instance, unless a filter leaves it out. Changes attr."""
+        if self._is_stopping:
+            return  # unloaded: the entry's next connection relays it, cameras included
+        remote_entity_id = entity_id
+        self._all_entity_names.add(entity_id)
+
+        if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
+            return
+
+        for f in self._filter:
+            if f[CONF_ENTITY_ID] and not f[CONF_ENTITY_ID].match(entity_id):
+                continue
+            if f[CONF_UNIT_OF_MEASUREMENT]:
+                if CONF_UNIT_OF_MEASUREMENT not in attr:
+                    continue
+                if f[CONF_UNIT_OF_MEASUREMENT] != attr[CONF_UNIT_OF_MEASUREMENT]:
+                    continue
+            try:
+                if f[CONF_BELOW] is not None and float(state) < f[CONF_BELOW]:
+                    _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
+                        "%s: ignoring a state below '%s'",
+                        self.log_name,
+                        f[CONF_BELOW],
+                    )
+                    return
+                if f[CONF_ABOVE] is not None and float(state) > f[CONF_ABOVE]:
+                    _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
+                        "%s: ignoring a state above '%s'",
+                        self.log_name,
+                        f[CONF_ABOVE],
+                    )
+                    return
+            except ValueError:
+                pass
+
+        entity_id = self._prefixed_entity_id(entity_id)
+
+        # Add local unique id
+        domain, object_id = split_entity_id(entity_id)
+        attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
+        raw_friendly_name = attr.get("friendly_name")
+        orig_name = (
+            self._prefixed_entity_friendly_name(raw_friendly_name)
+            if raw_friendly_name
+            else object_id.replace("_", " ").title()
+        )
+        # A camera entity writes its own name, after customize: writing the remote's here too would make
+        # the two alternate at every state change.
+        if remote_entity_id not in self.cameras:
+            er.async_get(self._hass).async_get_or_create(
+                domain=domain,
+                platform='remote_homeassistant',
+                unique_id=attr['unique_id'],
+                suggested_object_id=object_id,
+                original_name=orig_name,
+            )
+
+        # Add local customization data
+        if DATA_CUSTOMIZE in self._hass.data:
+            attr.update(self._hass.data[DATA_CUSTOMIZE].get(entity_id))
+
+        for attrId, value in attr.items():
+            if attrId == "friendly_name":
+                attr[attrId] = self._prefixed_entity_friendly_name(value)
+            if attrId == "entity_picture":
+                attr[attrId] = self._full_picture_url(value)
+
+        if domain == "camera" and self.add_cameras is not None:
+            self._update_camera(remote_entity_id, entity_id, attr["unique_id"], state, attr)
+            return
+        self._entities.add(entity_id)
+        self._hass.states.async_set(entity_id, state, attr)
+
+    def _removed(self, entity_id):
+        """The remote removed an entity."""
+        camera = self.cameras.pop(entity_id, None)
+        self._all_entity_names.discard(entity_id)  # the remote's own ID, as _relay adds it
+        entity_id = self._prefixed_entity_id(entity_id)
+        with suppress(KeyError):
+            self._entities.remove(entity_id)
+        if camera is not None:
+            camera.async_remote_removed()
+        else:
+            self._hass.states.async_remove(entity_id)
+
+    def _fire_event(self, message):
+        """An event of the remote: a state when the remote sends every state_changed, else fired here."""
+        if message["type"] != "event":
+            return
+        event = message["event"]
+        if event["event_type"] == EVENT_STATE_CHANGED:
+            data = event["data"]
+            if not data["new_state"]:
+                self._removed(data["entity_id"])
+            else:
+                self._relay(data["entity_id"], data["new_state"]["state"], data["new_state"]["attributes"])
+            return
+        self._hass.bus.async_fire(
+            event_type=event["event_type"],
+            event_data=event["data"],
+            context=Context(
+                id=event["context"].get("id"),
+                user_id=event["context"].get("user_id"),
+                parent_id=event["context"].get("parent_id"),
+            ),
+            origin=EventOrigin.remote,
+        )
+
+    def _got_states(self, states):
+        """All the states the remote sends, at connection or after a filter changed: relay them, drop the others."""
+        known = self._entities
+        self._entities = set()
+        self._all_entity_names = set()
+        listed = {entity["entity_id"] for entity in states}
+        for gone in [entity_id for entity_id in self.cameras if entity_id not in listed or not self._entity_filter(
+                entity_id, *self._placement.get(entity_id, NOWHERE))]:
+            # removed on the remote during a drop, or left out since by a label or an area: no more images
+            self.cameras.pop(gone).async_remote_removed()
+        for entity in states:
+            try:
+                self._relay(entity["entity_id"], entity["state"], entity["attributes"])
+            except Exception as err:  # pylint: disable=broad-except
+                # one entity we cannot relay must not hide the others
+                _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        for entity_id in known - self._entities:
+            # kept as unavailable during the outage, gone from the remote (or filtered out) since
+            self._hass.states.async_remove(entity_id)
+
+    def _entities_changed(self, event, first):
+        """An event of subscribe_entities: {"a": added, "c": changed, "r": removed}, states in short keys.
+
+        The first one holds every state that passes the filter. A change only holds what changed: the
+        remote's states are kept here to apply it to.
+        """
+        if first:
+            self._remote_states = {
+                entity_id: (short.get("s"), short.get("a") or {}) for entity_id, short in event.get("a", {}).items()
+            }
+            self._got_states([
+                {"entity_id": entity_id, "state": state, "attributes": dict(attributes)}
+                for entity_id, (state, attributes) in self._remote_states.items()
+            ])
+            return
+        for entity_id, short in event.get("a", {}).items():
+            self._remote_states[entity_id] = (short.get("s"), short.get("a") or {})
+        for entity_id, diff in event.get("c", {}).items():
+            if (known := self._remote_states.get(entity_id)) is None:
+                continue
+            added, removed = diff.get("+", {}), diff.get("-", {}).get("a", ())
+            attributes = {key: value for key, value in known[1].items() if key not in removed}
+            attributes.update(added.get("a", {}))
+            self._remote_states[entity_id] = (added.get("s", known[0]), attributes)
+        for entity_id in (*event.get("a", {}), *event.get("c", {})):
+            if (known := self._remote_states.get(entity_id)) is not None:
+                try:
+                    self._relay(entity_id, known[0], dict(known[1]))
+                except Exception as err:  # pylint: disable=broad-except
+                    _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        for entity_id in event.get("r", ()):
+            self._remote_states.pop(entity_id, None)
+            self._removed(entity_id)
+
+    async def _subscribe_entities(self):
+        """Have the remote send only the states that pass the filter, then only what changes in them.
+
+        Home Assistant 2024.9 or later; False when the remote refuses: it then sends every state_changed,
+        filtered here.
+        """
+        first = True
+
+        def handler(message):  # its result went to _subscribe: only events come here
+            nonlocal first
+            was_first, first = first, False
+            self._entities_changed(message["event"], was_first)
+
+        _id, message = await self._subscribe(
+            handler, type="subscribe_entities", **self._entity_filter.remote_filter(self._placement)
+        )
+        if not message.get("success", True):
+            _LOGGER.debug("%s does not filter the states it sends: %s", self.log_name, self._error_of(message))
+            return False
+        self._entities_subscription = _id
+        return True
+
+    async def _read_states(self):
+        """Every state of the remote, filtered here: the way of a remote before 2024.9, and the options form's."""
+        states = await self.call("get_states", timeout=LIST_TIMEOUT)
+        if not states.get("success", True):
+            raise HomeAssistantError(f"get_states refused: {self._error_of(states)}")
+        return states["result"]
+
+    async def _read_placement(self):
+        """Labels and area of the remote entities, for the filters that use them."""
+        entities = await self.call("config/entity_registry/list_for_display", timeout=LIST_TIMEOUT)
+        devices = await self.call("config/device_registry/list", timeout=LIST_TIMEOUT)
+        if not (entities.get("success", True) and devices.get("success", True)):
+            _LOGGER.warning(
+                "%s does not tell the labels and areas of its entities (it needs Home Assistant 2024.4 or "
+                "later): the label and area filters match nothing", self.log_name,
+            )
+            return {}
+        return placement(entities["result"]["entities"], devices["result"])
+
+    def _registry_changed(self, message):
+        """A label, area or device changed on the remote: read the registries again."""
+        if message["type"] == "event":
+            self._registry_changes = True
+            self._start_refresh()
+
+    def _start_refresh(self):
+        if self._registry_changes and self._states_subscribed and (
+            self._registry_task is None or self._registry_task.done()
+        ):
+            self._registry_task = self._entry.async_create_background_task(
+                self._hass, self._refresh_placement(), f"{DOMAIN} registry of {self.log_name}"
+            )
+
+    async def _refresh_placement(self):
+        while self._registry_changes:  # a change during a refresh may come after the remote read its registry
+            self._registry_changes = False
+            await asyncio.sleep(REGISTRY_DELAY)  # changes come in bursts: read once after
+            try:
+                placement_now = await self._read_placement()
+                changed = self._entity_filter.placed(placement_now) != self._entity_filter.placed(self._placement)
+                self._placement = placement_now
+                if not changed:
+                    continue
+                if self._entities_subscription is None:
+                    self._got_states(await self._read_states())
+                    continue
+                old, self._entities_subscription = self._entities_subscription, None
+                self._subscriptions.pop(old, None)
+                await self.call("unsubscribe_events", subscription=old)
+                # Its first event relays what the labels or areas now include, and drops what they leave out.
+                if not await self._subscribe_entities():
+                    raise HomeAssistantError("the remote no longer filters the states it sends")
+            except (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError) as err:
+                # Filtered on the old labels until the link is back: the next connection reads them again.
+                _LOGGER.debug("%s: could not apply the new labels and areas: %s", self.log_name, self._describe(err))
+                if self._connection is not None:
+                    await self._connection.close()
+                return
 
     async def _init(self):
-        def state_changed(entity_id, state, attr):
-            """Publish remote state change on local instance."""
-            if self._is_stopping:
-                return  # unloaded: the entry's next connection relays it, cameras included
-            remote_entity_id = entity_id
-            domain, _object_id = split_entity_id(entity_id)
-
-            self._all_entity_names.add(entity_id)
-
-            if entity_id in self._blacklist_e or domain in self._blacklist_d:
-                return
-
-            if (
-                (self._whitelist_e or self._whitelist_d)
-                and entity_id not in self._whitelist_e
-                and domain not in self._whitelist_d
-            ):
-                return
-
-            for f in self._filter:
-                if f[CONF_ENTITY_ID] and not f[CONF_ENTITY_ID].match(entity_id):
-                    continue
-                if f[CONF_UNIT_OF_MEASUREMENT]:
-                    if CONF_UNIT_OF_MEASUREMENT not in attr:
-                        continue
-                    if f[CONF_UNIT_OF_MEASUREMENT] != attr[CONF_UNIT_OF_MEASUREMENT]:
-                        continue
-                try:
-                    if f[CONF_BELOW] is not None and float(state) < f[CONF_BELOW]:
-                        _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
-                            "%s: ignoring a state below '%s'",
-                            self.log_name,
-                            f[CONF_BELOW],
-                        )
-                        return
-                    if f[CONF_ABOVE] is not None and float(state) > f[CONF_ABOVE]:
-                        _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
-                            "%s: ignoring a state above '%s'",
-                            self.log_name,
-                            f[CONF_ABOVE],
-                        )
-                        return
-                except ValueError:
-                    pass
-
-            entity_id = self._prefixed_entity_id(entity_id)
-
-            # Add local unique id
-            domain, object_id = split_entity_id(entity_id)
-            attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
-            raw_friendly_name = attr.get("friendly_name")
-            orig_name = (
-                self._prefixed_entity_friendly_name(raw_friendly_name)
-                if raw_friendly_name
-                else object_id.replace("_", " ").title()
-            )
-            # A camera entity writes its own name, after customize: writing the remote's here too would make
-            # the two alternate at every state change.
-            if remote_entity_id not in self.cameras:
-                er.async_get(self._hass).async_get_or_create(
-                    domain=domain,
-                    platform='remote_homeassistant',
-                    unique_id=attr['unique_id'],
-                    suggested_object_id=object_id,
-                    original_name=orig_name,
-                )
-
-            # Add local customization data
-            if DATA_CUSTOMIZE in self._hass.data:
-                attr.update(self._hass.data[DATA_CUSTOMIZE].get(entity_id))
-
-            for attrId, value in attr.items():
-                if attrId == "friendly_name":
-                    attr[attrId] = self._prefixed_entity_friendly_name(value)
-                if attrId == "entity_picture":
-                    attr[attrId] = self._full_picture_url(value)
-
-            if domain == "camera" and self.add_cameras is not None:
-                self._update_camera(remote_entity_id, entity_id, attr["unique_id"], state, attr)
-                return
-            self._entities.add(entity_id)
-            self._hass.states.async_set(entity_id, state, attr)
-
-        def fire_event(message):
-            """Publish remote event on local instance."""
-            if message["type"] == "result":
-                return
-
-            if message["type"] != "event":
-                return
-
-            if message["event"]["event_type"] == "state_changed":
-                data = message["event"]["data"]
-                entity_id = data["entity_id"]
-                if not data["new_state"]:
-                    camera = self.cameras.pop(entity_id, None)
-                    self._all_entity_names.discard(entity_id)  # the remote's own ID, as state_changed adds it
-                    entity_id = self._prefixed_entity_id(entity_id)
-                    # entity was removed in the remote instance
-                    with suppress(ValueError, AttributeError, KeyError):
-                        self._entities.remove(entity_id)
-                    if camera is not None:
-                        camera.async_remote_removed()
-                    else:
-                        self._hass.states.async_remove(entity_id)
-                    return
-
-                state = data["new_state"]["state"]
-                attr = data["new_state"]["attributes"]
-                state_changed(entity_id, state, attr)
-            else:
-                event = message["event"]
-                self._hass.bus.async_fire(
-                    event_type=event["event_type"],
-                    event_data=event["data"],
-                    context=Context(
-                        id=event["context"].get("id"),
-                        user_id=event["context"].get("user_id"),
-                        parent_id=event["context"].get("parent_id"),
-                    ),
-                    origin=EventOrigin.remote,
-                )
-
-        def got_states(message):
-            """Called when list of remote states is available."""
-            known = self._entities
-            self._entities = set()
-            self._all_entity_names = set()
-            for gone in set(self.cameras) - {entity["entity_id"] for entity in message["result"]}:
-                self.cameras.pop(gone).async_remote_removed()  # removed on the remote during a drop
-            for entity in message["result"]:
-                entity_id = entity["entity_id"]
-                state = entity["state"]
-                attributes = entity["attributes"]
-                for attr, value in attributes.items():
-                    if attr == "friendly_name":
-                        attributes[attr] = self._prefixed_entity_friendly_name(value)
-                    if attr == "entity_picture":
-                        attributes[attr] = self._full_picture_url(value)
-
-                try:
-                    state_changed(entity_id, state, attributes)
-                except Exception as err:  # pylint: disable=broad-except
-                    # one entity we cannot relay must not hide the others
-                    _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
-            for entity_id in known - self._entities:
-                # kept as unavailable during the outage, gone from the remote (or filtered out) since
-                self._hass.states.async_remove(entity_id)
-
+        self._entities_subscription = None
+        self._states_subscribed = self._registry_changes = False
         try:
-            for event in self._subscribe_events:
-                await self.subscribe(fire_event, event)
-            states = await self.call("get_states", timeout=LIST_TIMEOUT)
-            if not states.get("success", True):
-                raise HomeAssistantError(f"get_states refused: {(states.get('error') or {}).get('message')}")
-            got_states(states)
+            for event in self._subscribe_events - {EVENT_STATE_CHANGED}:
+                await self.subscribe(self._fire_event, event)
+            if self._entity_filter.uses_registry:
+                for event in ("entity_registry_updated", "device_registry_updated"):
+                    await self.subscribe(self._registry_changed, event)
+                self._placement = await self._read_placement()
+            if not await self._subscribe_entities():
+                await self.subscribe(self._fire_event, EVENT_STATE_CHANGED)
+                self._got_states(await self._read_states())
+            self._states_subscribed = True
+            self._start_refresh()  # labels changed since they were read above
             await self.proxy_services.load()
         except (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError) as err:
             # Connected without its states is worse than a retry: close, the loop reconnects.

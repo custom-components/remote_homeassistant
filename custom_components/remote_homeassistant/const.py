@@ -18,6 +18,10 @@ CONF_INCLUDE_DOMAINS = "include_domains"
 CONF_INCLUDE_ENTITIES = "include_entities"
 CONF_EXCLUDE_DOMAINS = "exclude_domains"
 CONF_EXCLUDE_ENTITIES = "exclude_entities"
+CONF_INCLUDE_LABELS = "include_labels"
+CONF_EXCLUDE_LABELS = "exclude_labels"
+CONF_INCLUDE_AREAS = "include_areas"
+CONF_EXCLUDE_AREAS = "exclude_areas"
 
 CONF_MAIN = "main"  # translation keys of the first screen (selector.instance_type)
 CONF_REMOTE = "remote"

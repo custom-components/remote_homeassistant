@@ -93,18 +93,41 @@
         }
       },
       "domain_entity_filters": {
-        "title": "Domein- en entiteitsfilters (stap 2/4)",
-        "data": {
-          "include_domains": "Domeinen opnemen",
-          "include_entities": "Entiteiten opnemen",
-          "exclude_domains": "Domeinen uitsluiten",
-          "exclude_entities": "Entiteiten uitsluiten"
-        },
-        "data_description": {
-          "include_domains": "Geef alleen deze domeinen door. Leeg: alle.",
-          "include_entities": "Geef alleen deze entiteiten door, naast de opgenomen domeinen.",
-          "exclude_domains": "Geef deze domeinen nooit door.",
-          "exclude_entities": "Geef deze entiteiten nooit door."
+        "title": "Wat wordt doorgegeven (stap 2/4)",
+        "description": "Laat Alleen leeg om alles door te geven. Nooit gaat voor Alleen. In de entiteitslijsten staat * voor willekeurige tekst: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Alleen",
+            "description": "Geef alleen door wat hier staat. Leeg: alles.",
+            "data": {
+              "include_domains": "Domeinen",
+              "include_labels": "Labels",
+              "include_areas": "Ruimtes",
+              "include_entities": "Entiteiten en patronen"
+            },
+            "data_description": {
+              "include_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "include_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
+              "include_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
+              "include_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nooit",
+            "description": "Geef nooit door wat hier staat, ook als Alleen het noemt.",
+            "data": {
+              "exclude_domains": "Domeinen",
+              "exclude_labels": "Labels",
+              "exclude_areas": "Ruimtes",
+              "exclude_entities": "Entiteiten en patronen"
+            },
+            "data_description": {
+              "exclude_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "exclude_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
+              "exclude_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
+              "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -137,6 +160,9 @@
           "add_new_event": "Gebeurtenistype van de externe instantie dat ook op deze instantie wordt afgevuurd."
         }
       }
+    },
+    "error": {
+      "invalid_entity": "Elke entiteit moet een entiteit-ID zijn, zoals sensor.temperature, of een patroon, zoals sensor.*_battery."
     },
     "abort": {
       "not_supported": "Een extern knooppunt ondersteunt geen configuratieopties",

@@ -10,6 +10,8 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 
 - **Change the address or the token of a remote without removing it**: ⋮ → Reconfigure next to the remote. It must be the same remote; its entities, their IDs and the options are kept (#351, #265, #222).
 - **A refused token asks for a new one.** The link stops trying, Home Assistant asks for a new token under Settings → Devices & services, and nothing is removed.
+- **Choose what is relayed by label, area or pattern.** The filter screen now has two parts, Only and Never, each taking domains, labels and areas of the remote, entity IDs and patterns such as `sensor.*_battery` (#409). A label changed on the remote applies without a reload. Also in YAML: `labels:` and `areas:` under `include` and `exclude`, patterns in `entities:`.
+- **Less data on metered links.** A remote with Home Assistant 2024.9 or later sends only the entities that pass the filter, and only what changes in them (#410, #343). An older remote sends everything, as before.
 - **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The README explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
 
 ### Fixes
@@ -29,6 +31,8 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - **Automations.** During an outage the relayed entities are `unavailable` instead of missing. A trigger on any state change now fires on the drop and on the return (add `not_from: unavailable` and `not_to: unavailable` where that matters); a trigger "to `on`" no longer fires at each reconnection. Templates that test `states('…') == 'unknown'` for a missing entity get `unavailable`.
 - **Revoked token.** After a refusal (HTTP 401) the main instance stops trying until you enter a token, where it used to retry every 10 seconds; those retries got it banned by remotes with `ip_ban_enabled`.
 - A silent link is now noticed after about 45 seconds instead of 25.
+- The filter screen changed: the saved domains and entities are kept, under Only and Never. An entity typed by hand must be an entity ID or a pattern.
+- In the diagnostics, `seen_on_remote` became `sent_by_remote`: with a remote that filters, it counts what the filter lets through, not every entity of the remote.
 - Log messages changed: adjust alerts that match the old text (`heartbeat failed`, `Could not connect to …, retry in 10 seconds`). Outages are now info lines: an alert on errors no longer sees them, the connection sensor does.
 - An action sent during an outage is not replayed when the link is back: it never was, the log now says so.
 

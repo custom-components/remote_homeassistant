@@ -182,6 +182,25 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
 
         await wait_until("action forwarded with a non-admin token", turned_on, 120)
         await wait_until("state relayed with a non-admin token", lambda: _is(main.state("input_boolean.pump"), "on"))
+
+        # 6. Only what has a label of the remote (#409), filtered by the remote itself (#410), still with the
+        # non-admin token; the label moves to another entity: applied without a reload.
+        label = (await remote.ws({"type": "config/label_registry/create", "name": "Relay"}))["label_id"]
+        await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.pump", "labels": [label]})
+        flow = await main.post("/api/config/config_entries/options/flow", {"handler": entry_id})
+        flow = await main.post(f"/api/config/config_entries/options/flow/{flow['flow_id']}", {"service_prefix": "remote_"})
+        assert flow["step_id"] == "domain_entity_filters", flow
+        for answer in ({"include": {"include_labels": [label]}, "exclude": {}}, {}, {}):
+            result = await main.post(f"/api/config/config_entries/options/flow/{flow['flow_id']}", answer)
+        assert result["type"] == "create_entry", result
+        await wait_until("only the labelled entity relayed", lambda: _all(
+            _is(main.state("input_boolean.pump"), "on"), _is(main.state("input_boolean.heater"), None)))
+        diagnostics = await main.get(f"/api/diagnostics/config_entry/{entry_id}")
+        assert diagnostics["data"]["entities"]["filtered_by_remote"] is True, diagnostics["data"]["entities"]
+        await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.heater", "labels": [label]})
+        await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.pump", "labels": []})
+        await wait_until("the label moved, without a reload", lambda: _all(
+            _is(main.state("input_boolean.heater"), "off"), _is(main.state("input_boolean.pump"), None)), 60)
         log("all checks passed")
 
 

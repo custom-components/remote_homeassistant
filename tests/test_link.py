@@ -124,12 +124,16 @@ async def test_unload_while_the_remote_is_down_stops_the_retries(hass, remote, c
     assert remote.discovery_count == attempts
 
 
-async def test_a_message_it_cannot_handle_does_not_kill_the_link(hass, remote, config_entry):
+@pytest.mark.parametrize("filtered_on_the_remote", [True, False])
+async def test_a_message_it_cannot_handle_does_not_kill_the_link(hass, remote, config_entry, filtered_on_the_remote):
+    if not filtered_on_the_remote:
+        remote.unknown_commands = {"subscribe_entities"}
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
 
     await remote.push_event({"entity_id": "not an entity id", "new_state": {"state": "x", "attributes": {}}})
+    await remote.push_entities("switch.pump", {"a": {"switch.other": "not a state"}})
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off", timeout=2)
 
@@ -305,6 +309,7 @@ async def test_reloads_during_an_outage_leave_one_link(hass, remote, config_entr
 async def test_remote_that_never_sends_its_states_is_reconnected(hass, remote, config_entry, monkeypatch):
     """Connected with no entity would look fine on the sensor and relay nothing."""
     monkeypatch.setattr(connection, "LIST_TIMEOUT", 0.2)
+    remote.unknown_commands = {"subscribe_entities"}  # before 2024.9: the states come as a list
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     remote.answer_states = False
     await setup_entry(hass, config_entry)
@@ -486,6 +491,7 @@ async def test_a_long_action_on_the_remote_is_not_reported_as_not_sent(hass, rem
 
 
 async def test_a_refused_state_list_keeps_the_entities_and_retries(hass, remote, config_entry):
+    remote.unknown_commands = {"subscribe_entities"}  # before 2024.9: the states come as a list
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")

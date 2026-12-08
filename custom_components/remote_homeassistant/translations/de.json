@@ -93,18 +93,41 @@
         }
       },
       "domain_entity_filters": {
-        "title": "Domain- und Entitätsfilter (Schritt 2/4)",
-        "data": {
-          "include_domains": "Domains einbeziehen",
-          "include_entities": "Entitäten einbeziehen",
-          "exclude_domains": "Domains ausschließen",
-          "exclude_entities": "Entitäten ausschließen"
-        },
-        "data_description": {
-          "include_domains": "Nur diese Domains weitergeben. Leer: alle.",
-          "include_entities": "Nur diese Entitäten weitergeben, zusätzlich zu den einbezogenen Domains.",
-          "exclude_domains": "Diese Domains nie weitergeben.",
-          "exclude_entities": "Diese Entitäten nie weitergeben."
+        "title": "Was weitergegeben wird (Schritt 2/4)",
+        "description": "Nur leer lassen, um alles weiterzugeben. Nie hat Vorrang vor Nur. In den Entitätslisten steht * für beliebigen Text: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Nur",
+            "description": "Nur weitergeben, was hier aufgeführt ist. Leer: alles.",
+            "data": {
+              "include_domains": "Domains",
+              "include_labels": "Labels",
+              "include_areas": "Bereiche",
+              "include_entities": "Entitäten und Muster"
+            },
+            "data_description": {
+              "include_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "include_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
+              "include_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
+              "include_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nie",
+            "description": "Nie weitergeben, was hier aufgeführt ist, auch wenn Nur es aufführt.",
+            "data": {
+              "exclude_domains": "Domains",
+              "exclude_labels": "Labels",
+              "exclude_areas": "Bereiche",
+              "exclude_entities": "Entitäten und Muster"
+            },
+            "data_description": {
+              "exclude_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "exclude_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
+              "exclude_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
+              "exclude_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -137,6 +160,9 @@
           "add_new_event": "Eventtyp der Gegenstelle, der auch auf dieser Instanz ausgelöst wird."
         }
       }
+    },
+    "error": {
+      "invalid_entity": "Jede Entität muss eine Entitäts-ID wie sensor.temperature oder ein Muster wie sensor.*_battery sein."
     },
     "abort": {
       "not_supported": "Für einen Remote Node werden keine Konfigurationsoptionen unterstützt",

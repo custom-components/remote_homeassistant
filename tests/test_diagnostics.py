@@ -78,7 +78,7 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
     await remote.remove_state("light.desk")
     await wait_for(lambda: state_of(hass, "light.garage_desk") is None)
     entities = (await _diagnostics(hass, config_entry))["entities"]
-    assert (entities["seen_on_remote"], entities["relayed"]) == (1, 1)
+    assert (entities["sent_by_remote"], entities["relayed"], entities["filtered_by_remote"]) == (1, 1, True)
 
 
 async def test_diagnostics_tell_why_the_link_dropped(hass, remote, config_entry):
@@ -213,7 +213,7 @@ async def test_logs_hold_no_address_token_location_or_code(hass, remote, config_
     await wait_for(lambda: remote.connection_count == 2)
 
     text = _our_logs(caplog)
-    assert "received event state_changed person.anna" in text  # debug was on
+    assert "received event states +0 person.anna" in text  # debug was on
     assert f"failed to fetch instance info from {_remote(hass, config_entry).log_name}: ApiProblem: HTTP 503" in text
     assert not _leaks(text)
     assert "forward alarm_control_panel.alarm_disarm to alarm_control_panel.house" in text
@@ -229,7 +229,7 @@ async def test_debug_logging_turned_on_while_connected(hass, remote, config_entr
     caplog.set_level(logging.DEBUG, logger="custom_components.remote_homeassistant")
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
-    assert "received event state_changed switch.pump" in _our_logs(caplog)
+    assert "received event states +0 switch.pump" in _our_logs(caplog)
 
 
 async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog):

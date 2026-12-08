@@ -36,11 +36,11 @@ A possible use case for this is to be able to use different Z-Wave networks, on 
 | States and attributes of its entities | Same states, under the prefix you choose, filtered by your options |
 | Actions on a relayed entity (`light.turn_on`…) | Forwarded to the remote; a refusal is written to the log |
 | Cameras | Camera entities; images fetched from the remote when someone looks (live view: 1 image per second, no video stream) |
-| `state_changed` events | Always (that is how states arrive) |
+| `state_changed` events | Always (that is how states arrive). From Home Assistant 2024.9 on the remote, only for the entities your filter keeps, and only what changed: less data on metered links |
 | Other events | Only those listed under "Subscribed events" |
 | Actions without an entity (`hdmi_cec.volume`, a script) | Only through a [proxy service](#proxy-services) |
 | Action responses (weather forecasts, to-do items, calendar events) | Not relayed |
-| Devices, areas, labels, history recorded during an outage | Not relayed |
+| Devices, areas, labels, history recorded during an outage | Not relayed; areas and labels of the remote can choose what is relayed |
 
 During an outage, actions are not kept for later: an action called while the link is down is written to the log and dropped.
 
@@ -109,9 +109,7 @@ Check "Secure" if you want to connect via a secure (https/wss) connection
 
 Click "Submit" to proceed to the next step.
 
-5. You can also define filters, that include/exclude specified entities or domains from the remote instance.
-
-<img src="https://raw.githubusercontent.com/lukas-hetzenecker/home-assistant-remote/master/img/step2.png" height="200"/>
+5. Choose what is relayed: see [Choosing what is relayed](#choosing-what-is-relayed).
 
 The options, step by step:
 
@@ -121,11 +119,32 @@ The options, step by step:
 | 1 | Entity name prefix | Added in front of the relayed names |
 | 1 | Load component | Integrations to load here so that the actions of relayed entities exist (see [Missing Components](#missing-components)) |
 | 1 | Service prefix, Remote Services | [Proxy services](#proxy-services) |
-| 2 | Include / exclude domains and entities | What is relayed. Empty include lists: everything. Exclusions win |
+| 2 | Only / Never | What is relayed, by domain, label, area, entity or pattern. Only empty: everything. Never wins over Only |
 | 3 | Filters | Ignore numeric states above or below a value, for entities matching a pattern (`sensor.*_power`) and a unit |
 | 4 | Subscribed events | Event types of the remote fired here as well |
 
 Saving the options reconnects the link: relayed entities are written again within seconds.
+
+#### Choosing what is relayed
+
+Step 2 has two parts:
+
+- **Only**: relay only what is listed. Leave it empty to relay everything.
+- **Never**: never relay what is listed, even when Only lists it.
+
+Each part takes:
+
+- **Domains**, such as `light` or `sensor`;
+- **Labels** and **Areas** of the remote. An entity has a label or an area when the label or area is set on it or on its device. A label added or removed on the remote applies within seconds, without a reload. The remote needs Home Assistant 2024.4 or later for labels;
+- **Entities and patterns**: entity IDs, or patterns where `*` stands for any text and `?` for one character. For example, `sensor.*_battery` matches every battery sensor, including those added later.
+
+| You want | Only | Never |
+|---|---|---|
+| Everything except a few | (empty) | `light.attic`, label `Private` |
+| Only a few | domain `climate`, `sensor.*_temperature` | (empty) |
+| Only the lights, except the garage | domain `light` | area `Garage` |
+
+When the remote runs Home Assistant 2024.9 or later, it sends only the entities that pass the filter, and only what changes in them. An older remote sends everything and the main instance filters, as before 4.8. The diagnostics say which with `filtered_by_remote`.
 
 ### Change the address or the token
 
@@ -178,11 +197,14 @@ remote_homeassistant:
       entities:
       - zwave.controller
       - zwave.desk_light
+      - sensor.*_battery
     exclude:
       domains:
       - persistent_notification
       entities:
       - group.all_switches
+      labels:
+      - private
     filter:
     - entity_id: sensor.faulty_pc_energy
       above: 100
@@ -241,10 +263,16 @@ include:
   default: include everything
   type: mapping of
     entities:
-      description: The list of entity ids to be included from the remote instance
+      description: The list of entity IDs or patterns (`*` any text, `?` one character, e.g. `sensor.*_battery`) to be included from the remote instance
       type: list
     domains:
       description: The list of domains to be included from the remote instance
+      type: list
+    labels:
+      description: Label IDs of the remote (on the entity or its device) whose entities are included. Remote with Home Assistant 2024.4 or later
+      type: list
+    areas:
+      description: Area IDs of the remote (of the entity, else of its device) whose entities are included
       type: list
 exclude:
   description: Configures what should be excluded from the remote instance
@@ -252,10 +280,16 @@ exclude:
   default: exclude nothing
   type: mapping of
     entities:
-      description: The list of entity ids to be excluded from the remote instance
+      description: The list of entity IDs or patterns (e.g. `sensor.secret_*`) to be excluded from the remote instance
       type: list
     domains:
       description: The list of domains to be excluded from the remote instance
+      type: list
+    labels:
+      description: Label IDs of the remote whose entities are excluded
+      type: list
+    areas:
+      description: Area IDs of the remote whose entities are excluded
       type: list
 filter:
   description: Filters out states above or below a certain threshold, e.g. outliers reported by faulty sensors
