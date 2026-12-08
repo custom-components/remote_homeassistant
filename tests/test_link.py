@@ -514,3 +514,60 @@ async def test_refused_token_of_a_yaml_remote_points_to_the_yaml(hass, remote, c
     await setup_entry(hass, entry)
     await wait_for(lambda: "fix it in configuration.yaml" in caplog.text)
     assert not hass.config_entries.flow.async_progress_by_handler("remote_homeassistant")
+
+
+async def test_a_change_right_after_the_state_list_wins(hass, remote, config_entry, monkeypatch):
+    """Before 2024.9: a state_changed that follows the list on the link is newer than the list."""
+    remote.unknown_commands = {"subscribe_entities"}
+    remote.states["switch.pump"] = {"state": "off", "attributes": {}}
+    handle = remote._handle
+
+    async def _handle(ws, msg):
+        await handle(ws, msg)
+        if msg["type"] == "get_states":
+            await remote.set_state("switch.pump", "on")
+
+    monkeypatch.setattr(remote, "_handle", _handle)
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await asyncio.sleep(0.2)
+    assert state_of(hass, "switch.garage_pump") == "on"
+
+
+async def test_a_remote_that_fails_after_the_login_is_one_outage(hass, remote, config_entry, caplog):
+    """Logged once, no flip of the connection sensor nor of the entities at each attempt."""
+    caplog.set_level(logging.INFO)
+    remote.unknown_commands = {"get_services"}
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: remote.connection_count >= 3)
+    changes = []
+    unsubscribe = hass.bus.async_listen("state_changed", lambda event: changes.append(event.data["entity_id"]))
+    await wait_for(lambda: remote.connection_count >= 5)
+    unsubscribe()
+    assert not changes  # neither the connection sensor nor the entities
+    assert "connected to" not in caplog.text
+    assert len([r for r in caplog.records if r.levelno == logging.INFO and "lost" in r.getMessage()]) == 1
+
+    remote.unknown_commands = set()
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    assert connection_state(hass) == "connected"
+
+
+async def test_an_entity_removed_on_the_remote_leaves_a_local_one_of_the_same_id(hass, remote, config_entry):
+    """No prefix, and a filter keeps the remote's switch.pump out: the local switch.pump is not ours."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={"service_prefix": "garage_", "exclude_entities": ["switch.pump"]}
+    )
+    remote.unknown_commands = {"subscribe_entities"}  # every state_changed comes, filtered here
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    remote.states["switch.other"] = {"state": "on", "attributes": {}}
+    hass.states.async_set("switch.pump", "local")
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.other") == "on")
+
+    await remote.remove_state("switch.pump")
+    await remote.set_state("switch.other", "off")  # after the removal on the link
+    await wait_for(lambda: state_of(hass, "switch.other") == "off")
+    assert state_of(hass, "switch.pump") == "local"

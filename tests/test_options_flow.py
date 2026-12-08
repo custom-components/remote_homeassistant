@@ -4,9 +4,10 @@ from __future__ import annotations
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.setup import async_setup_component
 
+from custom_components.remote_homeassistant import connection
 from custom_components.remote_homeassistant.const import CONF_REMOTE, DOMAIN
 
-from .conftest import setup_entry, state_of, wait_for
+from .conftest import connection_state, setup_entry, state_of, wait_for
 
 
 async def _connected(hass, remote, config_entry, **options):
@@ -15,7 +16,7 @@ async def _connected(hass, remote, config_entry, **options):
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, **options})
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: remote.received["get_services"] == 1)  # read after the states
+    await wait_for(lambda: connection_state(hass) == "connected")  # set once the states are read
 
 
 NO_FILTER = {"include": {}, "exclude": {}}
@@ -272,3 +273,18 @@ async def test_the_filter_form_as_the_browser_gets_it(hass, remote, config_entry
     ]
     response = await client.post(f"{url}/{flow_id}", json={"include": {"include_labels": ["garage"]}, "exclude": {}})
     assert (await response.json())["step_id"] == "general_filters"
+
+
+async def test_the_form_shows_labels_and_areas_when_the_state_list_times_out(hass, remote, config_entry, monkeypatch):
+    """A large remote over a slow link: the state list may time out, the label and area fields must not go with it."""
+    remote.labels = {"garage": "Garage"}
+    remote.areas = {"cellar": "Cellar"}
+    await _connected(hass, remote, config_entry)
+    monkeypatch.setattr(connection, "LIST_TIMEOUT", 0.2)
+    monkeypatch.setattr(connection, "CALL_TIMEOUT", 0.2)
+    remote.answer_states = False
+    result = await _to_step(hass, config_entry, "domain_entity_filters")
+    include = _fields(result, "include")
+    assert _choices(include["include_labels"]) == ["garage"]
+    assert _choices(include["include_areas"]) == ["cellar"]
+    assert "switch.pump" in _choices(include["include_entities"])  # the entities seen so far

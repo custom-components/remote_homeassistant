@@ -11,7 +11,7 @@ from custom_components.remote_homeassistant import INSTANCES_SCHEMA, async_yaml_
 from custom_components.remote_homeassistant.connection import NoAnswer
 from custom_components.remote_homeassistant.entity_filter import EntityFilter, placement
 
-from .conftest import setup_entry, state_of, wait_for
+from .conftest import connection_state, setup_entry, state_of, wait_for
 
 OLD_REMOTE = {"subscribe_entities"}  # before 2024.9: every state_changed comes, filtered on the main instance
 
@@ -50,7 +50,7 @@ async def _setup(hass, remote, config_entry, old_remote=False, **options):
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, **options})
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: remote.received["get_services"] == 1)  # read after the states
+    await wait_for(lambda: connection_state(hass) == "connected")  # set once the states are read
 
 
 @pytest.mark.parametrize("old_remote", [False, True], ids=["filtered on the remote", "old remote"])

@@ -577,10 +577,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         if self._choices is None:
             remote = self.config_entry.runtime_data
             names, labels, areas = set(remote._all_entity_names), None, None
+            try:  # apart: a large remote over a slow link must not cost the label and area fields
+                names = {state["entity_id"] for state in await remote._read_states()}
+            except HomeAssistantError as err:
+                _LOGGER.debug("%s: the form lists the entities it knows: %s", remote.log_name, err)
             try:
-                states = await remote.call("get_states")
-                if states.get("success", True):
-                    names = {state["entity_id"] for state in states["result"]}
                 labels = _names(await remote.call("config/label_registry/list"), "label_id")
                 areas = _names(await remote.call("config/area_registry/list"), "area_id")
             except HomeAssistantError as err:

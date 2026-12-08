@@ -57,6 +57,7 @@ RETRY_DELAY = 10
 # late, the 5 s of 4.6 cut them about ten times a day.
 HEARTBEAT = 30
 CALL_TIMEOUT = 30  # an answer to a command
+_LINK_ERRORS = (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError)  # the remote's, not a bug
 REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
 
 
@@ -189,6 +190,7 @@ class RemoteConnection:
         self._entities = set()
         self._all_entity_names = set()
         self._pending = {}  # message id -> future of its answer
+        self._on_answer = {}  # message id -> applies its result before the next message is handled
         self._subscriptions = {}  # message id -> handler of the events of a subscription
         self._remove_listener = None
         self._remove_stop_listener = None
@@ -404,14 +406,16 @@ class RemoteConnection:
     async def _session(self):
         """One connection, from the discovery to the moment the link closes. Returns why it closed."""
         try:
-            info = await async_get_discovery_info(
-                self._hass,
-                self._entry.data[CONF_HOST],
-                self._entry.data[CONF_PORT],
-                self._secure,
-                self._access_token,
-                self._verify_ssl,
-            )
+            # A frozen remote (TCP accepted, no answer) would hold each attempt for aiohttp's 5 minutes.
+            async with asyncio.timeout(CALL_TIMEOUT):
+                info = await async_get_discovery_info(
+                    self._hass,
+                    self._entry.data[CONF_HOST],
+                    self._entry.data[CONF_PORT],
+                    self._secure,
+                    self._access_token,
+                    self._verify_ssl,
+                )
         except InvalidAuth as err:
             if str(err) == "HTTP 401":
                 self._auth_failed(STATE_AUTH_INVALID, "auth_invalid")
@@ -436,9 +440,10 @@ class RemoteConnection:
         session = async_get_clientsession(self._hass, self._verify_ssl)
         _LOGGER.debug("Connecting to %s", self.log_name)
         try:
-            connection = await session.ws_connect(
-                self._get_url(), max_msg_size=self._max_msg_size, heartbeat=HEARTBEAT
-            )
+            async with asyncio.timeout(CALL_TIMEOUT):
+                connection = await session.ws_connect(
+                    self._get_url(), max_msg_size=self._max_msg_size, heartbeat=HEARTBEAT
+                )
         except (aiohttp.ClientError, OSError, TimeoutError) as err:
             raise _LinkError("connect_failed", err, "could not connect to %s: %s") from err
 
@@ -447,9 +452,6 @@ class RemoteConnection:
             await self._authenticate(connection)
             self._connection = connection
             self._note("connected")
-            _LOGGER.info("connected to %s", self.log_name)
-            self._failing = self._unsent_logged = False
-            self.set_connection_state(STATE_CONNECTED)
             dr.async_get(self._hass).async_get_or_create(
                 config_entry_id=self._entry.entry_id,
                 identifiers={(DOMAIN, f"remote_{self._entry.unique_id}")},  # named by the sensor, after the entry title
@@ -471,6 +473,7 @@ class RemoteConnection:
                 if not future.done():
                     future.set_exception(ConnectionError("the link closed"))
             self._pending = {}
+            self._on_answer = {}
             with suppress(Exception):
                 await connection.close()
             if was_connected:
@@ -540,9 +543,16 @@ class RemoteConnection:
                     if message.get("success") is False:
                         _LOGGER.debug("refused: %s", describe_error((message.get("error") or {}).get("message", ""), None))
                 future = self._pending.pop(message.get("id"), None)
+                on_answer = self._on_answer.pop(message.get("id"), None)
                 if future is not None:
                     if not future.done():
-                        future.set_result(message)
+                        try:
+                            if on_answer is not None and message.get("success", True):
+                                on_answer(message["result"])
+                        except Exception as err:  # pylint: disable=broad-except
+                            future.set_exception(err)
+                        else:
+                            future.set_result(message)
                 elif (handler := self._subscriptions.get(message.get("id"))) is not None:
                     handler(message)
             except Exception as err:  # pylint: disable=broad-except
@@ -555,9 +565,10 @@ class RemoteConnection:
         self.__id += 1
         return _id
 
-    async def call(self, message_type, timeout=None, **extra_args) -> dict:
+    async def call(self, message_type, timeout=None, on_answer=None, **extra_args) -> dict:
         """Send a command to the remote and return its answer.
 
+        on_answer gets the result of a successful answer from the receive loop, in the order of the messages.
         Raises HomeAssistantError at once when the link is down, or when no answer comes in time.
         """
         connection = self._connection
@@ -566,6 +577,8 @@ class RemoteConnection:
 
         _id = self._next_id()
         future = self._pending[_id] = self._hass.loop.create_future()
+        if on_answer is not None:
+            self._on_answer[_id] = on_answer
         try:
             await connection.send_json({"id": _id, "type": message_type, **extra_args})
             async with asyncio.timeout(timeout or CALL_TIMEOUT):
@@ -576,6 +589,7 @@ class RemoteConnection:
             raise NoAnswer(f"{self.log_name} did not answer") from err
         finally:
             self._pending.pop(_id, None)
+            self._on_answer.pop(_id, None)
 
     async def _subscribe(self, handler, **command):
         """Send a subscription command, handler then gets its events. Returns its id and the remote's answer."""
@@ -611,7 +625,8 @@ class RemoteConnection:
                     self._hass.states.async_set(entity_id, STATE_UNAVAILABLE, state.attributes)
         for camera in self.cameras.values():
             camera.async_set_unavailable()
-        if not self._is_stopping:  # a reload or an options save is not a drop: automations watch this state
+        # A reload or an options save is not a drop, nor a new failure of the same outage: automations watch this state.
+        if not self._is_stopping and not self._failing:
             self.set_connection_state(STATE_DISCONNECTED)
 
     async def _forward_call(self, event):
@@ -760,11 +775,10 @@ class RemoteConnection:
         camera = self.cameras.pop(entity_id, None)
         self._all_entity_names.discard(entity_id)  # the remote's own ID, as _relay adds it
         entity_id = self._prefixed_entity_id(entity_id)
-        with suppress(KeyError):
-            self._entities.remove(entity_id)
         if camera is not None:
             camera.async_remote_removed()
-        else:
+        elif entity_id in self._entities:  # else not ours: a filter kept it local, the ID may be a local entity's
+            self._entities.remove(entity_id)
             self._hass.states.async_remove(entity_id)
 
     def _fire_event(self, message):
@@ -866,9 +880,12 @@ class RemoteConnection:
         self._entities_subscription = _id
         return True
 
-    async def _read_states(self):
-        """Every state of the remote, filtered here: the way of a remote before 2024.9, and the options form's."""
-        states = await self.call("get_states", timeout=LIST_TIMEOUT)
+    async def _read_states(self, on_answer=None):
+        """Every state of the remote, filtered here: the way of a remote before 2024.9, and the options form's.
+
+        on_answer gets them in the order of the messages: the state_changed events after the list must win.
+        """
+        states = await self.call("get_states", timeout=LIST_TIMEOUT, on_answer=on_answer)
         if not states.get("success", True):
             raise HomeAssistantError(f"get_states refused: {self._error_of(states)}")
         return states["result"]
@@ -910,7 +927,7 @@ class RemoteConnection:
                 if not changed:
                     continue
                 if self._entities_subscription is None:
-                    self._got_states(await self._read_states())
+                    await self._read_states(on_answer=self._got_states)
                     continue
                 old, self._entities_subscription = self._entities_subscription, None
                 self._subscriptions.pop(old, None)
@@ -928,7 +945,15 @@ class RemoteConnection:
     async def _init(self):
         self._entities_subscription = None
         self._states_subscribed = self._registry_changes = False
+        bug = None
         try:
+            try:
+                # Before the states: if it fails, the entities stay unavailable instead of coming back for a moment.
+                await self.proxy_services.load()
+            except _LINK_ERRORS:
+                raise
+            except Exception as err:  # pylint: disable=broad-except
+                bug = err  # ours, not the remote's: the states still come
             for event in self._subscribe_events - {EVENT_STATE_CHANGED}:
                 await self.subscribe(self._fire_event, event)
             if self._entity_filter.uses_registry:
@@ -937,17 +962,22 @@ class RemoteConnection:
                 self._placement = await self._read_placement()
             if not await self._subscribe_entities():
                 await self.subscribe(self._fire_event, EVENT_STATE_CHANGED)
-                self._got_states(await self._read_states())
+                await self._read_states(on_answer=self._got_states)
             self._states_subscribed = True
             self._start_refresh()  # labels changed since they were read above
-            await self.proxy_services.load()
-        except (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError) as err:
-            # Connected without its states is worse than a retry: close, the loop reconnects.
+        except _LINK_ERRORS as err:
+            # Connected without its states is worse than a retry: close, the loop reconnects, the outage goes on.
             _LOGGER.debug("%s: could not read the states: %s", self.log_name, self._describe(err))
             if self._connection is not None:
                 await self._connection.close()
+            return
         except Exception as err:  # pylint: disable=broad-except
-            # A bug here must not cost the link: what was read so far keeps being relayed.
-            self._note("error", err)
+            bug = err  # a bug here must not cost the link: what was read so far keeps being relayed
+        if bug is not None:
+            self._note("error", bug)
             _LOGGER.error("%s: unexpected error while reading the states and actions: %s%s",
-                          self.log_name, self._describe(err), _frames(err))
+                          self.log_name, self._describe(bug), _frames(bug))
+        # Up only now: a remote that fails here at each attempt is one outage, logged once.
+        _LOGGER.info("connected to %s", self.log_name)
+        self._failing = self._unsent_logged = False
+        self.set_connection_state(STATE_CONNECTED)
