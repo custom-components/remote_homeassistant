@@ -968,6 +968,10 @@ class RemoteConnection:
                     original_name=orig_name,
                 )
 
+            # Group members refer to remote IDs; local customizations already use local IDs.
+            if domain == "group" and isinstance(attr.get(CONF_ENTITY_ID), list):
+                attr[CONF_ENTITY_ID] = [self._prefixed_entity_id(member) for member in attr[CONF_ENTITY_ID]]
+
             # Add local customization data
             if DATA_CUSTOMIZE in self._hass.data:
                 attr.update(self._hass.data[DATA_CUSTOMIZE].get(entity_id))
