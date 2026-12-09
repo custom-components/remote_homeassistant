@@ -36,7 +36,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  EVENT_HOMEASSISTANT_STOP, EVENT_STATE_CHANGED,
                                  SERVICE_RELOAD)
 from homeassistant.core import (Context, EventOrigin, HomeAssistant, callback,
-                                split_entity_id, valid_domain)
+                                split_entity_id, valid_domain, valid_entity_id)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -969,8 +969,12 @@ class RemoteConnection:
                 )
 
             # Group members refer to remote IDs; local customizations already use local IDs.
+            # Keep unexpected member values as-is: raising here would drop the link.
             if domain == "group" and isinstance(attr.get(CONF_ENTITY_ID), list):
-                attr[CONF_ENTITY_ID] = [self._prefixed_entity_id(member) for member in attr[CONF_ENTITY_ID]]
+                attr[CONF_ENTITY_ID] = [
+                    self._prefixed_entity_id(member) if isinstance(member, str) and valid_entity_id(member) else member
+                    for member in attr[CONF_ENTITY_ID]
+                ]
 
             # Add local customization data
             if DATA_CUSTOMIZE in self._hass.data:
