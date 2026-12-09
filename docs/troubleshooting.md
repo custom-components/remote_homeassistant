@@ -281,3 +281,5 @@ if your browser can reach the remote directly, over HTTPS when your dashboard us
 directly on the main instance from its own stream, for example through go2rtc.
 
 Pictures of people and media artwork still point to the remote: they load only if your browser can reach it.
+Integration icons (`/api/brands/`, on update entities for example) come from the main instance from 4.7 on;
+before, they failed with `403: Forbidden`.
