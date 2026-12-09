@@ -116,6 +116,7 @@ async def test_threshold_filter_at_zero(hass, remote, config_entry):
         (["/api/image/2", "/api/image/3"], "http://127.0.0.1:{port}/api/image/2"),  # #376
         (None, None),  # #315
         ([], None),
+        ("/api/brands/integration/hacs/icon.png", "/api/brands/integration/hacs/icon.png"),  # #425
     ],
 )
 async def test_entity_pictures(hass, remote, config_entry, picture, expected):

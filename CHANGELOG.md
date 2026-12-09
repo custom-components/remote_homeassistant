@@ -58,6 +58,7 @@ Only the main instance needs this version. Remote nodes on 4.6 keep working; upd
 - **The options can be saved again** when they hold an entity, a domain or an action the remote no longer has ("… is not a valid option", #362). The lists now also accept a value typed by hand.
 - An action typed by hand without its domain (`restart_pump` instead of `script.restart_pump`) is skipped with a warning in the log. It used to stop the states from being relayed.
 - Logs no longer show the remote's address, host name or IP addresses. Debug logs no longer contain the relayed states (people's locations) or the data of forwarded actions (alarm codes).
+- Integration icons on relayed update entities no longer fail with `403: Forbidden`: the main instance serves them (#425). An icon shipped only by an integration installed on the remote shows the default picture.
 - The link to the remote on its device page used https for plain http connections, and the reverse.
 - Filters set to `above: 0` or `below: 0` were ignored.
 - A filter added to options saved before was neither applied nor saved.
