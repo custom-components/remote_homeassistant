@@ -80,6 +80,21 @@ async def test_group_members_on_state_changes(hass, remote, config_entry):
     assert hass.states.get("group.garage_room").attributes["entity_id"] == []
 
 
+@pytest.mark.parametrize("member", ["not_an_entity", 5, None])
+async def test_group_member_that_is_no_entity_id_keeps_the_link(hass, remote, config_entry, member):
+    """An invalid member is kept as is, and the states after its group are still relayed."""
+    remote.states["group.room"] = {"state": "on", "attributes": {"entity_id": ["light.desk", member]}}
+    remote.states["sensor.after"] = {"state": "1", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_after") == "1")
+    assert hass.states.get("group.garage_room").attributes["entity_id"] == ["light.garage_desk", member]
+
+    await remote.set_state("group.room", "off", entity_id=[member])
+    await remote.set_state("sensor.after", "2")
+    await wait_for(lambda: state_of(hass, "sensor.garage_after") == "2")
+    assert hass.states.get("group.garage_room").attributes["entity_id"] == [member]
+
+
 async def test_group_member_customization_uses_local_entity_ids(hass, remote, config_entry):
     """Local customizations already refer to local entities and must not be prefixed."""
     remote.states["group.room"] = {"state": "on", "attributes": {"entity_id": ["light.desk"]}}
