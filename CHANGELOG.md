@@ -55,6 +55,7 @@ Only the main instance needs this version. Remote nodes on 4.6 keep working; upd
 
 ### Fixes
 
+- Imported groups now refer to the prefixed member entities on the main instance (#125). Unexpected member values are preserved without interrupting the link.
 - **The options can be saved again** when they hold an entity, a domain or an action the remote no longer has ("… is not a valid option", #362). The lists now also accept a value typed by hand.
 - An action typed by hand without its domain (`restart_pump` instead of `script.restart_pump`) is skipped with a warning in the log. It used to stop the states from being relayed.
 - Logs no longer show the remote's address, host name or IP addresses. Debug logs no longer contain the relayed states (people's locations) or the data of forwarded actions (alarm codes).

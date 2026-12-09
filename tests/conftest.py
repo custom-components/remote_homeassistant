@@ -229,15 +229,15 @@ class FakeRemote:
             if entity_filter(entity_id):
                 await ws.send_json({"id": sub_id, "type": "event", "event": event})
 
-    async def set_state(self, entity_id: str, state: str, **attributes) -> None:
+    async def set_state(self, remote_entity_id: str, state: str, **attributes) -> None:
         """Change a state on the remote, as its state machine would announce it."""
-        old = self.states.get(entity_id)
-        self.states[entity_id] = {"state": state, "attributes": attributes}
+        old = self.states.get(remote_entity_id)
+        self.states[remote_entity_id] = {"state": state, "attributes": attributes}
         await self.push_event(
-            {"entity_id": entity_id, "new_state": {"entity_id": entity_id, **self.states[entity_id]}}
+            {"entity_id": remote_entity_id, "new_state": {"entity_id": remote_entity_id, **self.states[remote_entity_id]}}
         )
         if old is None:
-            await self.push_entities(entity_id, {"a": {entity_id: self._short(self.states[entity_id])}})
+            await self.push_entities(remote_entity_id, {"a": {remote_entity_id: self._short(self.states[remote_entity_id])}})
             return
         added = {}
         if old["state"] != state:
@@ -247,7 +247,7 @@ class FakeRemote:
         diff = {"+": added}
         if removed := [k for k in old["attributes"] if k not in attributes]:
             diff["-"] = {"a": removed}
-        await self.push_entities(entity_id, {"c": {entity_id: diff}})
+        await self.push_entities(remote_entity_id, {"c": {remote_entity_id: diff}})
 
     async def remove_state(self, entity_id: str) -> None:
         """Remove an entity on the remote."""
