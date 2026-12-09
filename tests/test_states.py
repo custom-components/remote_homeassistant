@@ -5,6 +5,7 @@ import pytest
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from custom_components.remote_homeassistant import DATA_CUSTOMIZE
 from custom_components.remote_homeassistant.const import DOMAIN
 
 from .conftest import REMOTE_UUID, setup_entry, state_of, wait_for
@@ -30,6 +31,88 @@ async def test_prefixes_and_registry_entry(hass, remote, config_entry):
     assert entry.platform == DOMAIN
     assert entry.unique_id == f"{UNIQUE_PREFIX}_light.garage_desk"
     assert entry.original_name == "Garage Desk"
+
+
+@pytest.mark.parametrize(
+    ("prefix", "members", "expected"),
+    [
+        ("garage_", ["light.desk", "switch.pump"], ["light.garage_desk", "switch.garage_pump"]),
+        ("", ["light.desk", "switch.pump"], ["light.desk", "switch.pump"]),
+        ("garage_", [], []),
+        ("", [], []),
+    ],
+)
+async def test_group_members_on_initial_import(hass, remote, config_entry, prefix, members, expected):
+    """#125: group members must refer to the imported entities, including with no prefix."""
+    remote.states.update(
+        {
+            "light.desk": {"state": "on", "attributes": {}},
+            "switch.pump": {"state": "off", "attributes": {}},
+            "group.room": {"state": "on", "attributes": {"entity_id": members, "friendly_name": "Room"}},
+        }
+    )
+    _entry_with_options(config_entry, hass, entity_prefix=prefix)
+    await setup_entry(hass, config_entry)
+    group_id = f"group.{prefix}room"
+    await wait_for(lambda: hass.states.get(group_id) is not None)
+
+    group = hass.states.get(group_id)
+    assert group.attributes["entity_id"] == expected
+    assert group.attributes["friendly_name"] == "Room"
+    assert all(hass.states.get(member) is not None for member in expected)
+    assert members == remote.states["group.room"]["attributes"]["entity_id"]
+
+
+async def test_group_members_on_state_changes(hass, remote, config_entry):
+    """The websocket update path prefixes new memberships and permits empty groups."""
+    remote.states["group.room"] = {"state": "on", "attributes": {"entity_id": ["light.desk"]}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "on")
+
+    await remote.set_state("group.room", "off", entity_id=["switch.pump", "light.desk"], friendly_name="Updated room")
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "off")
+    group = hass.states.get("group.garage_room")
+    assert group.attributes["entity_id"] == ["switch.garage_pump", "light.garage_desk"]
+    assert group.attributes["friendly_name"] == "Updated room"
+
+    await remote.set_state("group.room", "on", entity_id=[])
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "on")
+    assert hass.states.get("group.garage_room").attributes["entity_id"] == []
+
+
+@pytest.mark.parametrize("member", ["not_an_entity", 5, None])
+async def test_group_member_that_is_no_entity_id_keeps_the_link(hass, remote, config_entry, member):
+    """An invalid member is kept as is, and the states after its group are still relayed."""
+    remote.states["group.room"] = {"state": "on", "attributes": {"entity_id": ["light.desk", member]}}
+    remote.states["sensor.after"] = {"state": "1", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_after") == "1")
+    assert hass.states.get("group.garage_room").attributes["entity_id"] == ["light.garage_desk", member]
+
+    await remote.set_state("group.room", "off", entity_id=[member])
+    await remote.set_state("sensor.after", "2")
+    await wait_for(lambda: state_of(hass, "sensor.garage_after") == "2")
+    assert hass.states.get("group.garage_room").attributes["entity_id"] == [member]
+
+
+async def test_group_member_customization_uses_local_entity_ids(hass, remote, config_entry):
+    """Local customizations already refer to local entities and must not be prefixed."""
+    remote.states["group.room"] = {"state": "on", "attributes": {"entity_id": ["light.desk"]}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "on")
+    hass.data[DATA_CUSTOMIZE] = {"group.garage_room": {"entity_id": ["light.local"]}}
+
+    await remote.set_state("group.room", "off", entity_id=["switch.pump"])
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "off")
+    assert hass.states.get("group.garage_room").attributes["entity_id"] == ["light.local"]
+
+
+async def test_entity_id_attribute_on_other_domains_is_unchanged(hass, remote, config_entry):
+    """Only group memberships are rewritten; other remote attributes retain their values."""
+    remote.states["sensor.reference"] = {"state": "1", "attributes": {"entity_id": ["light.desk"]}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_reference") == "1")
+    assert hass.states.get("sensor.garage_reference").attributes["entity_id"] == ["light.desk"]
 
 
 async def test_device_page_links_to_the_remote_with_its_scheme(hass, remote, config_entry):

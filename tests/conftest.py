@@ -159,11 +159,11 @@ class FakeRemote:
                 }
             )
 
-    async def set_state(self, entity_id: str, state: str, **attributes) -> None:
+    async def set_state(self, remote_entity_id: str, state: str, **attributes) -> None:
         """Change a state on the remote, as its state machine would announce it."""
-        self.states[entity_id] = {"state": state, "attributes": attributes}
+        self.states[remote_entity_id] = {"state": state, "attributes": attributes}
         await self.push_event(
-            {"entity_id": entity_id, "new_state": {"entity_id": entity_id, **self.states[entity_id]}}
+            {"entity_id": remote_entity_id, "new_state": {"entity_id": remote_entity_id, **self.states[remote_entity_id]}}
         )
 
     async def remove_state(self, entity_id: str) -> None:
