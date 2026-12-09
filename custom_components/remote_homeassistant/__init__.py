@@ -454,6 +454,9 @@ class RemoteConnection:
 
         if re.match(r"^https?://", url):
             return url
+        # The remote's brand icons need its own short-lived token (403): the main instance serves the same ones (#425)
+        if url.startswith("/api/brands/"):
+            return url
 
         baseURL = "%s://%s:%s" % (
             "https" if self._secure else "http",
