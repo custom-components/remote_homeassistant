@@ -192,5 +192,11 @@
         "main": "Pridať vzdialený uzol"
       }
     }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nTáto oprava sa týka {remote}. Opravte ju tam: [Nastavenia → Opravy]({url})."
+    }
   }
 }

@@ -30,6 +30,7 @@ from homeassistant.core import Context, EventOrigin, callback, split_entity_id, 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
@@ -58,6 +59,7 @@ RETRY_DELAY = 10
 HEARTBEAT = 30
 CALL_TIMEOUT = 30  # an answer to a command
 _LINK_ERRORS = (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError)  # the remote's, not a bug
+REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
 REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
 
 
@@ -161,6 +163,9 @@ class RemoteConnection:
         self._states_subscribed = False  # a registry refresh before would not know which way to resubscribe
         self._entities_subscription = None  # None: the remote sends every state_changed (before 2024.9)
         self._remote_states = {}  # entity_id -> (state, attributes) as the remote has them, to apply its changes
+        self._repairs = set()  # ids of the remote's repairs shown here
+        self._repairs_changes = False  # a change of the remote's repairs not read yet
+        self._repairs_task = None
 
         self._filter = [
             {
@@ -377,6 +382,7 @@ class RemoteConnection:
         for entity in self._entities:
             self._hass.states.async_remove(entity)
         self._entities = set()
+        self._show_repairs([], {})
         await self.proxy_services.unload()
 
     async def _run(self):
@@ -979,6 +985,77 @@ class RemoteConnection:
                     await self._connection.close()
                 return
 
+    def _repairs_changed(self, message):
+        """A repair appeared, changed or went away on the remote: read the list again (its result went to _subscribe)."""
+        self._repairs_changes = True
+        if self._repairs_task is None or self._repairs_task.done():
+            self._repairs_task = self._entry.async_create_background_task(
+                self._hass, self._refresh_repairs(), f"{DOMAIN} repairs of {self.log_name}"
+            )
+
+    async def _refresh_repairs(self):
+        while self._repairs_changes:  # a change during a read may come after the remote listed them
+            self._repairs_changes = False
+            try:
+                await self._read_repairs()
+            except _LINK_ERRORS as err:  # read again at the next connection
+                _LOGGER.debug("%s: could not read its repairs: %s", self.log_name, self._describe(err))
+                return
+
+    async def _read_repairs(self):
+        message = await self.call("repairs/list_issues")
+        if not message.get("success"):
+            return
+        issues = [issue for issue in message["result"]["issues"] if not issue.get("ignored")]
+        texts = {}
+        if issues:  # the remote's own texts: its integrations may not be installed here
+            reply = await self.call(
+                "frontend/get_translations", language=self._hass.config.language, category="issues",
+                integration=sorted({issue["domain"] for issue in issues}),
+            )
+            texts = (reply.get("result") or {}).get("resources", {}) if reply.get("success") else {}
+        self._show_repairs(issues, texts)
+
+    @callback
+    def _show_repairs(self, issues, texts):
+        """Show the remote's repairs here, read-only: fixing one from here could restart the remote unannounced."""
+        shown = set()
+        for issue in issues:
+            # Under the domain that raised it, as the frontend reads them; issue_domain only gives the icon.
+            key = f"component.{issue['domain']}.issues.{issue['translation_key']}"
+            placeholders = issue.get("translation_placeholders") or {}
+            # A fixable repair often has its text only in a step of its fix flow, named as its author chose.
+            steps = sorted(k for k in texts if k.startswith(f"{key}.fix_flow.step.") and k.endswith(".description"))
+
+            def text(full_key, placeholders=placeholders):
+                value = texts.get(full_key) or ""
+                for name, sub in placeholders.items():
+                    value = value.replace(f"{{{name}}}", str(sub))
+                return value
+
+            try:
+                severity = ir.IssueSeverity(issue.get("severity"))
+            except ValueError:
+                severity = ir.IssueSeverity.WARNING
+            issue_id = f"{self._entry.entry_id}_{issue['domain']}_{issue['issue_id']}"
+            shown.add(issue_id)
+            ir.async_create_issue(
+                self._hass, DOMAIN, issue_id,
+                is_fixable=False,
+                learn_more_url=issue.get("learn_more_url"),
+                severity=severity,
+                translation_key="remote_issue",
+                translation_placeholders={
+                    "remote": self._entry.title,
+                    "title": text(f"{key}.title") or issue["issue_id"],
+                    "description": text(f"{key}.description") or (text(steps[0]) if steps else ""),
+                    "url": self._full_picture_url("/config/repairs"),  # the remote's address, as this instance reaches it
+                },
+            )
+        for issue_id in self._repairs - shown:
+            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+        self._repairs = shown
+
     async def _init(self):
         self._entities_subscription = None
         self._states_subscribed = self._registry_changes = False
@@ -1002,6 +1079,9 @@ class RemoteConnection:
                 await self._read_states(on_answer=self._got_states)
             self._states_subscribed = True
             self._start_refresh()  # labels changed since they were read above
+            _id, message = await self._subscribe(self._repairs_changed, type="subscribe_events", event_type=REPAIRS_EVENT)
+            if message.get("success", True):  # before 2022.8 the remote has no repairs
+                await self._read_repairs()
         except _LINK_ERRORS as err:
             # Connected without its states is worse than a retry: close, the loop reconnects, the outage goes on.
             _LOGGER.debug("%s: could not read the states: %s", self.log_name, self._describe(err))

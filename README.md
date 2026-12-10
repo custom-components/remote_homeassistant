@@ -24,6 +24,7 @@ The main instance shows the entities of one or more remote instances as its own,
 | Actions on a relayed entity (`light.turn_on`…) | Forwarded to the remote; a refusal is written to the log |
 | Cameras | Camera entities; images fetched from the remote when someone looks (live view: 1 image per second, no video stream) |
 | `state_changed` events | Always (that is how states arrive). From Home Assistant 2024.9 on the remote, only for the entities your filter keeps, and only what changed: less data on metered links |
+| Repairs (restart required, add-on to update…) | Shown under Settings → Repairs, named after the remote, with a link to fix them on the remote. Read-only: a repair is never run from here, since it can restart the remote. Gone once fixed there |
 | Other events | Only those listed under ["Subscribed events"](docs/filtering.md#subscribed-events) |
 | Actions without an entity (`hdmi_cec.volume`, a script) | Only through a [proxy action](docs/configuration.md#proxy-actions) |
 | Action responses (weather forecasts, to-do items, calendar events) | Not relayed |

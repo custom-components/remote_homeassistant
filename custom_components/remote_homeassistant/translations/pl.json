@@ -192,5 +192,11 @@
         "main": "Dodaj węzeł zdalny"
       }
     }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nTa naprawa dotyczy {remote}. Napraw ją tam: [Ustawienia → Naprawy]({url})."
+    }
   }
 }

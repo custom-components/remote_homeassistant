@@ -192,5 +192,11 @@
         "main": "Add a remote node"
       }
     }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nThis repair is on {remote}. Fix it there: [Settings → Repairs]({url})."
+    }
   }
 }

@@ -334,6 +334,6 @@ async def test_events_a_non_admin_token_cannot_get_are_reported(hass, remote, co
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
     await wait_for(lambda: "does not send the doorbell_pressed events: Unauthorized" in caplog.text)
-    assert len(config_entry.runtime_data._subscriptions) == 1  # state_changed only
+    assert len(config_entry.runtime_data._subscriptions) == 2  # state_changed and repairs, not doorbell_pressed
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")

@@ -144,7 +144,7 @@ async def test_without_label_or_area_filter_the_registries_are_not_read(hass, re
     await _setup(hass, remote, config_entry, include_domains=["switch"])
     await wait_for(lambda: _relayed(hass) == {"switch.pump"})
     assert remote.received["config/entity_registry/list_for_display"] == 0
-    assert remote.received["subscribe_events"] == 0  # state_changed comes through subscribe_entities
+    assert remote.received["subscribe_events"] == 1  # the repairs; state_changed comes through subscribe_entities
 
 
 async def test_a_remote_that_does_not_tell_its_labels(hass, remote, config_entry, caplog):

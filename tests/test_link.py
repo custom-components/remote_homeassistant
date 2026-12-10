@@ -368,7 +368,7 @@ async def test_answers_are_not_kept_once_received(hass, remote, config_entry):
     for _ in range(100):
         await link.call("get_services")
     assert not link._pending
-    assert len(link._subscriptions) == 1  # state_changed
+    assert len(link._subscriptions) == 2  # state_changed, repairs
 
 
 async def test_a_bug_in_the_link_is_logged_once_and_retried(hass, remote, config_entry, monkeypatch, caplog):

@@ -64,10 +64,11 @@ sequenceDiagram
     M->>R: subscribe to state_changed, then get_states
     R-->>M: every state, filtered by the main instance
   end
+  M->>R: repairs/list_issues, then follow its changes
   Note over M: connected: the sensor says so once the states are in
   Note over M,R: 3. While connected
   loop
-    R-->>M: state changes and subscribed events
+    R-->>M: state changes, subscribed events, repairs changed
     B->>M: action on a relayed entity
     M->>R: call_service
     B->>M: camera image, only while someone looks

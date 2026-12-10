@@ -72,6 +72,8 @@ class FakeRemote:
         self.devices: list[dict] = []  # id, area_id, labels
         self.labels: dict[str, str] = {}  # label_id -> name
         self.areas: dict[str, str] = {}  # area_id -> name
+        self.issues: list[dict] = []  # as repairs/list_issues answers them
+        self.issue_texts: dict[str, str] = {}  # frontend/get_translations resources of the issues category
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
         app.router.add_get("/api/websocket", self._websocket)
@@ -167,6 +169,10 @@ class FakeRemote:
             result = [{"label_id": label_id, "name": name} for label_id, name in self.labels.items()]
         elif kind == "config/area_registry/list":
             result = [{"area_id": area_id, "name": name} for area_id, name in self.areas.items()]
+        elif kind == "repairs/list_issues":
+            result = {"issues": self.issues}
+        elif kind == "frontend/get_translations":
+            result = {"resources": self.issue_texts}
         elif kind == "subscribe_events":
             if msg["event_type"] in self.admin_only_events:
                 await ws.send_json({"id": msg_id, "type": "result", "success": False,

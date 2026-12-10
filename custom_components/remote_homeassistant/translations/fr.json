@@ -192,5 +192,11 @@
         "main": "Ajouter un nœud distant"
       }
     }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nCette réparation concerne {remote}. Corrigez-la là-bas : [Paramètres → Réparations]({url})."
+    }
   }
 }

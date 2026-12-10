@@ -8,6 +8,7 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 
 ### New
 
+- **The remote's repairs show on the main instance**, under Settings → Repairs, prefixed with the remote's name: a remote waiting for a restart after an update no longer goes unnoticed. They are read-only, with a link to fix them on the remote, and disappear once fixed there. Any token works, no administrator rights needed.
 - **Change the address or the token of a remote without removing it**: ⋮ → Reconfigure next to the remote. It must be the same remote; its entities, their IDs and the options are kept (#351, #265, #222). The saved token is not shown; left empty, it is kept.
 - **A refused token asks for a new one.** The link stops trying, Home Assistant asks for a new token under Settings → Devices & services, and nothing is removed.
 - **Choose what is relayed by label, area or pattern.** The filter screen now has two parts, Only and Never, each taking domains, labels and areas of the remote, entity IDs and patterns such as `sensor.*_battery` (#409). A label changed on the remote applies without a reload. Also in YAML: `labels:` and `areas:` under `include` and `exclude`, patterns in `entities:`. Labels need a remote on Home Assistant 2024.4 or later; an older one says so once in the log.
