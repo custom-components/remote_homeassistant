@@ -10,6 +10,8 @@ By default, every entity of the remote is relayed. Three settings narrow it down
 
 Saving the options reconnects the link: relayed entities are written again within seconds.
 
+On a metered link (4G), see also [Data usage](#data-usage-on-a-metered-link).
+
 ## Only and Never
 
 - **Only**: relay only what is listed. Leave it empty to relay everything.
@@ -101,6 +103,22 @@ State changes always come through: that is how states arrive. Other events of th
 - They are fired with their data and context, marked as coming from a remote.
 - A token without administrator rights only receives the events Home Assistant allows to every user. For the others, the log says `remote … does not send the … events: Unauthorized` (see [a dedicated user](configuration.md#a-dedicated-user-for-the-link)).
 - Events fired during an outage are lost.
+
+## Data usage on a metered link
+
+On a link paid by volume, three things decide what the link costs:
+
+| What | Costs | What you can do |
+|---|---|---|
+| States | Each change of each relayed entity | Relay less with [Only and Never](#only-and-never). With a remote on Home Assistant 2024.9 or later, what is not relayed never leaves the remote |
+| Camera images | One image per request, often 20 to 300 kB | "Seconds between camera images" in the options (step 1), or Never → domain `camera` |
+| Subscribed events | Each event of the listed types | List only the events you use |
+
+**Measure it.** Each remote has a **Data received** sensor, on the remote's device next to the connection sensor: what the link brought in since it started, the remote's messages and the camera images. It goes back to 0 when Home Assistant restarts or the remote is reloaded; its statistics (the history graph, a utility meter) give the data per day or per month. The diagnostics split it under `bytes_received`: `messages` and `camera_images`. It counts what Home Assistant received: the network adds a few percent (TLS, TCP), and your operator counts those too.
+
+**Camera images.** Set "Seconds between camera images", for example to 30: each camera then asks the remote for one image every 30 seconds at most, and in between every card and live view shows the last image again. Left empty, a live view takes one image per second and a picture card one every 10 seconds. In YAML: `camera_interval: 30`.
+
+**Fewer updates of a chatty sensor?** Not from the main instance: by the time it could skip a change, the change has already crossed the link. Only the remote could send less, and Home Assistant's websocket API has no setting for it ([#343](https://github.com/custom-components/remote_homeassistant/issues/343)). Today, leave such sensors out (Never → `sensor.*_power`), or lower their update rate on the remote, in the integration that makes them.
 
 ## The same in YAML
 

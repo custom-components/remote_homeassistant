@@ -22,7 +22,7 @@ The main instance shows the entities of one or more remote instances as its own,
 |---|---|
 | States and attributes of its entities | Same states, under the prefix you choose, filtered by your options |
 | Actions on a relayed entity (`light.turn_on`…) | Forwarded to the remote; a refusal is written to the log |
-| Cameras | Camera entities; images fetched from the remote when someone looks (live view: 1 image per second, no video stream) |
+| Cameras | Camera entities; images fetched from the remote when someone looks (live view: 1 image per second, or fewer on a [metered link](docs/filtering.md#data-usage-on-a-metered-link); no video stream) |
 | `state_changed` events | Always (that is how states arrive). From Home Assistant 2024.9 on the remote, only for the entities your filter keeps, and only what changed: less data on metered links |
 | Repairs (restart required, add-on to update…) | Shown under Settings → Repairs, named after the remote, with a link to fix them on the remote. Read-only: a repair is never run from here, since it can restart the remote. Gone once fixed there |
 | Other events | Only those listed under ["Subscribed events"](docs/filtering.md#subscribed-events) |
@@ -61,7 +61,7 @@ Details, YAML and every option: [Configuration](docs/configuration.md).
 |---|---|
 | [How it works](docs/how-it-works.md) | The link, a connection step by step, the path of a state and of an action, outages. With diagrams |
 | [Configuration](docs/configuration.md) | Setup on both instances, options, changing the address or the token, a dedicated user, YAML, proxy actions, removal |
-| [Choosing what is relayed](docs/filtering.md) | Only and Never (domains, labels, areas, patterns), filters above / below, subscribed events |
+| [Choosing what is relayed](docs/filtering.md) | Only and Never (domains, labels, areas, patterns), filters above / below, subscribed events, data usage on a metered link |
 | [Troubleshooting](docs/troubleshooting.md) | The common problems and their fixes, and what to attach to a bug report |
 
 ## Troubleshooting

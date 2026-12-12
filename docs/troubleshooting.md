@@ -17,7 +17,7 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
   [Frozen states](#states-stop-updating-while-the-link-shows-connected) ·
   [Data usage](#the-link-uses-a-lot-of-mobile-data)
 - Entities:
-  [Only 1 entity](#the-integration-page-shows-only-1-entity) ·
+  [Only 1 or 2 entities](#the-integration-page-shows-only-1-or-2-entities) ·
   [Entities vanish on a drop](#entities-disappear-when-the-link-drops) ·
   [`_2` duplicates](#duplicate-entities-ending-in-_2) ·
   [Cannot delete or edit](#this-entity-does-not-have-a-unique-id-or-you-can-only-delete-0-of-the-1-entities) ·
@@ -182,11 +182,15 @@ filters only decide what the main instance shows: chatty sensors (power, signal,
 what passes the filter, and only what changed. Exclude chatty sensors (Never → `sensor.*_power`, `sensor.*_signal`),
 or list only what you need under Only. `filtered_by_remote: true` in the diagnostics confirms it.
 
+From 4.8, the **Data received** sensor of each remote shows what the link brings in, and the diagnostics split it
+between messages and camera images. If the images weigh most, set "Seconds between camera images" in the options.
+More in [Data usage](filtering.md#data-usage-on-a-metered-link).
+
 ## Entities
 
-### The integration page shows only 1 entity
+### The integration page shows only 1 or 2 entities
 
-That is the connection sensor. Relayed entities are not attached to the entry: find them in Settings → Entities,
+Those are the link's own sensors: connection, and from 4.8 data received. Relayed entities are not attached to the entry: find them in Settings → Entities,
 filtered on Remote Home-Assistant or searched by their prefix.
 
 ### Entities disappear when the link drops
@@ -289,6 +293,7 @@ remote, through the link, only while someone looks at them; nothing extra goes o
 - Data: each image costs what the remote's snapshot weighs (often 20 to 300 kB). A dashboard card refreshes every
   10 seconds while open; a live view pulls one image per second, so a wall tablet left on a live view uses the link
   all day. On a metered link, use a picture card rather than a live view, and prefer a camera's low-resolution entity.
+  From 4.8, "Seconds between camera images" in the options sets how often a camera may ask the remote for an image.
   To stop the images altogether, add `camera` to "Exclude domains" in the options: the cameras are then not relayed.
 - `camera.turn_on`, `turn_off` and motion detection go to the remote camera.
 - Changed in 4.7: `camera.snapshot` now saves the image on the main instance, not on the remote's disk.
