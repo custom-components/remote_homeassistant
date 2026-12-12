@@ -17,7 +17,7 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
   [Frozen states](#states-stop-updating-while-the-link-shows-connected) ·
   [Data usage](#the-link-uses-a-lot-of-mobile-data)
 - Entities:
-  [Only 1 entity](#the-integration-page-shows-only-1-entity) ·
+  [Only 1 or 2 entities](#the-integration-page-shows-only-1-or-2-entities) ·
   [Entities vanish on a drop](#entities-disappear-when-the-link-drops) ·
   [`_2` duplicates](#duplicate-entities-ending-in-_2) ·
   [Cannot delete or edit](#this-entity-does-not-have-a-unique-id-or-you-can-only-delete-0-of-the-1-entities) ·
@@ -26,7 +26,8 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 - Actions:
   [Action not found](#action-not-found-on-a-relayed-entity) ·
   [Actions without entity](#actions-that-do-not-target-an-entity) ·
-  [service_description_cache](#keyerror-service_description_cache)
+  [service_description_cache](#keyerror-service_description_cache) ·
+  [Action did nothing](#an-action-did-nothing-on-the-remote)
 - [Cameras and pictures](#cameras-show-no-image-pictures-are-blank)
 
 ## Collect information
@@ -50,7 +51,9 @@ and your prefixes are left out. The file can also be downloaded for an entry tha
 
 ### Invalid credentials
 
-**You see:** `Invalid credentials` when adding the remote. On the main instance, `failed to fetch instance info` with
+**You see:** `Invalid credentials` when adding the remote. From 4.8, a remote that refuses its token shows
+`auth_invalid` on the connection sensor and Home Assistant asks for a new token under Settings → Devices & services;
+the main instance stops trying, so that the remote does not ban it. Before 4.8: `failed to fetch instance info` with
 `InvalidAuth` every 10 seconds. On the remote, `Login attempt or request with invalid authentication from …
 Requested URL: '/api/remote_homeassistant/discovery'`.
 
@@ -58,8 +61,9 @@ Requested URL: '/api/remote_homeassistant/discovery'`.
 token is not always the cause. From 4.7 the diagnostics history shows the HTTP code (`InvalidAuth: HTTP 401`).
 
 - **401, token:** the token is wrong, revoked, or was copied with a space. On the remote, create a new token (your
-  profile → Security → Long-lived access tokens), then remove the remote on the main instance and add it again.
-  Relayed entities keep their IDs. Older Home Assistant versions (2024.12 for one) do not restore the ID of an entity
+  profile → Security → Long-lived access tokens). From 4.8, paste it where Home Assistant asks for it, or ⋮ next to the
+  remote → Reconfigure: entities and options are kept. Before 4.8, remove the remote on the main instance and add it
+  again. Relayed entities keep their IDs. Older Home Assistant versions (2024.12 for one) do not restore the ID of an entity
   removed with its entry: there, the connection sensor of an install upgraded from 4.6 comes back as
   `sensor.garage_connection`, and a camera you renamed under its default ID. Check the automations that use them.
 - **401, local-only user:** the token's user has "Can only log in from the local network" turned on, and the main
@@ -124,11 +128,12 @@ stays disconnected rather than mix up two instances.
 
 **You see:** `websocket connection had an error`, then `please consider increasing message size with max_message_size`.
 
-**Why:** at each connection the remote sends all its states in one message, whatever your filters (they apply on the
-main instance). On large installations this message exceeds the limit (16 MB by default, 4 MB in old versions).
+**Why:** at each connection the remote sends all its states in one message. From 4.8 with a remote on Home Assistant
+2024.9 or later, only those your filters keep; before, all of them. On large installations this message exceeds the
+limit (16 MB by default, 4 MB in old versions).
 
-**Fix:** in YAML, set `max_message_size: 33554432` (32 MB). With the UI, the value is asked when adding the remote:
-remove it and add it again with a larger value.
+**Fix:** with a remote on 2024.9 or later, relay less (Only, Never). Otherwise, in YAML, set `max_message_size: 33554432` (32 MB). With the UI, ⋮ next to the remote → Reconfigure, and
+enter a larger value: entities and options are kept.
 
 ## The link is unstable
 
@@ -137,19 +142,22 @@ remove it and add it again with a larger value.
 **You see:** `Setup timed out for bootstrap waiting on … remote_homeassistant …` or `Something is blocking Home
 Assistant from wrapping up the start up phase`.
 
-**Why:** a known bug ([#383](https://github.com/custom-components/remote_homeassistant/issues/383)): startup waits
+**Why:** before 4.8 ([#383](https://github.com/custom-components/remote_homeassistant/issues/383)), startup waited
 for the connection, which retries until the remote answers. Home Assistant moves on after its own timeout.
 
-**Fix:** a fix is in progress. Meanwhile, if a remote will stay offline, disable its entry (⋮ → Disable).
+**Fix:** update to 4.8: the link connects in the background. Before, if a remote will stay offline, disable its entry
+(⋮ → Disable).
 
 ### The link drops often, or "heartbeat failed"
 
-**Why:** the main instance pings the remote every 20 seconds and closes the link when no answer comes within
-5 seconds. On 4G, Wi-Fi bridges or busy VPNs this happens; the link then reconnects by itself, and relayed entities
-disappear meanwhile ([see below](#entities-disappear-when-the-link-drops)). The diagnostics history lists each drop
-with its reason.
+**Why:** before 4.8, the main instance pinged the remote every 20 seconds and closed the link when no answer came
+within 5 seconds. On 4G, Wi-Fi bridges or busy VPNs this happens; the link then reconnects by itself, and relayed
+entities disappear meanwhile ([see below](#entities-disappear-when-the-link-drops)). From 4.8 the ping goes out after
+30 seconds without traffic and waits 15 seconds for the answer: a dead link is seen within 45 seconds, a slow one is
+kept. The diagnostics count the drops (`heartbeat_timeout`, `disconnected`) and the history lists each with its reason.
 
-**Fix:** if the drops are short and only the messages bother you, hide the warnings:
+**Fix:** update to 4.8. From 4.8 an outage writes one line at info level when it starts and one when the link is
+back. Before, if the drops are short and only the messages bother you, hide the warnings:
 ```yaml
 logger:
   logs:
@@ -158,28 +166,42 @@ logger:
 
 ### States stop updating while the link shows connected
 
-**Fix:** reload the entry (⋮ → Reload), then open a bug report with the diagnostics file, downloaded before the reload
+**Why:** before 4.8, one message the integration could not handle, or a connection attempt that timed out, stopped the
+link for good ([#215](https://github.com/custom-components/remote_homeassistant/issues/215)). From 4.8 such a
+message is skipped (`message_ignored` in the diagnostics) and every failure is retried.
+
+**Fix:** update to 4.8. Before, reload the entry (⋮ → Reload), then open a bug report with the diagnostics file, downloaded before the reload
 if you can.
 
 ### The link uses a lot of mobile data
 
-**Why:** the remote sends every state change; filters only decide what the main instance shows. Chatty sensors (power,
-signal, uptime) cost data even when excluded. No setting reduces this yet
-([#343](https://github.com/custom-components/remote_homeassistant/issues/343)).
+**Why:** before 4.8, or with a remote older than Home Assistant 2024.9, the remote sends every state change and the
+filters only decide what the main instance shows: chatty sensors (power, signal, uptime) cost data even when excluded.
+
+**Fix:** update the main instance to 4.8 and the remote to Home Assistant 2024.9 or later: the remote then sends only
+what passes the filter, and only what changed. Exclude chatty sensors (Never → `sensor.*_power`, `sensor.*_signal`),
+or list only what you need under Only. `filtered_by_remote: true` in the diagnostics confirms it.
+
+From 4.8, the **Data received** sensor of each remote shows what the link brings in, and the diagnostics split it
+between messages and camera images. If the images weigh most, set "Seconds between camera images" in the options.
+More in [Data usage](filtering.md#data-usage-on-a-metered-link).
 
 ## Entities
 
-### The integration page shows only 1 entity
+### The integration page shows only 1 or 2 entities
 
-That is the connection sensor. Relayed entities are not attached to the entry: find them in Settings → Entities,
+Those are the link's own sensors: connection, and from 4.8 data received. Relayed entities are not attached to the entry: find them in Settings → Entities,
 filtered on Remote Home-Assistant or searched by their prefix.
 
 ### Entities disappear when the link drops
 
-**Why:** on a drop, every relayed entity is removed, then created again when the link comes back. Triggers on
-`unavailable` never fire, and other state triggers can fire when the entities come back.
+**Why:** before 4.8, on a drop, every relayed entity is removed, then created again when the link comes back.
+Triggers on `unavailable` never fire, and other state triggers can fire when the entities come back. From 4.8 they
+stay, `unavailable` with their attributes, and come back to their state when the link is up again; only those removed
+on the remote meanwhile go away.
 
-**Fix:** in automations that use relayed entities, add a condition on the connection sensor being `connected`. To be
+**Fix:** with 4.8, a trigger without `from`/`to` (any change) now fires on the drop (to `unavailable`) and on the
+return: add `not_from: unavailable` and `not_to: unavailable` where that matters. Before 4.8, in automations that use relayed entities, add a condition on the connection sensor being `connected`. To be
 alerted of a drop, trigger on the connection sensor leaving `connected`. Its states are `connecting`, `connected`,
 `reconnecting`, `disconnected`, `auth_invalid` and `auth_required`.
 
@@ -243,15 +265,22 @@ domain (lock, cover, alarm_control_panel…) is not loaded on the main instance,
 ### Actions that do not target an entity
 
 Actions such as `hdmi_cec.volume`, or a script that lives on the remote, have no relayed entity to follow. Set up a
-[proxy service](../README.md#proxy-services).
+[proxy action](configuration.md#proxy-actions).
 
 ### KeyError: 'service_description_cache'
 
-**Why:** a known bug ([#190](https://github.com/custom-components/remote_homeassistant/issues/190)): with proxy
+**Why:** before 4.8 ([#190](https://github.com/custom-components/remote_homeassistant/issues/190)): with proxy
 services, the integration expects a cache that Home Assistant only creates once something needs action descriptions
 (a script, the action list).
 
-**Fix:** open Developer tools → Actions once, then reload the entry (⋮ → Reload).
+**Fix:** update to 4.8. Before, open Developer tools → Actions once, then reload the entry (⋮ → Reload).
+
+### An action did nothing on the remote
+
+**From 4.8** the log says why: `remote 4F2K9Q refused light.turn_on for light.desk: …` when the remote refused it
+(an admin-only action with a non-admin token, a device that is offline), or `… was not sent to remote 4F2K9Q` when the
+link was down. Actions are not kept for later: a gate or a heater acting hours after the call would be worse. Proxy
+actions fail at once with the reason, so the automation that called them stops there.
 
 ## Cameras show no image, pictures are blank
 
@@ -264,6 +293,7 @@ remote, through the link, only while someone looks at them; nothing extra goes o
 - Data: each image costs what the remote's snapshot weighs (often 20 to 300 kB). A dashboard card refreshes every
   10 seconds while open; a live view pulls one image per second, so a wall tablet left on a live view uses the link
   all day. On a metered link, use a picture card rather than a live view, and prefer a camera's low-resolution entity.
+  From 4.8, "Seconds between camera images" in the options sets how often a camera may ask the remote for an image.
   To stop the images altogether, add `camera` to "Exclude domains" in the options: the cameras are then not relayed.
 - `camera.turn_on`, `turn_off` and motion detection go to the remote camera.
 - Changed in 4.7: `camera.snapshot` now saves the image on the main instance, not on the remote's disk.

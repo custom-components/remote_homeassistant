@@ -1,0 +1,1112 @@
+"""The websocket link to a remote instance, and the states it relays."""
+from __future__ import annotations
+import asyncio
+from typing import Optional
+import copy
+import fnmatch
+import ipaddress
+import logging
+import re
+import traceback
+from collections import Counter, deque
+from contextlib import suppress
+
+import aiohttp
+import yarl
+from aiohttp import ClientWebSocketResponse
+import homeassistant.components.websocket_api.auth as api
+try:
+    from homeassistant.core_config import DATA_CUSTOMIZE
+except (ModuleNotFoundError, ImportError):
+    # hass 2024.10 or older
+    from homeassistant.config import DATA_CUSTOMIZE
+from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
+                                 CONF_ENTITY_ID, CONF_HOST, CONF_PORT,
+                                 CONF_UNIT_OF_MEASUREMENT, CONF_VERIFY_SSL,
+                                 EVENT_CALL_SERVICE, EVENT_HOMEASSISTANT_STOP,
+                                 EVENT_STATE_CHANGED, STATE_UNAVAILABLE)
+from homeassistant.config_entries import SOURCE_IMPORT
+from homeassistant.core import Context, EventOrigin, callback, split_entity_id, valid_entity_id
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
+
+from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
+                    CONF_FILTER, CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
+                    DEFAULT_MAX_MSG_SIZE, DOMAIN, LIST_TIMEOUT, SERVICE_CALL_LIMIT)
+from .entity_filter import NOWHERE, EntityFilter, placement
+from .proxy_services import ProxyServices
+from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info
+
+_LOGGER = logging.getLogger(__name__)
+
+STATE_INIT = "initializing"
+STATE_CONNECTING = "connecting"
+STATE_CONNECTED = "connected"
+STATE_AUTH_INVALID = "auth_invalid"
+STATE_AUTH_REQUIRED = "auth_required"
+STATE_RECONNECTING = "reconnecting"
+STATE_DISCONNECTED = "disconnected"
+
+RETRY_DELAY = 10
+# aiohttp pings the remote this often when nothing came in, and closes the link when the pong
+# does not come back within half of it: a silent link is seen in 45 s. Slow links (4G) answer
+# late, the 5 s of 4.6 cut them about ten times a day.
+HEARTBEAT = 30
+CALL_TIMEOUT = 30  # an answer to a command
+_LINK_ERRORS = (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError)  # the remote's, not a bug
+REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
+REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
+
+
+class _LinkError(Exception):
+    """An expected failure of one connection attempt: retried."""
+
+    def __init__(self, event, detail, message):
+        super().__init__(message)
+        self.event = event
+        self.detail = detail
+
+
+class NoAnswer(HomeAssistantError):
+    """Sent, but the remote did not answer in time: the action may still be running there."""
+
+
+class _AuthFailed(Exception):
+    """The remote refuses the token: more attempts could get this instance banned by the remote."""
+
+INTERNALLY_USED_EVENTS = [EVENT_STATE_CHANGED]
+
+_IP_CANDIDATE = re.compile(r"(?<![^\W_])[0-9A-Fa-f:.]{3,}(?![^\W_])")  # not inside a word ("routines::certificate"), but after "_": host_10.0.0.1
+_URL_HOST = re.compile(r"(?<=://)[\w.-]+")  # aiohttp follows redirects: the URL in an error can be another name
+_IP_IN_ID = re.compile(r"(?<![A-Za-z0-9])\d{1,3}(?:_\d{1,3}){3}(?![A-Za-z0-9])")  # binary_sensor.192_168_1_10
+
+
+def describe_error(err, host, _seen=frozenset()):
+    """An error as text for logs and diagnostics, without the remote's address.
+
+    Users paste these lines in public issues. Called from error handlers of the
+    connection loop: it must never raise.
+    """
+    if isinstance(err, BaseException):
+        try:
+            message = str(err)
+        except Exception:  # pylint: disable=broad-except
+            message = ""  # some aiohttp errors cannot print themselves
+        text = f"{type(err).__name__}: {message}" if message else type(err).__name__
+        seen = _seen | {id(err)}  # a cause chain can loop
+        cause = err.__cause__
+        if cause is not None and id(cause) not in seen and (cause := describe_error(cause, None, seen)) not in text:
+            text += f" ({cause})"  # CannotConnect alone says neither DNS, refusal nor timeout
+    else:
+        text = str(err)
+    if host:
+        names = {host}
+        with suppress(UnicodeError):
+            names.add(host.encode("idna").decode())
+        with suppress(UnicodeError, ValueError):
+            names.add(yarl.URL.build(scheme="http", host=host).raw_host)  # the spelling aiohttp writes
+        for name in names:
+            if "." in name:  # with its subdomains: login.ha.example.org
+                pattern = rf"(?<![\w.-])(?:[\w-]+\.)*{re.escape(name)}(?![\w-])"
+            elif re.search(r"[-\d]", name):  # nas-dupont, ha2: no word of a sentence
+                pattern = rf"(?<![\w.-]){re.escape(name)}(?![\w-])"
+            else:  # a plain name is also a word ("Server disconnected"): only where a host stands
+                bare = re.escape(name)
+                pattern = rf"(?<![\w.-]){bare}(?=:\d)|(?<=://){bare}(?![\w-])|(?<=['\"]){bare}(?=['\"])"
+            text = re.sub(pattern, "<host>", text, flags=re.IGNORECASE)
+    text = _URL_HOST.sub("<host>", text)
+
+    def _hide(match):
+        candidate = match.group()
+        for value in (candidate, candidate.rstrip("."), candidate.rsplit(":", 1)[0]):
+            if _is_ip(value):
+                return "<ip>" + candidate[len(value):]
+        return candidate
+
+    text = _IP_IN_ID.sub(lambda m: "<ip>" if _is_ip(m.group().replace("_", ".")) else m.group(), text)
+    return _IP_CANDIDATE.sub(_hide, text)
+
+
+def _frames(err):
+    """Where an unexpected error was raised: file, line and code only, no values (they can hold states)."""
+    return "\n" + "".join(traceback.format_tb(err.__traceback__))
+
+
+def _is_ip(value):
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+class RemoteConnection:
+    """A Websocket connection to a remote home-assistant instance."""
+
+    def __init__(self, hass, config_entry):
+        """Initialize the connection."""
+        self._hass = hass
+        self._entry = config_entry
+        self._secure = config_entry.data.get(CONF_SECURE, False)
+        self._verify_ssl = config_entry.data.get(CONF_VERIFY_SSL, False)
+        self._access_token = config_entry.data.get(CONF_ACCESS_TOKEN)
+        self._max_msg_size = config_entry.data.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
+
+        self._entity_filter = EntityFilter(config_entry.options)
+        self._placement = {}  # entity_id -> (labels, area) on the remote, read when a filter uses them
+        self._registry_task = None
+        self._registry_changes = False  # a registry event not read yet
+        self._states_subscribed = False  # a registry refresh before would not know which way to resubscribe
+        self._entities_subscription = None  # None: the remote sends every state_changed (before 2024.9)
+        self._remote_states = {}  # entity_id -> (state, attributes) as the remote has them, to apply its changes
+        self._repairs = set()  # ids of the remote's repairs shown here
+        self._repairs_changes = False  # a change of the remote's repairs not read yet
+        self._repairs_task = None
+
+        self._filter = [
+            {
+                CONF_ENTITY_ID: re.compile(fnmatch.translate(f.get(CONF_ENTITY_ID)))
+                if f.get(CONF_ENTITY_ID)
+                else None,
+                CONF_UNIT_OF_MEASUREMENT: f.get(CONF_UNIT_OF_MEASUREMENT),
+                CONF_ABOVE: f.get(CONF_ABOVE),
+                CONF_BELOW: f.get(CONF_BELOW),
+            }
+            for f in config_entry.options.get(CONF_FILTER, [])
+        ]
+
+        self._subscribe_events = set(
+            config_entry.options.get(CONF_SUBSCRIBE_EVENTS, []) + INTERNALLY_USED_EVENTS
+        )
+        self._entity_prefix = config_entry.options.get(
+            CONF_ENTITY_PREFIX, "")
+        self._entity_friendly_name_prefix = config_entry.options.get(
+            CONF_ENTITY_FRIENDLY_NAME_PREFIX, "")
+
+        self._connection : Optional[ClientWebSocketResponse] = None
+        self._task = None
+        self._failing = False  # an outage is logged once, then at debug level
+        self._unsent_logged = False  # same for the commands it could not send during the outage
+        self._registry_warned = False  # a remote too old for the label and area filters, said once
+        self._is_stopping = False
+        self._entities = set()
+        self._before_outage = {}  # entity_id -> its last state before the outage, for the threshold filters
+        self._all_entity_names = set()
+        self._pending = {}  # message id -> future of its answer
+        self._on_answer = {}  # message id -> applies its result before the next message is handled
+        self._subscriptions = {}  # message id -> handler of the events of a subscription
+        self._remove_listener = None
+        self._remove_stop_listener = None
+        self.proxy_services = ProxyServices(hass, config_entry, self)
+        self.cameras = {}  # remote entity_id -> RemoteCamera
+        self.add_cameras = None  # set by the camera platform; None: cameras stay plain states
+
+        # Logs name the remote by this, not by its title (its location name) or address.
+        self.log_name = f"remote {config_entry.entry_id[-6:]}"
+        # Read by the diagnostics: the last link events, with their reason.
+        self.state = None
+        self.remote_info = None
+        self.remote_info_time = None
+        self.history = deque(maxlen=20)
+        self.event_counts = Counter()
+        # What came through the link since it started: the remote's messages, and the camera images asked of it.
+        self.bytes_received = Counter()
+
+        self.set_connection_state(STATE_CONNECTING)
+
+        self.__id = 1
+
+    def _prefixed_entity_id(self, entity_id):
+        if self._entity_prefix:
+            domain, object_id = split_entity_id(entity_id)
+            object_id = self._entity_prefix + object_id
+            entity_id = domain + "." + object_id
+            return entity_id
+        return entity_id
+
+    def _prefixed_entity_friendly_name(self, entity_friendly_name):
+        if (self._entity_friendly_name_prefix
+            and entity_friendly_name.startswith(self._entity_friendly_name_prefix)
+            == False):
+            entity_friendly_name = (self._entity_friendly_name_prefix + 
+                                    entity_friendly_name)
+            return entity_friendly_name
+        return entity_friendly_name
+
+    def _full_picture_url(self, url):
+        # Somehow the icon url can be an array of urls, in that case use the first in the array
+        if isinstance(url, list):
+            url = url[0] if url else None
+        if not isinstance(url, str):
+            return url  # None (#315) or anything else: keep as is
+
+        if re.match(r"^https?://", url):
+            return url
+        # The remote's brand icons need its own short-lived token (403): the main instance serves the same ones (#425)
+        if url.startswith("/api/brands/"):
+            return url
+
+        baseURL = "%s://%s:%s" % (
+            "https" if self._secure else "http",
+            self._entry.data[CONF_HOST],
+            self._entry.data[CONF_PORT],
+        )
+        if url.startswith(baseURL):
+            return url
+        
+        url = baseURL + url
+        return url
+ 
+    async def async_fetch(self, path, params=None):
+        """GET path from the remote instance with the link's token: (body, content type), (None, None) if it fails."""
+        session = async_get_clientsession(self._hass, self._verify_ssl)
+        try:
+            async with asyncio.timeout(10):
+                response = await session.get(
+                    self._full_picture_url(path),
+                    params=params,
+                    headers={"Authorization": f"Bearer {self._access_token}"},
+                )
+                response.raise_for_status()
+                body = await response.read()
+                self.bytes_received["camera_images"] += len(body)
+                return body, response.content_type
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug("could not fetch %s from %s: %s", path, self.log_name, self._describe(err))
+            return None, None
+
+    async def async_call_service(self, domain, service, entity_id):
+        """Call a service on the remote instance for one of its entities; raise its refusal."""
+        message = await self.call("call_service", timeout=SERVICE_CALL_LIMIT, domain=domain, service=service,
+                                  service_data={"entity_id": entity_id})
+        if not message.get("success", True):
+            raise HomeAssistantError((message.get("error") or {}).get("message") or "refused by the remote")
+
+    @callback
+    def _update_camera(self, remote_entity_id, entity_id, unique_id, state, attr):
+        """Relay a remote camera as a local camera entity."""
+        camera = self.cameras.get(remote_entity_id)
+        if camera is None:
+            from .camera import RemoteCamera  # loaded: the platform is set up before the link
+
+            self._keep_camera_id(entity_id, unique_id)
+            camera = self.cameras[remote_entity_id] = RemoteCamera(self, remote_entity_id, unique_id)
+            camera.async_update_from_remote(state, attr)
+            self.add_cameras([camera])
+            return
+        camera.async_update_from_remote(state, attr)
+
+    @callback
+    def _keep_camera_id(self, entity_id, unique_id):
+        """Keep the id 4.6 wrote the camera state to, even when its registry entry says `_2`."""
+        registry = er.async_get(self._hass)
+        registered_id = registry.async_get_entity_id("camera", DOMAIN, unique_id)
+        if registered_id in (None, entity_id) or registry.async_get(registered_id).config_entry_id is not None:
+            return  # new, already right, or set up by 4.7 (where the user may have renamed it)
+        try:
+            registry.async_update_entity(registered_id, new_entity_id=entity_id)
+            return
+        except ValueError:
+            pass
+        holder = registry.async_get(entity_id)
+        state = self._hass.states.get(entity_id)
+        if (holder is not None and holder.platform == DOMAIN and holder.config_entry_id is None
+                and (state is None or state.attributes.get("restored"))):
+            # Left by an older registration of this remote (reinstalled since: new instance ID); 4.6 wrote here.
+            registry.async_remove(entity_id)
+            with suppress(ValueError):
+                registry.async_update_entity(registered_id, new_entity_id=entity_id)
+                return
+        _LOGGER.warning(
+            "%s: camera shown as %s, because %s belongs to another entity",
+            self.log_name, self._describe(registered_id), self._describe(entity_id),
+        )
+
+    def set_connection_state(self, state):
+        """Change current connection state."""
+        self.state = state
+        signal = f"remote_homeassistant_{self._entry.unique_id}"
+        async_dispatcher_send(self._hass, signal, state)
+
+    def _describe(self, err):
+        return describe_error(err, self._entry.data[CONF_HOST])
+
+    def _note(self, event, detail=None):
+        """Remember a link event for the diagnostics."""
+        item = {"time": dt_util.utcnow().isoformat(timespec="seconds"), "event": event}
+        if detail is not None:
+            item["detail"] = self._describe(detail)
+        self.event_counts[event] += 1
+        last = self.history[-1] if self.history else {}
+        if (last.get("event"), last.get("detail")) == (event, item.get("detail")):
+            return  # the same failure at each retry: keep the room for what came before
+        self.history.append(item)
+
+    @callback
+    def _get_url(self):
+        """Get url to connect to."""
+        return "%s://%s:%s/api/websocket" % (
+            "wss" if self._secure else "ws",
+            self._entry.data[CONF_HOST],
+            self._entry.data[CONF_PORT],
+        )
+
+    @callback
+    def async_start(self):
+        """Run the link in the background: a remote that is down must not delay Home Assistant's start."""
+
+        async def _async_stop_handler(event):
+            """Stop when Home Assistant is shutting down."""
+            self._remove_stop_listener = None  # fired: the bus already dropped it
+            await self.async_stop()
+
+        self._remove_listener = self._hass.bus.async_listen(EVENT_CALL_SERVICE, self._forward_call)
+        self._remove_stop_listener = self._hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_handler)
+        self._task = self._entry.async_create_background_task(
+            self._hass, self._run(), f"{DOMAIN} link to {self.log_name}"
+        )
+
+    async def async_stop(self):
+        """Close the link for good: the entry is unloaded, or Home Assistant stops."""
+        self._is_stopping = True
+        if self._remove_stop_listener is not None:
+            self._remove_stop_listener()
+            self._remove_stop_listener = None
+        if self._remove_listener is not None:
+            self._remove_listener()
+            self._remove_listener = None
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.wait([self._task])  # unlike awaiting it, keeps a cancellation of the caller
+            self._task = None
+        for entity in self._entities:
+            self._hass.states.async_remove(entity)
+        self._entities = set()
+        self._show_repairs([], {})
+        await self.proxy_services.unload()
+
+    async def _run(self):
+        """Keep the link up until the entry is unloaded or the remote refuses the token."""
+        while True:
+            try:
+                event, reason = "disconnected", await self._session()
+                message = "link to %s lost: %s"
+            except _AuthFailed:
+                return
+            except _LinkError as err:
+                event, reason, message = err.event, err.detail, str(err)
+            except Exception as err:  # pylint: disable=broad-except
+                # A bug here must not end the link for good: nobody is on site to restart.
+                event, reason, message = "error", err, "unexpected error on the link to %s: %s"
+                if not self._failing:
+                    _LOGGER.error("unexpected error on the link to %s: %s%s", self.log_name, self._describe(err), _frames(err))
+            previous = self.history[-1]["event"] if self.history else None
+            self._note(event, reason)
+            # Once per outage, at info level (quality scale rule); a warning when the user must act, even
+            # in an outage that began otherwise (the remote rebooted, then another one got its address).
+            if event == "wrong_instance" and previous != "wrong_instance":
+                log = _LOGGER.warning
+            elif self._failing:
+                log = _LOGGER.debug
+            else:
+                log = _LOGGER.info
+            log(message + ("" if self._failing else f"; retrying every {RETRY_DELAY} seconds"),
+                self.log_name, self._describe(reason))
+            self._failing = True
+            self.set_connection_state(STATE_RECONNECTING)
+            await asyncio.sleep(RETRY_DELAY)
+
+    async def _session(self):
+        """One connection, from the discovery to the moment the link closes. Returns why it closed."""
+        try:
+            # A frozen remote (TCP accepted, no answer) would hold each attempt for aiohttp's 5 minutes.
+            async with asyncio.timeout(CALL_TIMEOUT):
+                info = await async_get_discovery_info(
+                    self._hass,
+                    self._entry.data[CONF_HOST],
+                    self._entry.data[CONF_PORT],
+                    self._secure,
+                    self._access_token,
+                    self._verify_ssl,
+                )
+        except InvalidAuth as err:
+            if str(err) == "HTTP 401":
+                self._auth_failed(STATE_AUTH_INVALID, "auth_invalid")
+            raise _LinkError("discovery_failed", err, "failed to fetch instance info from %s: %s") from err
+        except UnsupportedVersion as err:
+            raise _LinkError(
+                "discovery_failed", err, "%s: unsupported version, at least 0.111 is required (%s)"
+            ) from err
+        except (OSError, TimeoutError) as err:
+            raise _LinkError("discovery_failed", err, "failed to connect to %s: %s") from err
+        except (aiohttp.ClientError, HomeAssistantError, ValueError) as err:
+            # ValueError: a body that is not JSON (a proxy's error page)
+            raise _LinkError("discovery_failed", err, "failed to fetch instance info from %s: %s") from err
+
+        if info["uuid"] != self._entry.unique_id:
+            raise _LinkError(
+                "wrong_instance", None, "instance id not matching: another Home Assistant answers for %s%.0s"
+            )
+        self.remote_info = info
+        self.remote_info_time = dt_util.utcnow().isoformat(timespec="seconds")
+
+        session = async_get_clientsession(self._hass, self._verify_ssl)
+        _LOGGER.debug("Connecting to %s", self.log_name)
+        try:
+            async with asyncio.timeout(CALL_TIMEOUT):
+                connection = await session.ws_connect(
+                    self._get_url(), max_msg_size=self._max_msg_size, heartbeat=HEARTBEAT
+                )
+        except (aiohttp.ClientError, OSError, TimeoutError) as err:
+            raise _LinkError("connect_failed", err, "could not connect to %s: %s") from err
+
+        init = None
+        try:
+            await self._authenticate(connection)
+            self._connection = connection
+            self._note("connected")
+            dr.async_get(self._hass).async_get_or_create(
+                config_entry_id=self._entry.entry_id,
+                identifiers={(DOMAIN, f"remote_{self._entry.unique_id}")},  # named by the sensor, after the entry title
+                manufacturer="Home Assistant",
+                model=info.get("installation_type"),
+                sw_version=info.get("ha_version"),
+            )
+            # Beside the receive loop: it waits for answers that loop hands out.
+            init = self._entry.async_create_background_task(self._hass, self._init(), f"{DOMAIN} states of {self.log_name}")
+            return await self._receive(connection)
+        finally:
+            for task in (init, self._registry_task):
+                if task is not None:
+                    task.cancel()
+            was_connected = self._connection is not None
+            self._connection = None
+            self._subscriptions = {}
+            for future in self._pending.values():
+                if not future.done():
+                    future.set_exception(ConnectionError("the link closed"))
+            self._pending = {}
+            self._on_answer = {}
+            with suppress(Exception):
+                await connection.close()
+            if was_connected:
+                self._lost()
+
+    async def _authenticate(self, connection):
+        try:
+            message = await connection.receive_json(timeout=CALL_TIMEOUT)
+            if message["type"] == api.TYPE_AUTH_REQUIRED:
+                if not self._access_token:
+                    self._auth_failed(STATE_AUTH_REQUIRED, "auth_required")
+                await connection.send_json({"type": api.TYPE_AUTH, "access_token": self._access_token})
+                message = await connection.receive_json(timeout=CALL_TIMEOUT)
+        except (aiohttp.ClientError, OSError, TimeoutError, TypeError, ValueError, KeyError) as err:
+            raise _LinkError("connect_failed", err, "could not log in to %s: %s") from err
+        if message.get("type") == api.TYPE_AUTH_INVALID:
+            self._auth_failed(STATE_AUTH_INVALID, "auth_invalid")
+        if message.get("type") != api.TYPE_AUTH_OK:
+            raise _LinkError("connect_failed", f"unexpected answer: {message.get('type')}", "could not log in to %s: %s")
+
+    def _auth_failed(self, state, event):
+        """Stop: more attempts could get this instance banned by the remote, and only the user can fix it."""
+        self._note(event)
+        self.set_connection_state(state)
+        if self._entry.source == SOURCE_IMPORT:
+            # The reload action only reloads a YAML remote whose configuration changed.
+            _LOGGER.error("%s refuses the access token: fix it in configuration.yaml, then call "
+                          "remote_homeassistant.reload; if the fix was on the remote (same token), reload the "
+                          "entry: Settings > Devices & services, ⋮ next to the remote > Reload", self.log_name)
+        else:
+            _LOGGER.error("%s refuses the access token: enter a new one under Settings > Devices & services",
+                          self.log_name)
+            self._entry.async_start_reauth(self._hass)
+        raise _AuthFailed
+
+    async def _receive(self, connection):
+        """Hand out the messages of the remote until the link closes. Returns why it closed."""
+        while True:
+            data = await connection.receive()
+
+            if data.type in (
+                aiohttp.WSMsgType.CLOSE,
+                aiohttp.WSMsgType.CLOSED,
+                aiohttp.WSMsgType.CLOSING,
+            ):
+                return f"{data.type.name.lower()}, code {connection.close_code}"
+
+            if data.type == aiohttp.WSMsgType.ERROR:
+                if isinstance(data.data, aiohttp.ServerTimeoutError):
+                    self._note("heartbeat_timeout")
+                if getattr(data.data, "code", None) == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
+                    _LOGGER.error(f"please consider increasing message size with `{CONF_MAX_MSG_SIZE}`")
+                return data.data
+
+            if data.type != aiohttp.WSMsgType.TEXT:
+                continue
+            # The client asks for no compression: this is what the link carried, headers and TLS aside.
+            self.bytes_received["messages"] += len(data.data.encode())
+
+            try:
+                message = data.json()
+                if _LOGGER.isEnabledFor(logging.DEBUG):  # can be turned on while connected
+                    # Type and entity only: states hold locations, codes and other private data.
+                    event = message.get("event") or {}
+                    if "event_type" in event or message.get("type") != "event":
+                        kind, entities = event.get("event_type", ""), (event.get("data") or {}).get("entity_id", "")
+                    else:  # subscribe_entities: the first event adds them all, keep it to a count
+                        kind = f"states +{len(event.get('a', {}))}"
+                        entities = " ".join([*event.get("c", {}), *event.get("r", ())])
+                    _LOGGER.debug("received %s %s %s", message.get("type"), kind, describe_error(entities, None))
+                    if message.get("success") is False:
+                        _LOGGER.debug("refused: %s", describe_error((message.get("error") or {}).get("message", ""), None))
+                future = self._pending.pop(message.get("id"), None)
+                on_answer = self._on_answer.pop(message.get("id"), None)
+                if future is not None:
+                    if not future.done():
+                        try:
+                            if on_answer is not None and message.get("success", True):
+                                on_answer(message["result"])
+                        except Exception as err:  # pylint: disable=broad-except
+                            future.set_exception(err)
+                        else:
+                            future.set_result(message)
+                elif (handler := self._subscriptions.get(message.get("id"))) is not None:
+                    handler(message)
+            except Exception as err:  # pylint: disable=broad-except
+                # One message we cannot handle must not cost the link.
+                self._note("message_ignored", err)
+                _LOGGER.warning("%s: ignored a message it could not handle: %s", self.log_name, self._describe(err))
+
+    def _next_id(self):
+        _id = self.__id
+        self.__id += 1
+        return _id
+
+    async def call(self, message_type, timeout=None, on_answer=None, **extra_args) -> dict:
+        """Send a command to the remote and return its answer.
+
+        on_answer gets the result of a successful answer from the receive loop, in the order of the messages.
+        Raises HomeAssistantError at once when the link is down, or when no answer comes in time.
+        """
+        connection = self._connection
+        if connection is None or connection.closed:
+            raise HomeAssistantError(f"{self.log_name} is not connected")
+
+        _id = self._next_id()
+        future = self._pending[_id] = self._hass.loop.create_future()
+        if on_answer is not None:
+            self._on_answer[_id] = on_answer
+        try:
+            await connection.send_json({"id": _id, "type": message_type, **extra_args})
+            async with asyncio.timeout(timeout or CALL_TIMEOUT):
+                return await future
+        except (aiohttp.ClientError, ConnectionError) as err:
+            raise HomeAssistantError(f"{self.log_name} is not connected: {self._describe(err)}") from err
+        except TimeoutError as err:
+            raise NoAnswer(f"{self.log_name} did not answer") from err
+        finally:
+            self._pending.pop(_id, None)
+            self._on_answer.pop(_id, None)
+
+    async def _subscribe(self, handler, **command):
+        """Send a subscription command, handler then gets its events. Returns its id and the remote's answer."""
+        _id = self._next_id()
+        self._subscriptions[_id] = handler
+        future = self._pending[_id] = self._hass.loop.create_future()
+        try:
+            await self._connection.send_json({"id": _id, **command})
+            async with asyncio.timeout(CALL_TIMEOUT):
+                message = await future
+        finally:
+            self._pending.pop(_id, None)
+        if not message.get("success", True):
+            self._subscriptions.pop(_id, None)
+        return _id, message
+
+    def _error_of(self, message):
+        return self._describe((message.get("error") or {}).get("message", ""))
+
+    async def subscribe(self, handler, event_type):
+        """Have handler called with each event of this type fired on the remote."""
+        _id, message = await self._subscribe(handler, type="subscribe_events", event_type=event_type)
+        if not message.get("success", True):
+            # A token of a non-admin user only gets the events Home Assistant allows to everyone.
+            _LOGGER.warning("%s does not send the %s events: %s", self.log_name, event_type, self._error_of(message))
+
+    @callback
+    def _lost(self):
+        """The link dropped: keep the entities, unavailable with their attributes, until it is back."""
+        if not self._is_stopping:  # unloaded: async_stop removes them
+            for entity_id in self._entities:
+                if (state := self._hass.states.get(entity_id)) is not None:
+                    if state.state != STATE_UNAVAILABLE:  # a failed reconnection must not overwrite it
+                        self._before_outage[entity_id] = state
+                    self._hass.states.async_set(entity_id, STATE_UNAVAILABLE, state.attributes)
+        for camera in self.cameras.values():
+            camera.async_set_unavailable()
+        # A reload or an options save is not a drop, nor a new failure of the same outage: automations watch this state.
+        if not self._is_stopping and not self._failing:
+            self.set_connection_state(STATE_DISCONNECTED)
+
+    async def _forward_call(self, event):
+        """Send a local action to the remote instance.
+
+        The affected entity_id has to originate from that remote instance,
+        otherwise the event is discarded.
+        """
+        event_data = event.data
+        service_data = event_data["service_data"]
+
+        if not service_data:
+            return
+
+        entity_ids = service_data.get("entity_id", None)
+
+        if not entity_ids:
+            return
+
+        if isinstance(entity_ids, str):
+            entity_ids = (entity_ids.lower(),)
+
+        entities = {entity_id.lower() for entity_id in self._entities}
+
+        entity_ids = entities.intersection(entity_ids)
+
+        if not entity_ids:
+            return
+
+        if self._entity_prefix:
+
+            def _remove_prefix(entity_id):
+                domain, object_id = split_entity_id(entity_id)
+                object_id = object_id.replace(self._entity_prefix.lower(), "", 1)
+                return domain + "." + object_id
+
+            entity_ids = {_remove_prefix(entity_id) for entity_id in entity_ids}
+
+        event_data = copy.deepcopy(event_data)
+        event_data["service_data"]["entity_id"] = list(entity_ids)
+
+        # Remove service_call_id parameter - websocket API
+        # doesn't accept that one
+        event_data.pop("service_call_id", None)
+
+        # Not the service data: it can hold alarm codes or messages.
+        action = f"{event_data.get('domain')}.{event_data.get('service')}"
+        targets = describe_error(", ".join(sorted(entity_ids)), None)
+        _LOGGER.debug("forward %s to %s", action, targets)
+
+        try:
+            message = await self.call(event.event_type, **event_data)
+        except NoAnswer:
+            # Sent: the remote answers a call_service when the action ends, a long script answers late.
+            _LOGGER.debug("%s for %s: no answer from %s yet, it may still be running", action, targets, self.log_name)
+            return
+        except HomeAssistantError as err:
+            # Not queued: a command replayed hours later (a gate, a heater) is worse than a lost one.
+            # Once per outage: an automation repeating every minute must not flood the log.
+            log = _LOGGER.debug if self._unsent_logged else _LOGGER.warning
+            self._unsent_logged = True
+            log("%s for %s was not sent to %s: %s", action, targets, self.log_name, self._describe(err))
+            return
+        if not message.get("success", True):
+            _LOGGER.warning(
+                "%s refused %s for %s: %s",
+                self.log_name, action, targets, self._error_of(message),
+            )
+
+    def _relay(self, entity_id, state, attr):
+        """Publish a remote state on this instance, unless a filter leaves it out. Changes attr."""
+        if self._is_stopping:
+            return  # unloaded: the entry's next connection relays it, cameras included
+        remote_entity_id = entity_id
+        self._all_entity_names.add(entity_id)
+
+        if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
+            return
+
+        for f in self._filter:
+            if f[CONF_ENTITY_ID] and not f[CONF_ENTITY_ID].match(entity_id):
+                continue
+            if f[CONF_UNIT_OF_MEASUREMENT]:
+                if CONF_UNIT_OF_MEASUREMENT not in attr:
+                    continue
+                if f[CONF_UNIT_OF_MEASUREMENT] != attr[CONF_UNIT_OF_MEASUREMENT]:
+                    continue
+            try:
+                if f[CONF_BELOW] is not None and float(state) < f[CONF_BELOW]:
+                    _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
+                        "%s: ignoring a state below '%s'",
+                        self.log_name,
+                        f[CONF_BELOW],
+                    )
+                    return
+                if f[CONF_ABOVE] is not None and float(state) > f[CONF_ABOVE]:
+                    _LOGGER.debug(  # not the entity nor its value: logs end up in public issues
+                        "%s: ignoring a state above '%s'",
+                        self.log_name,
+                        f[CONF_ABOVE],
+                    )
+                    return
+            except ValueError:
+                pass
+
+        entity_id = self._prefixed_entity_id(entity_id)
+
+        # Add local unique id
+        domain, object_id = split_entity_id(entity_id)
+        attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
+        raw_friendly_name = attr.get("friendly_name")
+        orig_name = (
+            self._prefixed_entity_friendly_name(raw_friendly_name)
+            if raw_friendly_name
+            else object_id.replace("_", " ").title()
+        )
+        # A camera entity writes its own name, after customize: writing the remote's here too would make
+        # the two alternate at every state change.
+        if remote_entity_id not in self.cameras:
+            er.async_get(self._hass).async_get_or_create(
+                domain=domain,
+                platform='remote_homeassistant',
+                unique_id=attr['unique_id'],
+                suggested_object_id=object_id,
+                original_name=orig_name,
+            )
+
+        # Group members refer to remote IDs; local customizations already use local IDs.
+        # Keep unexpected member values as-is: raising here would drop the link.
+        if domain == "group" and isinstance(attr.get(CONF_ENTITY_ID), list):
+            attr[CONF_ENTITY_ID] = [
+                self._prefixed_entity_id(member) if isinstance(member, str) and valid_entity_id(member) else member
+                for member in attr[CONF_ENTITY_ID]
+            ]
+
+        # Add local customization data
+        if DATA_CUSTOMIZE in self._hass.data:
+            attr.update(self._hass.data[DATA_CUSTOMIZE].get(entity_id))
+
+        for attrId, value in attr.items():
+            if attrId == "friendly_name":
+                attr[attrId] = self._prefixed_entity_friendly_name(value)
+            if attrId == "entity_picture":
+                attr[attrId] = self._full_picture_url(value)
+
+        if domain == "camera" and self.add_cameras is not None:
+            self._update_camera(remote_entity_id, entity_id, attr["unique_id"], state, attr)
+            return
+        self._entities.add(entity_id)
+        self._hass.states.async_set(entity_id, state, attr)
+
+    def _removed(self, entity_id):
+        """The remote removed an entity."""
+        camera = self.cameras.pop(entity_id, None)
+        self._all_entity_names.discard(entity_id)  # the remote's own ID, as _relay adds it
+        entity_id = self._prefixed_entity_id(entity_id)
+        if camera is not None:
+            camera.async_remote_removed()
+        elif entity_id in self._entities:  # else not ours: a filter kept it local, the ID may be a local entity's
+            self._entities.remove(entity_id)
+            self._hass.states.async_remove(entity_id)
+
+    def _fire_event(self, message):
+        """An event of the remote: a state when the remote sends every state_changed, else fired here."""
+        if message["type"] != "event":
+            return
+        event = message["event"]
+        if event["event_type"] == EVENT_STATE_CHANGED:
+            data = event["data"]
+            if not data["new_state"]:
+                self._removed(data["entity_id"])
+            else:
+                self._relay(data["entity_id"], data["new_state"]["state"], data["new_state"]["attributes"])
+            return
+        self._hass.bus.async_fire(
+            event_type=event["event_type"],
+            event_data=event["data"],
+            context=Context(
+                id=event["context"].get("id"),
+                user_id=event["context"].get("user_id"),
+                parent_id=event["context"].get("parent_id"),
+            ),
+            origin=EventOrigin.remote,
+        )
+
+    def _got_states(self, states):
+        """All the states the remote sends, at connection or after a filter changed: relay them, drop the others."""
+        known = self._entities
+        self._entities = set()
+        self._all_entity_names = set()
+        listed = {entity["entity_id"] for entity in states}
+        for gone in [entity_id for entity_id in self.cameras if entity_id not in listed or not self._entity_filter(
+                entity_id, *self._placement.get(entity_id, NOWHERE))]:
+            # removed on the remote during a drop, or left out since by a label or an area: no more images
+            self.cameras.pop(gone).async_remote_removed()
+        for entity in states:
+            try:
+                self._relay(entity["entity_id"], entity["state"], entity["attributes"])
+            except Exception as err:  # pylint: disable=broad-except
+                # one entity we cannot relay must not hide the others
+                _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        # Still listed and let through: a threshold filter that left its current value out keeps its last state,
+        # the one from before the outage rather than unavailable.
+        kept = (known - self._entities) & {
+            self._prefixed_entity_id(entity_id) for entity_id in listed
+            if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
+        }
+        for entity_id in kept:
+            if (state := self._before_outage.get(entity_id)) is not None:
+                self._hass.states.async_set(entity_id, state.state, state.attributes)
+        self._entities |= kept
+        self._before_outage = {}
+        for entity_id in known - self._entities:
+            # kept as unavailable during the outage, gone from the remote (or filtered out) since
+            self._hass.states.async_remove(entity_id)
+
+    def _entities_changed(self, event, first):
+        """An event of subscribe_entities: {"a": added, "c": changed, "r": removed}, states in short keys.
+
+        The first one holds every state that passes the filter. A change only holds what changed: the
+        remote's states are kept here to apply it to.
+        """
+        if first:
+            self._remote_states = {
+                entity_id: (short.get("s"), short.get("a") or {}) for entity_id, short in event.get("a", {}).items()
+            }
+            self._got_states([
+                {"entity_id": entity_id, "state": state, "attributes": dict(attributes)}
+                for entity_id, (state, attributes) in self._remote_states.items()
+            ])
+            return
+        for entity_id, short in event.get("a", {}).items():
+            self._remote_states[entity_id] = (short.get("s"), short.get("a") or {})
+        for entity_id, diff in event.get("c", {}).items():
+            if (known := self._remote_states.get(entity_id)) is None:
+                continue
+            added, removed = diff.get("+", {}), diff.get("-", {}).get("a", ())
+            attributes = {key: value for key, value in known[1].items() if key not in removed}
+            attributes.update(added.get("a", {}))
+            self._remote_states[entity_id] = (added.get("s", known[0]), attributes)
+        for entity_id in (*event.get("a", {}), *event.get("c", {})):
+            if (known := self._remote_states.get(entity_id)) is not None:
+                try:
+                    self._relay(entity_id, known[0], dict(known[1]))
+                except Exception as err:  # pylint: disable=broad-except
+                    _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        for entity_id in event.get("r", ()):
+            self._remote_states.pop(entity_id, None)
+            self._removed(entity_id)
+
+    async def _subscribe_entities(self):
+        """Have the remote send only the states that pass the filter, then only what changes in them.
+
+        Home Assistant 2024.9 or later; False when the remote refuses: it then sends every state_changed,
+        filtered here.
+        """
+        first = True
+
+        def handler(message):  # its result went to _subscribe: only events come here
+            nonlocal first
+            was_first, first = first, False
+            self._entities_changed(message["event"], was_first)
+
+        _id, message = await self._subscribe(
+            handler, type="subscribe_entities", **self._entity_filter.remote_filter(self._placement)
+        )
+        if not message.get("success", True):
+            _LOGGER.debug("%s does not filter the states it sends: %s", self.log_name, self._error_of(message))
+            return False
+        self._entities_subscription = _id
+        return True
+
+    async def _read_states(self, on_answer=None):
+        """Every state of the remote, filtered here: the way of a remote before 2024.9, and the options form's.
+
+        on_answer gets them in the order of the messages: the state_changed events after the list must win.
+        """
+        states = await self.call("get_states", timeout=LIST_TIMEOUT, on_answer=on_answer)
+        if not states.get("success", True):
+            raise HomeAssistantError(f"get_states refused: {self._error_of(states)}")
+        return states["result"]
+
+    async def _read_placement(self):
+        """Labels and area of the remote entities, for the filters that use them."""
+        entities = await self.call("config/entity_registry/list_for_display", timeout=LIST_TIMEOUT)
+        devices = await self.call("config/device_registry/list", timeout=LIST_TIMEOUT)
+        if not (entities.get("success", True) and devices.get("success", True)):
+            self._registry_missing("labels and areas", "label and area")
+            return {}
+        uses_labels = self._entity_filter.include.labels or self._entity_filter.exclude.labels
+        if uses_labels and not (await self.call("config/label_registry/list", timeout=LIST_TIMEOUT)).get("success", True):
+            self._registry_missing("labels", "label")  # 2023.3 to 2024.3: the registries answer, without labels
+        return placement(entities["result"]["entities"], devices["result"])
+
+    def _registry_missing(self, what, filters):
+        """Once per entry: it is read again at each connection and at each registry change."""
+        log = _LOGGER.debug if self._registry_warned else _LOGGER.warning
+        self._registry_warned = True
+        log("%s does not tell the %s of its entities (it needs Home Assistant 2024.4 or later): the %s filters "
+            "match nothing", self.log_name, what, filters)
+
+    def _registry_changed(self, message):
+        """A label, area or device changed on the remote: read the registries again."""
+        if message["type"] == "event":
+            self._registry_changes = True
+            self._start_refresh()
+
+    def _start_refresh(self):
+        if self._registry_changes and self._states_subscribed and (
+            self._registry_task is None or self._registry_task.done()
+        ):
+            self._registry_task = self._entry.async_create_background_task(
+                self._hass, self._refresh_placement(), f"{DOMAIN} registry of {self.log_name}"
+            )
+
+    async def _refresh_placement(self):
+        while self._registry_changes:  # a change during a refresh may come after the remote read its registry
+            self._registry_changes = False
+            await asyncio.sleep(REGISTRY_DELAY)  # changes come in bursts: read once after
+            try:
+                placement_now = await self._read_placement()
+                changed = self._entity_filter.placed(placement_now) != self._entity_filter.placed(self._placement)
+                self._placement = placement_now
+                if not changed:
+                    continue
+                if self._entities_subscription is None:
+                    await self._read_states(on_answer=self._got_states)
+                    continue
+                old, self._entities_subscription = self._entities_subscription, None
+                self._subscriptions.pop(old, None)
+                await self.call("unsubscribe_events", subscription=old)
+                # Its first event relays what the labels or areas now include, and drops what they leave out.
+                if not await self._subscribe_entities():
+                    raise HomeAssistantError("the remote no longer filters the states it sends")
+            except (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError) as err:
+                # Filtered on the old labels until the link is back: the next connection reads them again.
+                _LOGGER.debug("%s: could not apply the new labels and areas: %s", self.log_name, self._describe(err))
+                if self._connection is not None:
+                    await self._connection.close()
+                return
+
+    def _repairs_changed(self, message):
+        """A repair appeared, changed or went away on the remote: read the list again (its result went to _subscribe)."""
+        self._repairs_changes = True
+        if self._repairs_task is None or self._repairs_task.done():
+            self._repairs_task = self._entry.async_create_background_task(
+                self._hass, self._refresh_repairs(), f"{DOMAIN} repairs of {self.log_name}"
+            )
+
+    async def _refresh_repairs(self):
+        while self._repairs_changes:  # a change during a read may come after the remote listed them
+            self._repairs_changes = False
+            try:
+                await self._read_repairs()
+            except _LINK_ERRORS as err:  # read again at the next connection
+                _LOGGER.debug("%s: could not read its repairs: %s", self.log_name, self._describe(err))
+                return
+
+    async def _read_repairs(self):
+        message = await self.call("repairs/list_issues")
+        if not message.get("success"):
+            return
+        issues = [issue for issue in message["result"]["issues"] if not issue.get("ignored")]
+        texts = {}
+        if issues:  # the remote's own texts: its integrations may not be installed here
+            reply = await self.call(
+                "frontend/get_translations", language=self._hass.config.language, category="issues",
+                integration=sorted({issue["domain"] for issue in issues}),
+            )
+            texts = (reply.get("result") or {}).get("resources", {}) if reply.get("success") else {}
+        self._show_repairs(issues, texts)
+
+    @callback
+    def _show_repairs(self, issues, texts):
+        """Show the remote's repairs here, read-only: fixing one from here could restart the remote unannounced."""
+        shown = set()
+        for issue in issues:
+            # Under the domain that raised it, as the frontend reads them; issue_domain only gives the icon.
+            key = f"component.{issue['domain']}.issues.{issue['translation_key']}"
+            placeholders = issue.get("translation_placeholders") or {}
+            # A fixable repair often has its text only in a step of its fix flow, named as its author chose.
+            steps = sorted(k for k in texts if k.startswith(f"{key}.fix_flow.step.") and k.endswith(".description"))
+
+            def text(full_key, placeholders=placeholders):
+                value = texts.get(full_key) or ""
+                for name, sub in placeholders.items():
+                    value = value.replace(f"{{{name}}}", str(sub))
+                return value
+
+            try:
+                severity = ir.IssueSeverity(issue.get("severity"))
+            except ValueError:
+                severity = ir.IssueSeverity.WARNING
+            issue_id = f"{self._entry.entry_id}_{issue['domain']}_{issue['issue_id']}"
+            shown.add(issue_id)
+            ir.async_create_issue(
+                self._hass, DOMAIN, issue_id,
+                is_fixable=False,
+                learn_more_url=issue.get("learn_more_url"),
+                severity=severity,
+                translation_key="remote_issue",
+                translation_placeholders={
+                    "remote": self._entry.title,
+                    "title": text(f"{key}.title") or issue["issue_id"],
+                    "description": text(f"{key}.description") or (text(steps[0]) if steps else ""),
+                    "url": self._full_picture_url("/config/repairs"),  # the remote's address, as this instance reaches it
+                },
+            )
+        for issue_id in self._repairs - shown:
+            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+        self._repairs = shown
+
+    async def _init(self):
+        self._entities_subscription = None
+        self._states_subscribed = self._registry_changes = False
+        bug = None
+        try:
+            try:
+                # Before the states: if it fails, the entities stay unavailable instead of coming back for a moment.
+                await self.proxy_services.load()
+            except _LINK_ERRORS:
+                raise
+            except Exception as err:  # pylint: disable=broad-except
+                bug = err  # ours, not the remote's: the states still come
+            for event in self._subscribe_events - {EVENT_STATE_CHANGED}:
+                await self.subscribe(self._fire_event, event)
+            if self._entity_filter.uses_registry:
+                for event in ("entity_registry_updated", "device_registry_updated"):
+                    await self.subscribe(self._registry_changed, event)
+                self._placement = await self._read_placement()
+            if not await self._subscribe_entities():
+                await self.subscribe(self._fire_event, EVENT_STATE_CHANGED)
+                await self._read_states(on_answer=self._got_states)
+            self._states_subscribed = True
+            self._start_refresh()  # labels changed since they were read above
+            _id, message = await self._subscribe(self._repairs_changed, type="subscribe_events", event_type=REPAIRS_EVENT)
+            if message.get("success", True):  # before 2022.8 the remote has no repairs
+                await self._read_repairs()
+        except _LINK_ERRORS as err:
+            # Connected without its states is worse than a retry: close, the loop reconnects, the outage goes on.
+            _LOGGER.debug("%s: could not read the states: %s", self.log_name, self._describe(err))
+            if self._connection is not None:
+                await self._connection.close()
+            return
+        except Exception as err:  # pylint: disable=broad-except
+            bug = err  # a bug here must not cost the link: what was read so far keeps being relayed
+        if bug is not None:
+            self._note("error", bug)
+            (_LOGGER.debug if self._failing else _LOGGER.error)(
+                "%s: unexpected error while reading the states and actions: %s%s",
+                self.log_name, self._describe(bug), _frames(bug),
+            )
+            if not self._states_subscribed:  # nothing comes: a retry, not a link that looks connected
+                if self._connection is not None:
+                    await self._connection.close()
+                return
+        # Up only now: a remote that fails here at each attempt is one outage, logged once.
+        _LOGGER.info("connected to %s", self.log_name)
+        self._failing = self._unsent_logged = False
+        self.set_connection_state(STATE_CONNECTED)

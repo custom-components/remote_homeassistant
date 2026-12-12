@@ -106,10 +106,13 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "link": {
             "state": remote.state,
             "event_counts": dict(remote.event_counts),
+            "bytes_received": dict(remote.bytes_received),
             "history": list(remote.history),
         },
         "entities": {
-            "seen_on_remote": len(remote._all_entity_names),
+            # From 2024.9 the remote only sends what passes the filter (labels and areas as entity lists)
+            "filtered_by_remote": remote._entities_subscription is not None,
+            "sent_by_remote": len(remote._all_entity_names),
             "relayed": len(relayed),
             "relayed_by_domain": dict(Counter(entity_id.split(".")[0] for entity_id in relayed)),
             "registered": len(registered),

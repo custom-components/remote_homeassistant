@@ -6,13 +6,18 @@ import logging
 
 import aiohttp
 import pytest
+from datetime import timedelta
+
 from homeassistant import config_entries
+from homeassistant.components import camera
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 try:
-    from pytest_homeassistant.common import MockConfigEntry, async_mock_service
+    from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 except ImportError:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+    from pytest_homeassistant_custom_component.common import (MockConfigEntry, async_fire_time_changed,
+                                                              async_mock_service)
 
 from custom_components.remote_homeassistant import describe_error
 from custom_components.remote_homeassistant.const import DOMAIN, REMOTE_ID
@@ -55,7 +60,7 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
     await setup_entry(hass, config_entry)
     await wait_for(lambda: hass.services.has_service("script", "garage_restart") and state_of(hass, "light.garage_desk"))
     await remote.drop()  # services are registered again at each connection
-    await wait_for(lambda: remote.connection_count == 2 and state_of(hass, "light.garage_desk"))
+    await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")  # states read
 
     diagnostics = await _diagnostics(hass, config_entry)
     assert diagnostics["log_name"] == f"remote {config_entry.entry_id[-6:]}"
@@ -78,7 +83,7 @@ async def test_diagnostics_of_a_connected_remote(hass, remote, config_entry):
     await remote.remove_state("light.desk")
     await wait_for(lambda: state_of(hass, "light.garage_desk") is None)
     entities = (await _diagnostics(hass, config_entry))["entities"]
-    assert (entities["seen_on_remote"], entities["relayed"]) == (1, 1)
+    assert (entities["sent_by_remote"], entities["relayed"], entities["filtered_by_remote"]) == (1, 1, True)
 
 
 async def test_diagnostics_tell_why_the_link_dropped(hass, remote, config_entry):
@@ -152,7 +157,7 @@ async def test_diagnostics_show_entities_under_another_id(hass, remote, config_e
     hass.states.async_set("sensor.garage_gone", "unavailable", {"restored": True})
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await wait_for(lambda: connection_state(hass) == "connected")  # what is not relayed is only told then
 
     entities = (await _diagnostics(hass, config_entry))["entities"]
     assert entities["registered_under_another_id"] == ["switch.<prefix>pump -> switch.pool_pump"]
@@ -213,7 +218,7 @@ async def test_logs_hold_no_address_token_location_or_code(hass, remote, config_
     await wait_for(lambda: remote.connection_count == 2)
 
     text = _our_logs(caplog)
-    assert "received event state_changed person.anna" in text  # debug was on
+    assert "received event states +0 person.anna" in text  # debug was on
     assert f"failed to fetch instance info from {_remote(hass, config_entry).log_name}: ApiProblem: HTTP 503" in text
     assert not _leaks(text)
     assert "forward alarm_control_panel.alarm_disarm to alarm_control_panel.house" in text
@@ -229,7 +234,7 @@ async def test_debug_logging_turned_on_while_connected(hass, remote, config_entr
     caplog.set_level(logging.DEBUG, logger="custom_components.remote_homeassistant")
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
-    assert "received event state_changed switch.pump" in _our_logs(caplog)
+    assert "received event states +0 switch.pump" in _our_logs(caplog)
 
 
 async def test_add_a_remote_answering_html_logs_no_address(hass, remote, caplog):
@@ -308,3 +313,33 @@ def test_describing_an_error_whose_causes_loop_does_not_raise():
 )
 def test_host_kind(host, kind):
     assert host_kind(host) == kind
+
+
+async def test_data_received_through_the_link(hass, remote, config_entry):
+    """On a metered link (4G), what the remote sent: its messages and the camera images, in a sensor."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {"friendly_name": "Pompe à chaleur"}}
+    remote.states["camera.porch"] = {"state": "idle", "attributes": {"friendly_name": "Porch"}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle" and connection_state(hass) == "connected")
+    received = _remote(hass, config_entry).bytes_received
+    assert received["messages"] > len("Pompe à chaleur")  # the states came through the link
+    assert received["camera_images"] == 0  # nobody looked yet
+
+    await camera.async_get_image(hass, "camera.garage_porch")
+    assert received["camera_images"] == len(b"jpeg of camera.porch")
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{REMOTE_UUID}_data_received")
+    entry = registry.async_get(entity_id)
+    assert entry.entity_category == "diagnostic"
+    connection = registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, REMOTE_UUID))
+    assert entry.device_id == connection.device_id  # on the remote's device, next to the connection sensor
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=2))
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.attributes["unit_of_measurement"] == "MB"
+    assert state.attributes["state_class"] == "total_increasing"
+    assert 0 < float(state.state) <= received.total() / 1e6  # read at the last poll: a message may have come since
+
+    diagnostics = await _diagnostics(hass, config_entry)
+    assert diagnostics["link"]["bytes_received"] == dict(received)

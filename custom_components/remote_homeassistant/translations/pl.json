@@ -24,6 +24,36 @@
           "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo).",
           "max_message_size": "Największa wiadomość akceptowana od instancji zdalnej, w bajtach. Zwiększ, jeśli duża instancja zdalna rozłącza się zaraz po połączeniu."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nowy token dostępu dla {name}",
+        "description": "{name} odrzuca token dostępu tego połączenia. Utwórz na tej instancji długoterminowy token dostępu (profil użytkownika → Bezpieczeństwo) i wklej go tutaj. Nic więcej się nie zmienia: encje i opcje zostają zachowane.",
+        "data": {
+          "access_token": "Token dostępu"
+        },
+        "data_description": {
+          "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo)."
+        }
+      },
+      "reconfigure": {
+        "title": "Połączenie z {name}",
+        "description": "Zmień sposób, w jaki ta instancja łączy się z {name}. Musi to być ten sam Home Assistant: encje i opcje zostają zachowane.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "secure": "Bezpieczne",
+          "verify_ssl": "Weryfikuj SSL",
+          "access_token": "Token dostępu",
+          "max_message_size": "Maksymalny rozmiar wiadomości"
+        },
+        "data_description": {
+          "host": "Nazwa hosta lub adres IP instancji zdalnej, bez http:// i bez ścieżki.",
+          "port": "Port instancji zdalnej: domyślnie 8123, 443 za reverse proxy lub tunelem.",
+          "secure": "Używa https i wss. Włącz, gdy instancja zdalna jest dostępna przez reverse proxy lub tunel.",
+          "verify_ssl": "Sprawdza certyfikat instancji zdalnej. Wyłącz tylko dla certyfikatu z podpisem własnym.",
+          "access_token": "Długoterminowy token dostępu utworzony na instancji zdalnej (profil użytkownika → Bezpieczeństwo). Pozostaw puste, aby zachować obecny.",
+          "max_message_size": "Największa wiadomość akceptowana od instancji zdalnej, w bajtach. Zwiększ, jeśli duża instancja zdalna rozłącza się zaraz po połączeniu."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Nieprawidłowe dane uwierzytelniające",
       "unsupported_version": "Nieobsługiwana wersja. Wymagana jest co najmniej wersja 0.111.",
       "unknown": "Wystąpił nieznany błąd",
-      "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Skonfiguruj jako węzeł zdalny)."
+      "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Skonfiguruj jako węzeł zdalny).",
+      "wrong_instance": "Pod tym adresem odpowiada inny Home Assistant. Aby przekazywać inną instancję, dodaj ją jako nową instancję zdalną."
     },
     "abort": {
-      "already_configured": "Już skonfigurowano"
+      "already_configured": "Już skonfigurowano",
+      "reauth_successful": "Nowy token dostępu działa. Połączenie jest nawiązywane ponownie.",
+      "reconfigure_successful": "Zapisano. Połączenie jest nawiązywane ponownie.",
+      "configured_in_yaml": "Ta instancja zdalna pochodzi z configuration.yaml: zmień ją tam, a następnie uruchom ponownie Home Assistant lub wywołaj akcję remote_homeassistant.reload.",
+      "not_supported": "Węzeł zdalny nie ma nic do skonfigurowania."
     }
   },
   "options": {
@@ -47,29 +82,54 @@
           "entity_friendly_name_prefix": "Prefiks nazw encji (opcjonalnie)",
           "load_components": "Załaduj komponent (jeśli nie jest załadowany)",
           "service_prefix": "Prefiks akcji",
-          "services": "Akcje zdalne"
+          "services": "Akcje zdalne",
+          "camera_interval": "Sekundy między obrazami z kamery"
         },
         "data_description": {
           "entity_prefix": "Dodawany przed identyfikatorami encji przekazywanych z tej instancji zdalnej, na przykład garage_.",
           "entity_friendly_name_prefix": "Dodawany przed nazwami przekazywanych encji.",
           "load_components": "Integracje do załadowania na tej instancji, aby ich akcje istniały dla przekazywanych encji.",
           "service_prefix": "Dodawany przed akcjami instancji zdalnej udostępnionymi tutaj.",
-          "services": "Akcje instancji zdalnej do udostępnienia na tej instancji."
+          "services": "Akcje instancji zdalnej do udostępnienia na tej instancji.",
+          "camera_interval": "Minimalna liczba sekund między dwoma obrazami kamery pobieranymi ze zdalnej instancji; do tego czasu pokazywany jest ostatni obraz. Oszczędza dane na łączu z limitem (4G). Puste: najwyżej jeden obraz na sekundę w podglądzie na żywo."
         }
       },
       "domain_entity_filters": {
-        "title": "Filtry domen i encji (krok 2/4)",
-        "data": {
-          "include_domains": "Uwzględnij domeny",
-          "include_entities": "Uwzględnij encje",
-          "exclude_domains": "Wyklucz domeny",
-          "exclude_entities": "Wyklucz encje"
-        },
-        "data_description": {
-          "include_domains": "Przekazuj tylko te domeny. Puste: wszystkie.",
-          "include_entities": "Przekazuj tylko te encje, oprócz uwzględnionych domen.",
-          "exclude_domains": "Nigdy nie przekazuj tych domen.",
-          "exclude_entities": "Nigdy nie przekazuj tych encji."
+        "title": "Co jest przekazywane (krok 2/4)",
+        "description": "Zostaw Tylko puste, aby przekazywać wszystko. Nigdy ma pierwszeństwo przed Tylko. Na listach encji * zastępuje dowolny tekst: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Tylko",
+            "description": "Przekazuj tylko to, co jest tu wymienione. Puste: wszystko.",
+            "data": {
+              "include_domains": "Domeny",
+              "include_labels": "Etykiety",
+              "include_areas": "Obszary",
+              "include_entities": "Encje i wzorce"
+            },
+            "data_description": {
+              "include_domains": "Wszystkie encje tych domen, np. light lub sensor.",
+              "include_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
+              "include_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
+              "include_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nigdy",
+            "description": "Nigdy nie przekazuj tego, co jest tu wymienione, nawet jeśli Tylko to wymienia.",
+            "data": {
+              "exclude_domains": "Domeny",
+              "exclude_labels": "Etykiety",
+              "exclude_areas": "Obszary",
+              "exclude_entities": "Encje i wzorce"
+            },
+            "data_description": {
+              "exclude_domains": "Wszystkie encje tych domen, np. light lub sensor.",
+              "exclude_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
+              "exclude_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
+              "exclude_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -103,6 +163,9 @@
         }
       }
     },
+    "error": {
+      "invalid_entity": "Każda encja musi być identyfikatorem encji, np. sensor.temperature, lub wzorcem, np. sensor.*_battery."
+    },
     "abort": {
       "not_supported": "Węzeł zdalny nie obsługuje opcji konfiguracji",
       "not_loaded": "Aby skonfigurować instancję zdalną, musi być załadowana: włącz ją lub najpierw napraw jej połączenie"
@@ -121,6 +184,9 @@
           "auth_invalid": "Nieprawidłowy token dostępu",
           "auth_required": "Wymagane uwierzytelnienie"
         }
+      },
+      "data_received": {
+        "name": "Odebrane dane"
       }
     }
   },
@@ -130,6 +196,12 @@
         "remote": "Skonfiguruj jako węzeł zdalny",
         "main": "Dodaj węzeł zdalny"
       }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nTa naprawa dotyczy {remote}. Napraw ją tam: [Ustawienia → Naprawy]({url})."
     }
   }
 }

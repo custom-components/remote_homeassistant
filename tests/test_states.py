@@ -95,6 +95,19 @@ async def test_group_member_that_is_no_entity_id_keeps_the_link(hass, remote, co
     assert hass.states.get("group.garage_room").attributes["entity_id"] == [member]
 
 
+async def test_group_members_are_prefixed_once_when_only_the_state_changes(hass, remote, config_entry):
+    """A change that leaves the members out is applied to the remote's copy: its members get the prefix once."""
+    remote.states["group.room"] = {"state": "on", "attributes": {"entity_id": ["light.desk"]}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "on")
+
+    await remote.set_state("group.room", "off", entity_id=["light.desk"])
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "off")
+    await remote.set_state("group.room", "on", entity_id=["light.desk"])
+    await wait_for(lambda: state_of(hass, "group.garage_room") == "on")
+    assert hass.states.get("group.garage_room").attributes["entity_id"] == ["light.garage_desk"]
+
+
 async def test_group_member_customization_uses_local_entity_ids(hass, remote, config_entry):
     """Local customizations already refer to local entities and must not be prefixed."""
     remote.states["group.room"] = {"state": "on", "attributes": {"entity_id": ["light.desk"]}}
@@ -148,7 +161,7 @@ async def test_include_and_exclude(hass, remote, config_entry):
     await wait_for(lambda: hass.states.get("sensor.garage_temp") is not None)
 
     relayed = {s.entity_id for s in hass.states.async_all() if s.entity_id.split(".")[1].startswith("garage_")}
-    relayed.discard("sensor.garage_connection")  # the link's own sensor, named after the remote
+    relayed -= {"sensor.garage_connection", "sensor.garage_data_received"}  # the link's own sensors, named after the remote
     assert relayed == {"light.garage_desk", "switch.garage_pump", "sensor.garage_temp"}
 
 
@@ -311,3 +324,16 @@ async def test_upgrade_keeps_the_connection_sensor_entity_id(hass, remote, confi
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "sensor.remote_connection_to_127_0_0_1_8123") == "connected")
     assert hass.states.get("sensor.garage_connection") is None
+
+
+async def test_events_a_non_admin_token_cannot_get_are_reported(hass, remote, config_entry, caplog):
+    """A token of a non-admin user: states and actions work, custom events are refused by the remote."""
+    remote.admin_only_events = {"doorbell_pressed"}
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    _entry_with_options(config_entry, hass, subscribe_events=["doorbell_pressed"])
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    await wait_for(lambda: "does not send the doorbell_pressed events: Unauthorized" in caplog.text)
+    assert len(config_entry.runtime_data._subscriptions) == 2  # state_changed and repairs, not doorbell_pressed
+    await remote.set_state("switch.pump", "off")
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")

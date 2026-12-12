@@ -1,15 +1,12 @@
 """Support for proxy services."""
 from __future__ import annotations
-import asyncio
 import logging
-from typing import Any
-
 import voluptuous as vol
 from homeassistant.core import valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
-from .const import CONF_SERVICE_PREFIX, CONF_SERVICES, SERVICE_CALL_LIMIT
+from .const import CONF_SERVICE_PREFIX, CONF_SERVICES, LIST_TIMEOUT, SERVICE_CALL_LIMIT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,11 +33,17 @@ class ProxyServices:
 
     async def load(self):
         """Call to make initial registration of services."""
-        await self.remote.call(self._async_got_services, "get_services")
+        message = await self.remote.call("get_services", timeout=LIST_TIMEOUT)
+        if not message.get("success", True):
+            # Only the proxy actions need the list: the states still come, a retry would refuse again.
+            _LOGGER.warning("%s does not list its actions, proxy actions are not available: %s",
+                            self.remote.log_name, self.remote._error_of(message))
+            return
+        self._async_got_services(message)
 
     async def unload(self):
         """Call to unregister all registered services."""
-        description_cache = self.hass.data[SERVICE_DESCRIPTION_CACHE]
+        description_cache = self.hass.data.get(SERVICE_DESCRIPTION_CACHE, {})
 
         for domain, service_name in self.registered_services:
             self.hass.services.async_remove(domain, service_name)
@@ -50,7 +53,7 @@ class ProxyServices:
             if service in description_cache:
                 del description_cache[service]
 
-    async def _async_got_services(self, message):
+    def _async_got_services(self, message):
         """Called when list of remote services is available."""
         self.remote_services = message["result"]
 
@@ -59,7 +62,8 @@ class ProxyServices:
         if not service_prefix:
             return
 
-        description_cache = self.hass.data[SERVICE_DESCRIPTION_CACHE]
+        # Created by Home Assistant once something asks for service descriptions (#190)
+        description_cache = self.hass.data.setdefault(SERVICE_DESCRIPTION_CACHE, {})
         for service in self.entry.options.get(CONF_SERVICES, []):
             if not valid_entity_id(service):  # free text in the options form; same format as an entity ID
                 _LOGGER.warning("%s: ignoring the service %r, expected domain.service", self.remote.log_name, service)
@@ -90,28 +94,14 @@ class ProxyServices:
 
     async def _async_handle_service_call(self, event) -> None:
         """Handle service call to proxy service."""
-        # An exception must be raised from the service call handler (thus method) in
-        # order to end up in the frontend. The code below synchronizes reception of
-        # the service call result, so potential error message can be used as exception
-        # message. Not very pretty...
-        ev = asyncio.Event()
-        res : dict[str,Any] | None = None
-
-        def _resp(message):
-            nonlocal res
-            res = message
-            ev.set()
-
+        # Raised here, the remote's refusal reaches the frontend and the automation that called.
         service_prefix = self.entry.options.get(CONF_SERVICE_PREFIX)
-        service = event.service[len(service_prefix) :]
-        await self.remote.call(
-            _resp,
+        message = await self.remote.call(
             "call_service",
+            timeout=SERVICE_CALL_LIMIT,
             domain=event.domain,
-            service=service,
+            service=event.service[len(service_prefix):],
             service_data=event.data.copy(),
         )
-
-        await asyncio.wait_for(ev.wait(), SERVICE_CALL_LIMIT)
-        if isinstance(res, dict) and not res["success"]:
-            raise HomeAssistantError(res["error"]["message"])
+        if not message.get("success", True):
+            raise HomeAssistantError((message.get("error") or {}).get("message") or "refused by the remote")

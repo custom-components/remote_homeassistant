@@ -24,6 +24,36 @@
           "access_token": "Token di accesso di lunga durata creato sull'istanza remota (profilo utente → Sicurezza).",
           "max_message_size": "Messaggio più grande accettato dal remoto, in byte. Aumentalo se un remoto grande si disconnette subito dopo la connessione."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nuovo token di accesso per {name}",
+        "description": "{name} rifiuta il token di accesso di questo collegamento. Crea un token di accesso a lunga durata su quell'istanza (profilo utente → Sicurezza) e incollalo qui. Non cambia nient'altro: entità e opzioni vengono mantenute.",
+        "data": {
+          "access_token": "Token di accesso"
+        },
+        "data_description": {
+          "access_token": "Token di accesso di lunga durata creato sull'istanza remota (profilo utente → Sicurezza)."
+        }
+      },
+      "reconfigure": {
+        "title": "Connessione a {name}",
+        "description": "Modifica il modo in cui questa istanza raggiunge {name}. Deve essere lo stesso Home Assistant: entità e opzioni vengono mantenute.",
+        "data": {
+          "host": "Host",
+          "port": "Porta",
+          "secure": "Sicuro",
+          "verify_ssl": "Verifica SSL",
+          "access_token": "Token di accesso",
+          "max_message_size": "Dimensione massima del messaggio"
+        },
+        "data_description": {
+          "host": "Nome host o indirizzo IP dell'istanza remota, senza http:// e senza percorso.",
+          "port": "Porta dell'istanza remota: 8123 per impostazione predefinita, 443 dietro un reverse proxy o un tunnel.",
+          "secure": "Usa https e wss. Attivalo quando il remoto è raggiunto tramite un reverse proxy o un tunnel.",
+          "verify_ssl": "Controlla il certificato del remoto. Disattivalo solo per un certificato autofirmato.",
+          "access_token": "Token di accesso di lunga durata creato sull'istanza remota (profilo utente → Sicurezza). Lasciare vuoto per mantenere quello attuale.",
+          "max_message_size": "Messaggio più grande accettato dal remoto, in byte. Aumentalo se un remoto grande si disconnette subito dopo la connessione."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Credenziali non valide",
       "unsupported_version": "Versione non supportata. È richiesta almeno la versione 0.111.",
       "unknown": "Si è verificato un errore sconosciuto",
-      "missing_endpoint": "Remote Home-Assistant non è caricato su questo host: installalo lì, poi aggiungilo come nodo remoto (Aggiungi integrazione → Remote Home-Assistant → Configura come nodo remoto)."
+      "missing_endpoint": "Remote Home-Assistant non è caricato su questo host: installalo lì, poi aggiungilo come nodo remoto (Aggiungi integrazione → Remote Home-Assistant → Configura come nodo remoto).",
+      "wrong_instance": "A questo indirizzo risponde un altro Home Assistant. Per inoltrare un'altra istanza, aggiungila come nuova istanza remota."
     },
     "abort": {
-      "already_configured": "Già configurato"
+      "already_configured": "Già configurato",
+      "reauth_successful": "Il nuovo token di accesso funziona. Il collegamento si sta riconnettendo.",
+      "reconfigure_successful": "Salvato. Il collegamento si sta riconnettendo.",
+      "configured_in_yaml": "Questa istanza remota proviene da configuration.yaml: modificala lì, poi riavvia Home Assistant o chiama l'azione remote_homeassistant.reload.",
+      "not_supported": "Un nodo remoto non ha nulla da configurare."
     }
   },
   "options": {
@@ -47,29 +82,54 @@
           "entity_friendly_name_prefix": "Prefisso del nome delle entità (facoltativo)",
           "load_components": "Carica componente (se non caricato)",
           "service_prefix": "Prefisso delle azioni",
-          "services": "Azioni remote"
+          "services": "Azioni remote",
+          "camera_interval": "Secondi tra le immagini della telecamera"
         },
         "data_description": {
           "entity_prefix": "Aggiunto davanti agli ID delle entità inoltrate da questo remoto, ad esempio garage_.",
           "entity_friendly_name_prefix": "Aggiunto davanti ai nomi delle entità inoltrate.",
           "load_components": "Integrazioni da caricare su questa istanza perché le loro azioni esistano per le entità inoltrate.",
           "service_prefix": "Aggiunto davanti alle azioni del remoto rese disponibili qui.",
-          "services": "Azioni del remoto da rendere disponibili su questa istanza."
+          "services": "Azioni del remoto da rendere disponibili su questa istanza.",
+          "camera_interval": "Secondi minimi tra due immagini di una telecamera richieste al remoto; nel frattempo viene mostrata di nuovo l'ultima immagine. Risparmia dati su una connessione a consumo (4G). Vuoto: al massimo un'immagine al secondo nella vista dal vivo."
         }
       },
       "domain_entity_filters": {
-        "title": "Filtri di domini ed entità (passo 2/4)",
-        "data": {
-          "include_domains": "Domini inclusi",
-          "include_entities": "Entità incluse",
-          "exclude_domains": "Domini esclusi",
-          "exclude_entities": "Entità escluse"
-        },
-        "data_description": {
-          "include_domains": "Inoltra solo questi domini. Vuoto: tutti.",
-          "include_entities": "Inoltra solo queste entità, oltre ai domini inclusi.",
-          "exclude_domains": "Non inoltrare mai questi domini.",
-          "exclude_entities": "Non inoltrare mai queste entità."
+        "title": "Cosa viene inoltrato (passo 2/4)",
+        "description": "Lascia vuoto Solo per inoltrare tutto. Mai prevale su Solo. Negli elenchi di entità, * sostituisce qualsiasi testo: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Solo",
+            "description": "Inoltra solo ciò che è elencato qui. Vuoto: tutto.",
+            "data": {
+              "include_domains": "Domini",
+              "include_labels": "Etichette",
+              "include_areas": "Aree",
+              "include_entities": "Entità e modelli"
+            },
+            "data_description": {
+              "include_domains": "Tutte le entità di questi domini, come light o sensor.",
+              "include_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
+              "include_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
+              "include_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Mai",
+            "description": "Non inoltrare mai ciò che è elencato qui, anche se Solo lo elenca.",
+            "data": {
+              "exclude_domains": "Domini",
+              "exclude_labels": "Etichette",
+              "exclude_areas": "Aree",
+              "exclude_entities": "Entità e modelli"
+            },
+            "data_description": {
+              "exclude_domains": "Tutte le entità di questi domini, come light o sensor.",
+              "exclude_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
+              "exclude_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
+              "exclude_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -103,6 +163,9 @@
         }
       }
     },
+    "error": {
+      "invalid_entity": "Ogni entità deve essere un ID di entità, come sensor.temperature, o un modello, come sensor.*_battery."
+    },
     "abort": {
       "not_supported": "Un nodo remoto non supporta opzioni di configurazione",
       "not_loaded": "Il remoto deve essere caricato per essere configurato: abilitalo o correggi prima la sua connessione"
@@ -121,6 +184,9 @@
           "auth_invalid": "Token di accesso non valido",
           "auth_required": "Autenticazione richiesta"
         }
+      },
+      "data_received": {
+        "name": "Dati ricevuti"
       }
     }
   },
@@ -130,6 +196,12 @@
         "remote": "Configura come nodo remoto",
         "main": "Aggiungi un nodo remoto"
       }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nQuesta riparazione riguarda {remote}. Correggila lì: [Impostazioni → Riparazioni]({url})."
     }
   }
 }

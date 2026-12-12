@@ -24,6 +24,36 @@
           "access_token": "Token de acceso de larga duración creado en la instancia remota (perfil de usuario → Seguridad).",
           "max_message_size": "Mayor mensaje aceptado del remoto, en bytes. Auméntalo si un remoto grande se desconecta justo después de conectarse."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nuevo token de acceso para {name}",
+        "description": "{name} rechaza el token de acceso de este enlace. Crea un token de acceso de larga duración en esa instancia (perfil de usuario → Seguridad) y pégalo aquí. Nada más cambia: se conservan las entidades y las opciones.",
+        "data": {
+          "access_token": "Token de acceso"
+        },
+        "data_description": {
+          "access_token": "Token de acceso de larga duración creado en la instancia remota (perfil de usuario → Seguridad)."
+        }
+      },
+      "reconfigure": {
+        "title": "Conexión con {name}",
+        "description": "Cambia cómo esta instancia llega a {name}. Debe ser el mismo Home Assistant: se conservan las entidades y las opciones.",
+        "data": {
+          "host": "Host",
+          "port": "Puerto",
+          "secure": "Seguro",
+          "verify_ssl": "Verificar SSL",
+          "access_token": "Token de acceso",
+          "max_message_size": "Tamaño máximo de mensaje"
+        },
+        "data_description": {
+          "host": "Nombre de host o dirección IP de la instancia remota, sin http:// y sin ruta.",
+          "port": "Puerto de la instancia remota: 8123 por defecto, 443 detrás de un proxy inverso o un túnel.",
+          "secure": "Usa https y wss. Actívalo cuando el remoto se alcance a través de un proxy inverso o un túnel.",
+          "verify_ssl": "Comprueba el certificado del remoto. Desactívalo solo para un certificado autofirmado.",
+          "access_token": "Token de acceso de larga duración creado en la instancia remota (perfil de usuario → Seguridad). Déjelo vacío para conservar el actual.",
+          "max_message_size": "Mayor mensaje aceptado del remoto, en bytes. Auméntalo si un remoto grande se desconecta justo después de conectarse."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Credenciales no válidas",
       "unsupported_version": "Versión no compatible. Se requiere al menos la versión 0.111.",
       "unknown": "Se ha producido un error desconocido",
-      "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Configurar como nodo remoto)."
+      "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Configurar como nodo remoto).",
+      "wrong_instance": "Otro Home Assistant responde en esta dirección. Para retransmitir otra instancia, añádela como una nueva instancia remota."
     },
     "abort": {
-      "already_configured": "Ya está configurado"
+      "already_configured": "Ya está configurado",
+      "reauth_successful": "El nuevo token de acceso funciona. El enlace se está reconectando.",
+      "reconfigure_successful": "Guardado. El enlace se está reconectando.",
+      "configured_in_yaml": "Esta instancia remota viene de configuration.yaml: cámbiala allí y reinicia Home Assistant o llama a la acción remote_homeassistant.reload.",
+      "not_supported": "Un nodo remoto no tiene nada que configurar."
     }
   },
   "options": {
@@ -47,29 +82,54 @@
           "entity_friendly_name_prefix": "Prefijo del nombre de las entidades (opcional)",
           "load_components": "Cargar componente (si no está cargado)",
           "service_prefix": "Prefijo de las acciones",
-          "services": "Acciones remotas"
+          "services": "Acciones remotas",
+          "camera_interval": "Segundos entre imágenes de cámara"
         },
         "data_description": {
           "entity_prefix": "Se añade delante de los ID de las entidades retransmitidas desde este remoto, como garage_.",
           "entity_friendly_name_prefix": "Se añade delante de los nombres de las entidades retransmitidas.",
           "load_components": "Integraciones que se cargan en esta instancia para que existan sus acciones para las entidades retransmitidas.",
           "service_prefix": "Se añade delante de las acciones del remoto que se ponen a disposición aquí.",
-          "services": "Acciones del remoto que se ponen a disposición en esta instancia."
+          "services": "Acciones del remoto que se ponen a disposición en esta instancia.",
+          "camera_interval": "Mínimo de segundos entre dos imágenes de una cámara pedidas al remoto; mientras tanto se vuelve a mostrar la última imagen. Ahorra datos en una conexión de pago por consumo (4G). Vacío: como mucho una imagen por segundo en la vista en directo."
         }
       },
       "domain_entity_filters": {
-        "title": "Filtros de dominios y entidades (paso 2/4)",
-        "data": {
-          "include_domains": "Incluir dominios",
-          "include_entities": "Incluir entidades",
-          "exclude_domains": "Excluir dominios",
-          "exclude_entities": "Excluir entidades"
-        },
-        "data_description": {
-          "include_domains": "Retransmitir solo estos dominios. Vacío: todos.",
-          "include_entities": "Retransmitir solo estas entidades, además de los dominios incluidos.",
-          "exclude_domains": "No retransmitir nunca estos dominios.",
-          "exclude_entities": "No retransmitir nunca estas entidades."
+        "title": "Qué se retransmite (paso 2/4)",
+        "description": "Deja Solo vacío para retransmitirlo todo. Nunca prevalece sobre Solo. En las listas de entidades, * sustituye a cualquier texto: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Solo",
+            "description": "Retransmitir solo lo que aparece aquí. Vacío: todo.",
+            "data": {
+              "include_domains": "Dominios",
+              "include_labels": "Etiquetas",
+              "include_areas": "Áreas",
+              "include_entities": "Entidades y patrones"
+            },
+            "data_description": {
+              "include_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "include_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
+              "include_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
+              "include_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nunca",
+            "description": "No retransmitir nunca lo que aparece aquí, aunque Solo lo incluya.",
+            "data": {
+              "exclude_domains": "Dominios",
+              "exclude_labels": "Etiquetas",
+              "exclude_areas": "Áreas",
+              "exclude_entities": "Entidades y patrones"
+            },
+            "data_description": {
+              "exclude_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "exclude_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
+              "exclude_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
+              "exclude_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -103,6 +163,9 @@
         }
       }
     },
+    "error": {
+      "invalid_entity": "Cada entidad debe ser un ID de entidad, como sensor.temperature, o un patrón, como sensor.*_battery."
+    },
     "abort": {
       "not_supported": "Un nodo remoto no admite opciones de configuración",
       "not_loaded": "El remoto debe estar cargado para configurarlo: actívalo o arregla antes su conexión"
@@ -121,6 +184,9 @@
           "auth_invalid": "Token de acceso no válido",
           "auth_required": "Autenticación necesaria"
         }
+      },
+      "data_received": {
+        "name": "Datos recibidos"
       }
     }
   },
@@ -130,6 +196,12 @@
         "remote": "Configurar como nodo remoto",
         "main": "Añadir un nodo remoto"
       }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nEsta reparación es de {remote}. Corrígela allí: [Ajustes → Reparaciones]({url})."
     }
   }
 }

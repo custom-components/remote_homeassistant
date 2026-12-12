@@ -1,0 +1,89 @@
+name: End to end
+
+# Two real Home Assistant instances in containers: the oldest one declared in hacs.json and the newest,
+# each way round; then a remote node left on an older release of the integration, as during an update
+# (the main instance first, a remote out of reach later), once on a remote before 2024.9, which sends
+# every state (filtered on the main instance). Slow (a few minutes), so on changes to the integration,
+# weekly, and on demand. Weekly and on demand only: the next release of Home Assistant (beta).
+on:
+  pull_request:
+    paths: ["custom_components/**", "tests/e2e/**", ".github/workflows/e2e.yaml"]
+  push:
+    branches: [master]
+    paths: ["custom_components/**", "tests/e2e/**", ".github/workflows/e2e.yaml"]
+  schedule:
+    - cron: "0 6 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Main ${{ matrix.main }}, remote ${{ matrix.remote }}${{ matrix.remote_integration && format(' with {0}', matrix.remote_integration) || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - main: stable
+            remote: "2024.12.5"
+          - main: "2024.12.5"
+            remote: stable
+          - main: stable
+            remote: "2024.12.5"
+            remote_integration: "4.6.1"  # last release before 4.7
+          - main: stable
+            remote: "2024.6.4"  # before 2024.9: no filter on the remote; labels since 2024.4
+            remote_integration: "4.6.1"
+    steps: &e2e-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install aiohttp
+      - name: Start both instances
+        env:
+          REMOTE_INTEGRATION: ${{ matrix.remote_integration }}
+        run: |
+          for name in main remote; do
+            mkdir -p "$RUNNER_TEMP/$name"
+            cp "tests/e2e/config/$name.yaml" "$RUNNER_TEMP/$name/configuration.yaml"
+            cp -r custom_components "$RUNNER_TEMP/$name/"
+          done
+          if [ -n "$REMOTE_INTEGRATION" ]; then
+            git fetch --depth 1 origin "refs/tags/$REMOTE_INTEGRATION:refs/tags/$REMOTE_INTEGRATION"
+            rm -rf "$RUNNER_TEMP/remote/custom_components"
+            git archive "$REMOTE_INTEGRATION" custom_components | tar -x -C "$RUNNER_TEMP/remote"
+            grep '"version"' "$RUNNER_TEMP/remote/custom_components/remote_homeassistant/manifest.json"
+          fi
+          docker network create e2e
+          docker run -d --name remote --network e2e -p 28123:8123 -v "$RUNNER_TEMP/remote:/config" \
+            ghcr.io/home-assistant/home-assistant:${{ matrix.remote }}
+          docker run -d --name main --network e2e -p 18123:8123 -v "$RUNNER_TEMP/main:/config" \
+            ghcr.io/home-assistant/home-assistant:${{ matrix.main }}
+      - name: Scenario
+        run: python tests/e2e/scenario.py http://localhost:18123 http://localhost:28123 remote
+      - name: Logs
+        if: always()
+        run: |
+          for name in main remote; do
+            echo "::group::$name"; docker logs "$name" 2>&1 | tail -300; echo "::endgroup::"
+          done
+
+  e2e-beta:
+    # A week before each release, while there is time to fix: it does not hold pull requests.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Main ${{ matrix.main }}, remote ${{ matrix.remote }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - main: beta
+            remote: stable
+          - main: stable
+            remote: beta
+    steps: *e2e-steps

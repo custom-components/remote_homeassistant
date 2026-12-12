@@ -22,21 +22,29 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
     CONF_TYPE,
 )
-from homeassistant.core import callback
+from homeassistant.core import callback, valid_entity_id
+from homeassistant.data_entry_flow import section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.instance_id import async_get
-from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
+from homeassistant.helpers.selector import (NumberSelector, NumberSelectorConfig, NumberSelectorMode,
+                                            SelectOptionDict, SelectSelector, SelectSelectorConfig,
+                                            SelectSelectorMode)
 from homeassistant.util import slugify
 
 from . import async_yaml_to_config_entry, describe_error
 from .const import (
+    CONF_CAMERA_INTERVAL,
     CONF_ENTITY_PREFIX,  # pylint:disable=unused-import
     CONF_ENTITY_FRIENDLY_NAME_PREFIX,
+    CONF_EXCLUDE_AREAS,
     CONF_EXCLUDE_DOMAINS,
     CONF_EXCLUDE_ENTITIES,
+    CONF_EXCLUDE_LABELS,
     CONF_FILTER,
+    CONF_INCLUDE_AREAS,
     CONF_INCLUDE_DOMAINS,
     CONF_INCLUDE_ENTITIES,
+    CONF_INCLUDE_LABELS,
     CONF_LOAD_COMPONENTS,
     CONF_MAIN,
     CONF_OPTIONS,
@@ -50,6 +58,7 @@ from .const import (
     REMOTE_ID,
     DEFAULT_MAX_MSG_SIZE,
 )
+from .entity_filter import is_pattern
 from .rest_api import (
     ApiProblem,
     CannotConnect,
@@ -77,6 +86,33 @@ def _multi_select(options) -> SelectSelector:
             options=list(options), multiple=True, custom_value=True, mode=SelectSelectorMode.DROPDOWN
         )
     )
+
+
+def _pick(names: Mapping[str, str], saved) -> SelectSelector:
+    """Labels or areas of the remote, shown by name; a saved one the remote no longer has stays, by its ID."""
+    options = {**{value: value for value in saved}, **names}
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[SelectOptionDict(value=key, label=label)
+                     for key, label in sorted(options.items(), key=lambda item: item[1].casefold())],
+            multiple=True,
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _names(message, key):
+    """{id: name} of a registry list the remote sent; None when it refused (labels: before 2024.4)."""
+    if not message.get("success", True):
+        return None
+    return {item[key]: item.get("name") or item[key] for item in message["result"]}
+
+
+# The two parts of the filter form, and the options each one holds.
+FILTER_SECTIONS = {
+    "include": (CONF_INCLUDE_DOMAINS, CONF_INCLUDE_LABELS, CONF_INCLUDE_AREAS, CONF_INCLUDE_ENTITIES),
+    "exclude": (CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_LABELS, CONF_EXCLUDE_AREAS, CONF_EXCLUDE_ENTITIES),
+}
 
 
 def _filter_str(index: int, filter_conf: Mapping[str, str | float]) -> str:
@@ -169,23 +205,13 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the connection details step."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                info = await validate_input(self.hass, user_input)
-            except ApiProblem:
-                errors["base"] = "api_problem"
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except InvalidAuth:
-                errors["base"] = "invalid_auth"
-            except UnsupportedVersion:
-                errors["base"] = "unsupported_version"
-            except EndpointMissing:
-                errors["base"] = "missing_endpoint"
-            except Exception as err:  # pylint: disable=broad-except
-                _log_failure("Unexpected error", err, user_input[CONF_HOST])
-                errors["base"] = "unknown"
+            info, error = await self._async_try(user_input)
+            if error:
+                errors["base"] = error
             else:
-                await self.async_set_unique_id(info["uuid"])
+                # Added by hand while the same instance waits under "Discovered": this flow wins,
+                # Home Assistant ends the other one when the entry is created.
+                await self.async_set_unique_id(info["uuid"], raise_on_progress=False)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=info["title"], data=user_input
@@ -218,6 +244,98 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ): bool,
                 }
             ),
+            errors=errors,
+        )
+
+    async def _async_try(self, conf, expected_uuid=None):
+        """Reach the remote with these details. Returns (its info, None) or (None, the error to show)."""
+        try:
+            info = await validate_input(self.hass, conf)
+        except ApiProblem:
+            return None, "api_problem"
+        except CannotConnect:
+            return None, "cannot_connect"
+        except InvalidAuth:
+            return None, "invalid_auth"
+        except UnsupportedVersion:
+            return None, "unsupported_version"
+        except EndpointMissing:
+            return None, "missing_endpoint"
+        except Exception as err:  # pylint: disable=broad-except
+            _log_failure("Unexpected error", err, conf[CONF_HOST])
+            return None, "unknown"
+        if expected_uuid is not None and info["uuid"] != expected_uuid:
+            return None, "wrong_instance"  # the relayed entities belong to the other one
+        return info, None
+
+    def _abort_unless_editable(self, entry):
+        if entry.unique_id == REMOTE_ID:
+            return self.async_abort(reason="not_supported")
+        if entry.source == config_entries.SOURCE_IMPORT:
+            # YAML is read again at each start and would undo the change.
+            return self.async_abort(reason="configured_in_yaml")
+        return None
+
+    def _save_and_reload(self, entry, data_updates, reason):
+        """Reload once: the update listener already reloads a loaded entry whose data changed."""
+        changed = self.hass.config_entries.async_update_entry(entry, data={**entry.data, **data_updates})
+        if not changed or not entry.update_listeners:
+            # Same token after a passing refusal, or an entry that is not loaded: no listener reloads it.
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason=reason)
+
+    async def async_step_reauth(self, entry_data):
+        """The remote refused the token: ask for a new one."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        entry = self._get_reauth_entry()
+        if abort := self._abort_unless_editable(entry):
+            return abort
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            conf = {**entry.data, CONF_ACCESS_TOKEN: user_input[CONF_ACCESS_TOKEN].strip()}  # copied with a space
+            _, error = await self._async_try(conf, entry.unique_id)
+            if not error:
+                return self._save_and_reload(entry, {CONF_ACCESS_TOKEN: conf[CONF_ACCESS_TOKEN]}, "reauth_successful")
+            errors["base"] = error
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_ACCESS_TOKEN): str}),
+            description_placeholders={"name": entry.title},
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(self, user_input=None):
+        """Change the address or the token of a remote, keeping its entities and options."""
+        entry = self._get_reconfigure_entry()
+        if abort := self._abort_unless_editable(entry):
+            return abort
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            # Not shown in the form (screen shares, screenshots in issues): left empty, the saved one is kept.
+            token = user_input.get(CONF_ACCESS_TOKEN, "").strip() or entry.data[CONF_ACCESS_TOKEN]
+            user_input = {**user_input, CONF_ACCESS_TOKEN: token}
+            _, error = await self._async_try(user_input, entry.unique_id)
+            if not error:
+                return self._save_and_reload(entry, user_input, "reconfigure_successful")
+            errors["base"] = error
+        current = {**entry.data, **(user_input or {})}
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=current[CONF_HOST]): str,
+                    vol.Required(CONF_PORT, default=current[CONF_PORT]): int,
+                    vol.Optional(CONF_ACCESS_TOKEN): str,
+                    vol.Required(
+                        CONF_MAX_MSG_SIZE, default=current.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
+                    ): int,
+                    vol.Optional(CONF_SECURE, default=current.get(CONF_SECURE, False)): bool,
+                    vol.Optional(CONF_VERIFY_SSL, default=current.get(CONF_VERIFY_SSL, True)): bool,
+                }
+            ),
+            description_placeholders={"name": entry.title},
             errors=errors,
         )
 
@@ -263,7 +381,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # before setting up an entry
         conf[CONF_OPTIONS] = options
 
-        await self.async_set_unique_id(info["uuid"])
+        await self.async_set_unique_id(info["uuid"], raise_on_progress=False)  # the YAML wins over a discovery
         self._abort_if_unique_id_configured(updates=conf)
 
         return self.async_create_entry(title=f"{info['title']} (YAML)", data=conf)
@@ -278,6 +396,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         self.filters: list[Any] | None = None
         self.events: set[Any] | None = None
         self.options: dict[str, Any] | None = None
+        self._choices = None
 
     async def async_step_init(
         self, user_input: dict[str, str] | None = None
@@ -292,7 +411,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             self.options = user_input.copy()
             return await self.async_step_domain_entity_filters()
 
-        domains, _ = self._domains_and_entities()
+        domains, _ = await self._domains_and_entities()
         domains = set(
             domains + self.config_entry.options.get(CONF_LOAD_COMPONENTS, [])
         )
@@ -332,40 +451,47 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_SERVICES,
                         default=self._default(CONF_SERVICES),
                     ): _multi_select(remote.proxy_services.services),
+                    vol.Optional(
+                        CONF_CAMERA_INTERVAL,
+                        description={"suggested_value": self.config_entry.options.get(CONF_CAMERA_INTERVAL)},
+                    ): NumberSelector(
+                        NumberSelectorConfig(min=0, max=3600, step=1, unit_of_measurement="s",
+                                             mode=NumberSelectorMode.BOX)
+                    ),
                 }
             ),
         )
 
     async def async_step_domain_entity_filters(self, user_input=None):
-        """Manage domain and entity filters."""
+        """What is relayed: "only" these (empty: everything), and "never" those, which wins."""
+        values = self.config_entry.options
+        errors = {}
         if self.options is not None and user_input is not None:
-            self.options.update(user_input)
-            return await self.async_step_general_filters()
+            values = {key: value for part in FILTER_SECTIONS for key, value in user_input.get(part, {}).items()}
+            for key in (CONF_INCLUDE_ENTITIES, CONF_EXCLUDE_ENTITIES):
+                if key in values:
+                    values[key] = [value.strip().lower() for value in values[key]]
+                    if not all(valid_entity_id(value) or is_pattern(value) for value in values[key]):
+                        errors["base"] = "invalid_entity"
+            if not errors:
+                self.options.update(values)
+                return await self.async_step_general_filters()
 
-        domains, entities = self._domains_and_entities()
-        return self.async_show_form(
-            step_id="domain_entity_filters",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_INCLUDE_DOMAINS,
-                        default=self._default(CONF_INCLUDE_DOMAINS),
-                    ): _multi_select(domains),
-                    vol.Optional(
-                        CONF_INCLUDE_ENTITIES,
-                        default=self._default(CONF_INCLUDE_ENTITIES),
-                    ): _multi_select(entities),
-                    vol.Optional(
-                        CONF_EXCLUDE_DOMAINS,
-                        default=self._default(CONF_EXCLUDE_DOMAINS),
-                    ): _multi_select(domains),
-                    vol.Optional(
-                        CONF_EXCLUDE_ENTITIES,
-                        default=self._default(CONF_EXCLUDE_ENTITIES),
-                    ): _multi_select(entities),
-                }
-            ),
-        )
+        domains, entities = await self._domains_and_entities()
+        _, labels, areas = await self._remote_choices()
+
+        def field(key, selector):
+            return vol.Optional(key, default=values.get(key) or vol.UNDEFINED), selector
+
+        schema = {}
+        for part, (domains_key, labels_key, areas_key, entities_key) in FILTER_SECTIONS.items():
+            fields = [field(domains_key, _multi_select(domains))]
+            for key, names in ((labels_key, labels), (areas_key, areas)):
+                if names is not None or values.get(key):  # an old remote has no label: no field, unless set in YAML
+                    fields.append(field(key, _pick(names or {}, values.get(key) or [])))
+            fields.append(field(entities_key, _multi_select(entities)))
+            schema[vol.Required(part)] = section(vol.Schema(dict(fields)), {"collapsed": False})
+        return self.async_show_form(step_id="domain_entity_filters", data_schema=vol.Schema(schema), errors=errors)
 
     async def async_step_general_filters(self, user_input=None):
         """Manage general entity filters."""
@@ -453,9 +579,30 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         """Return default value for an option."""
         return self.config_entry.options.get(conf) or vol.UNDEFINED
 
-    def _domains_and_entities(self):
+    async def _remote_choices(self):
+        """Entity IDs, labels and areas of the remote, read once per form.
+
+        The link only gets the states that pass the filter: the entities are asked for here.
+        Offline: the entities seen so far, and no label nor area.
+        """
+        if self._choices is None:
+            remote = self.config_entry.runtime_data
+            names, labels, areas = set(remote._all_entity_names), None, None
+            try:  # apart: a large remote over a slow link must not cost the label and area fields
+                names = {state["entity_id"] for state in await remote._read_states()}
+            except HomeAssistantError as err:
+                _LOGGER.debug("%s: the form lists the entities it knows: %s", remote.log_name, err)
+            try:
+                labels = _names(await remote.call("config/label_registry/list"), "label_id")
+                areas = _names(await remote.call("config/area_registry/list"), "area_id")
+            except HomeAssistantError as err:
+                _LOGGER.debug("%s: the form lists what it knows: %s", remote.log_name, err)
+            self._choices = names, labels, areas
+        return self._choices
+
+    async def _domains_and_entities(self):
         """Return all entities and domains exposed by remote instance."""
-        remote = self.config_entry.runtime_data
+        names, _, _ = await self._remote_choices()
 
         # Include entities we have in the config explicitly, otherwise they will be
         # pre-selected and not possible to remove if they are no longer present on
@@ -466,8 +613,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         exclude_entities = set(
             self.config_entry.options.get(CONF_EXCLUDE_ENTITIES, [])
         )
-        entities = sorted(
-            remote._all_entity_names | include_entities | exclude_entities
-        )
-        domains = sorted({entity_id.split(".")[0] for entity_id in entities})
+        entities = sorted(names | include_entities | exclude_entities)
+        domains = sorted({entity_id.split(".")[0] for entity_id in entities if not is_pattern(entity_id)})
         return domains, entities

@@ -24,6 +24,36 @@
           "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie).",
           "max_message_size": "Najväčšia správa prijatá zo vzdialenej inštancie, v bajtoch. Zvýšte, ak sa veľká vzdialená inštancia odpojí hneď po pripojení."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nový prístupový token pre {name}",
+        "description": "{name} odmieta prístupový token tohto spojenia. Vytvorte na tejto inštancii dlhodobý prístupový token (profil používateľa → Zabezpečenie) a vložte ho sem. Nič iné sa nemení: entity a možnosti zostávajú zachované.",
+        "data": {
+          "access_token": "Prístupový token"
+        },
+        "data_description": {
+          "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie)."
+        }
+      },
+      "reconfigure": {
+        "title": "Pripojenie k {name}",
+        "description": "Zmeňte, ako sa táto inštancia pripája k {name}. Musí to byť ten istý Home Assistant: entity a možnosti zostávajú zachované.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "secure": "Zabezpečiť",
+          "verify_ssl": "Overiť SSL",
+          "access_token": "Prístupový token",
+          "max_message_size": "Maximálna veľkosť správy"
+        },
+        "data_description": {
+          "host": "Názov hostiteľa alebo IP adresa vzdialenej inštancie, bez http:// a bez cesty.",
+          "port": "Port vzdialenej inštancie: predvolene 8123, 443 za reverzným proxy alebo tunelom.",
+          "secure": "Používa https a wss. Zapnite, ak je vzdialená inštancia dostupná cez reverzný proxy alebo tunel.",
+          "verify_ssl": "Kontroluje certifikát vzdialenej inštancie. Vypnite iba pri certifikáte podpísanom sebou samým.",
+          "access_token": "Dlhodobý prístupový token vytvorený na vzdialenej inštancii (profil používateľa → Zabezpečenie). Nechajte prázdne, ak chcete ponechať súčasný.",
+          "max_message_size": "Najväčšia správa prijatá zo vzdialenej inštancie, v bajtoch. Zvýšte, ak sa veľká vzdialená inštancia odpojí hneď po pripojení."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Neplatné poverenia",
       "unsupported_version": "Nepodporovaná verzia. Vyžaduje sa aspoň verzia 0.111.",
       "unknown": "Vyskytla sa neznáma chyba",
-      "missing_endpoint": "Remote Home-Assistant nie je na tomto hostiteľovi načítaný: nainštalujte ho tam a pridajte ho ako vzdialený uzol (Pridať integráciu → Remote Home-Assistant → Nastaviť ako vzdialený uzol)."
+      "missing_endpoint": "Remote Home-Assistant nie je na tomto hostiteľovi načítaný: nainštalujte ho tam a pridajte ho ako vzdialený uzol (Pridať integráciu → Remote Home-Assistant → Nastaviť ako vzdialený uzol).",
+      "wrong_instance": "Na tejto adrese odpovedá iný Home Assistant. Ak chcete preposielať inú inštanciu, pridajte ju ako novú vzdialenú inštanciu."
     },
     "abort": {
-      "already_configured": "Už je nakonfigurovaný"
+      "already_configured": "Už je nakonfigurovaný",
+      "reauth_successful": "Nový prístupový token funguje. Spojenie sa znova pripája.",
+      "reconfigure_successful": "Uložené. Spojenie sa znova pripája.",
+      "configured_in_yaml": "Táto vzdialená inštancia pochádza z configuration.yaml: zmeňte ju tam a potom reštartujte Home Assistant alebo zavolajte akciu remote_homeassistant.reload.",
+      "not_supported": "Vzdialený uzol nemá čo konfigurovať."
     }
   },
   "options": {
@@ -47,29 +82,54 @@
           "entity_friendly_name_prefix": "Predpona entity name (voliteľné)",
           "load_components": "Načítať komponent (ak nie je načítaný)",
           "service_prefix": "Predpona služby",
-          "services": "Vzdialené služby"
+          "services": "Vzdialené služby",
+          "camera_interval": "Sekundy medzi obrázkami kamery"
         },
         "data_description": {
           "entity_prefix": "Pridáva sa pred ID entít prenášaných z tejto vzdialenej inštancie, napríklad garage_.",
           "entity_friendly_name_prefix": "Pridáva sa pred názvy prenášaných entít.",
           "load_components": "Integrácie, ktoré sa načítajú na tejto inštancii, aby ich akcie existovali pre prenášané entity.",
           "service_prefix": "Pridáva sa pred akcie vzdialenej inštancie sprístupnené tu.",
-          "services": "Akcie vzdialenej inštancie, ktoré sa majú sprístupniť na tejto inštancii."
+          "services": "Akcie vzdialenej inštancie, ktoré sa majú sprístupniť na tejto inštancii.",
+          "camera_interval": "Najmenší počet sekúnd medzi dvoma obrázkami kamery vyžiadanými zo vzdialenej inštancie; dovtedy sa znova zobrazí posledný obrázok. Šetrí dáta na spoplatnenom pripojení (4G). Prázdne: najviac jeden obrázok za sekundu v živom náhľade."
         }
       },
       "domain_entity_filters": {
-        "title": "Filtre domén a entít (krok 2/4)",
-        "data": {
-          "include_domains": "Zahrnúť domény",
-          "include_entities": "Zahrnúť entity",
-          "exclude_domains": "Vylúčiť domény",
-          "exclude_entities": "Vylúčiť entity"
-        },
-        "data_description": {
-          "include_domains": "Prenášať iba tieto domény. Prázdne: všetky.",
-          "include_entities": "Prenášať iba tieto entity, okrem zahrnutých domén.",
-          "exclude_domains": "Nikdy neprenášať tieto domény.",
-          "exclude_entities": "Nikdy neprenášať tieto entity."
+        "title": "Čo sa prenáša (krok 2/4)",
+        "description": "Nechajte Iba prázdne, ak chcete prenášať všetko. Nikdy má prednosť pred Iba. V zoznamoch entít * nahrádza ľubovoľný text: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Iba",
+            "description": "Prenášať iba to, čo je uvedené tu. Prázdne: všetko.",
+            "data": {
+              "include_domains": "Domény",
+              "include_labels": "Štítky",
+              "include_areas": "Oblasti",
+              "include_entities": "Entity a vzory"
+            },
+            "data_description": {
+              "include_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "include_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
+              "include_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
+              "include_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nikdy",
+            "description": "Nikdy neprenášať to, čo je uvedené tu, aj keď to uvádza Iba.",
+            "data": {
+              "exclude_domains": "Domény",
+              "exclude_labels": "Štítky",
+              "exclude_areas": "Oblasti",
+              "exclude_entities": "Entity a vzory"
+            },
+            "data_description": {
+              "exclude_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "exclude_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
+              "exclude_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
+              "exclude_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -103,6 +163,9 @@
         }
       }
     },
+    "error": {
+      "invalid_entity": "Každá entita musí byť ID entity, napríklad sensor.temperature, alebo vzor, napríklad sensor.*_battery."
+    },
     "abort": {
       "not_supported": "Pre vzdialený uzol nie sú podporované žiadne možnosti konfigurácie",
       "not_loaded": "Vzdialená inštancia musí byť načítaná, aby sa dala nastaviť: najprv ju povoľte alebo opravte jej pripojenie"
@@ -121,6 +184,9 @@
           "auth_invalid": "Neplatný prístupový token",
           "auth_required": "Vyžaduje sa overenie"
         }
+      },
+      "data_received": {
+        "name": "Prijaté dáta"
       }
     }
   },
@@ -130,6 +196,12 @@
         "remote": "Nastaviť ako vzdialený uzol",
         "main": "Pridať vzdialený uzol"
       }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nTáto oprava sa týka {remote}. Opravte ju tam: [Nastavenia → Opravy]({url})."
     }
   }
 }

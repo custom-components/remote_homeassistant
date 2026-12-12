@@ -7,7 +7,6 @@ import logging
 import sys
 import time
 from datetime import timedelta
-from unittest.mock import AsyncMock
 
 import aiohttp
 import pytest
@@ -24,7 +23,7 @@ try:
 except ImportError:
     from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-import custom_components.remote_homeassistant as integration
+from custom_components.remote_homeassistant import connection as link_module
 from custom_components.remote_homeassistant import DATA_CUSTOMIZE
 from custom_components.remote_homeassistant.camera import RemoteCamera
 from custom_components.remote_homeassistant.const import DOMAIN
@@ -52,7 +51,7 @@ async def _connected(hass, remote, config_entry):
     remote.states["camera.porch"] = PORCH
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle" and connection_state(hass) == "connected")
 
 
 def _later(hass, minutes):
@@ -128,7 +127,7 @@ async def test_camera_shows_unavailable_during_a_drop(hass, remote, config_entry
     await wait_for(lambda: connection_state(hass) != "connected")
 
     assert state_of(hass, "camera.garage_porch") == "unavailable"
-    assert state_of(hass, "switch.garage_pump") is None  # plain states still go, as before
+    assert state_of(hass, "switch.garage_pump") == "unavailable"
     _later(hass, 6)
     await hass.async_block_till_done()
     assert state_of(hass, "camera.garage_porch") == "unavailable"
@@ -287,10 +286,7 @@ async def test_camera_update_during_a_reload(hass, remote, config_entry, monkeyp
     async def unload_then_update(entry, platform):
         unloaded = await unload(entry, platform)
         if platform == "camera":  # a message the stopped link had already received
-            fire_event = next(h for h in stopped._handlers.values() if getattr(h, "__name__", "") == "fire_event")
-            new_state = {"state": "recording", "attributes": dict(PORCH["attributes"])}
-            fire_event({"type": "event", "event": {"event_type": "state_changed",
-                                                   "data": {"entity_id": "camera.porch", "new_state": new_state}}})
+            stopped._entities_changed({"c": {"camera.porch": {"+": {"s": "recording"}}}}, first=False)
             await hass.async_block_till_done()
         return unloaded
 
@@ -336,6 +332,25 @@ async def test_viewers_share_one_image_per_interval(hass, remote, config_entry):
     await asyncio.sleep(0.1)
     await camera.async_get_image(hass, "camera.garage_porch", width=320)
     assert len(remote.camera_requests) == 3  # the live view moves on
+
+
+async def test_longer_interval_set_to_save_data(hass, remote, config_entry):
+    """On 4G, the user asks for fewer images: until then, the last one is shown again, whatever its size."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "camera_interval": 60})
+    await _connected(hass, remote, config_entry)
+    porch = config_entry.runtime_data.cameras["camera.porch"]
+    porch._attr_frame_interval = 0.05  # the live view asks again and again
+
+    await camera.async_get_image(hass, "camera.garage_porch")
+    await asyncio.sleep(0.1)
+    image = await camera.async_get_image(hass, "camera.garage_porch", width=320)
+    assert image.content == b"jpeg of camera.porch"
+    assert len(remote.camera_requests) == 1
+
+    porch._last_image = (None, time.monotonic() - 61, b"old")  # the interval has passed
+    await camera.async_get_image(hass, "camera.garage_porch")
+    assert len(remote.camera_requests) == 2
 
 
 async def test_live_view_gets_one_image_per_interval(hass, remote, config_entry):
@@ -458,23 +473,22 @@ async def test_camera_control_with_no_link_fails_at_once(hass, remote, config_en
     link = config_entry.runtime_data
 
     class Dropped:
+        closed = False  # not seen yet
+
         async def send_json(self, data):
             raise aiohttp.ClientConnectionResetError("Cannot write to closing transport")
 
-    disconnected = AsyncMock()  # the receive loop handles the drop: no second reconnection here
-    monkeypatch.setattr(link, "_disconnected", disconnected)
     for connection in (Dropped(), None):  # the link dropped just now, and there is none
         monkeypatch.setattr(link, "_connection", connection)
         async with asyncio.timeout(2):  # SERVICE_CALL_LIMIT is 10 s
             with pytest.raises(HomeAssistantError, match="not connected"):
                 await link.async_call_service("camera", "turn_off", "camera.porch")
-    assert disconnected.await_count == 1
     monkeypatch.undo()  # the fixtures unload the entry for real
 
 
 async def test_camera_control_the_remote_never_answers(hass, remote, config_entry, monkeypatch):
     await _connected(hass, remote, config_entry)
-    monkeypatch.setattr(integration, "SERVICE_CALL_LIMIT", 0.2)
+    monkeypatch.setattr(link_module, "SERVICE_CALL_LIMIT", 0.2)
     remote.answer_calls = False
     with pytest.raises(HomeAssistantError, match="did not answer"):
         await hass.services.async_call("camera", "turn_off", {"entity_id": "camera.garage_porch"}, blocking=True)

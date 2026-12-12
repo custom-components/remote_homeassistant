@@ -2,7 +2,7 @@
 # https://developers.home-assistant.io/docs/core/integration-quality-scale/
 # The scale is only graded for core integrations; this is our own checklist.
 # tests/test_quality_scale.py fails when a rule of the tier reached is still "todo".
-tier: bronze
+tier: silver
 rules:
   # Bronze
   action-setup: done
@@ -47,16 +47,23 @@ rules:
   unique-config-entry: done
 
   # Silver
-  action-exceptions: todo
-  config-entry-unloading: todo
-  docs-configuration-parameters: todo
-  docs-installation-parameters: todo
-  entity-unavailable: todo
+  action-exceptions:
+    status: done
+    comment: >
+      Proxy actions and camera controls raise the remote's refusal, or at once when the link
+      is down. An action on a relayed state is not ours to fail (Home Assistant runs it, the
+      integration only forwards it): a refusal or an action not sent is written to the log.
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: done
+    comment: Relayed states, cameras; the connection sensor shows the link itself.
   integration-owner: done
-  log-when-unavailable: todo
+  log-when-unavailable: done
   parallel-updates: done
-  reauthentication-flow: todo
-  test-coverage: todo
+  reauthentication-flow: done
+  test-coverage: done
 
   # Gold
   devices: todo
@@ -77,7 +84,7 @@ rules:
   entity-translations: todo
   exception-translations: todo
   icon-translations: todo
-  reconfiguration-flow: todo
+  reconfiguration-flow: done
   repair-issues: todo
   stale-devices: todo
 

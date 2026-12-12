@@ -2,6 +2,49 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
+## 4.8b1 - A link that heals by itself, and a new token without removing the remote
+
+Only the main instance needs this version. Remote nodes on any 4.x keep working.
+
+### New
+
+- **The remote's repairs show on the main instance**, under Settings → Repairs, prefixed with the remote's name: a remote waiting for a restart after an update no longer goes unnoticed. They are read-only, with a link to fix them on the remote, and disappear once fixed there. Any token works, no administrator rights needed.
+- **Change the address or the token of a remote without removing it**: ⋮ → Reconfigure next to the remote. It must be the same remote; its entities, their IDs and the options are kept (#351, #265, #222). The saved token is not shown; left empty, it is kept.
+- **A refused token asks for a new one.** The link stops trying, Home Assistant asks for a new token under Settings → Devices & services, and nothing is removed.
+- **Choose what is relayed by label, area or pattern.** The filter screen now has two parts, Only and Never, each taking domains, labels and areas of the remote, entity IDs and patterns such as `sensor.*_battery` (#409). A label changed on the remote applies without a reload. Also in YAML: `labels:` and `areas:` under `include` and `exclude`, patterns in `entities:`. Labels need a remote on Home Assistant 2024.4 or later; an older one says so once in the log.
+- **Less data on metered links.** A remote with Home Assistant 2024.9 or later sends only the entities that pass the filter, and only what changes in them (#410, #343). An older remote sends everything, as before.
+- **See what the link costs.** Each remote has a "Data received" sensor: the remote's messages and the camera images since the link started, in MB. Its history gives the data per day; the diagnostics split it between messages and images.
+- **Fewer camera images on a metered link.** "Seconds between camera images" in the options (or `camera_interval` in YAML): each camera asks the remote for one image at most that often, and the last image is shown again in between.
+- **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The documentation explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
+- **Documentation with diagrams**: [how it works](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md), [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md) and [choosing what is relayed](https://github.com/custom-components/remote_homeassistant/blob/master/docs/filtering.md), next to the troubleshooting guide. The README is now a short overview.
+
+### Fixes
+
+- **A remote that is switched off no longer delays the start of Home Assistant** (#170, #364, #383, #389).
+- **The link always comes back.** A timeout, an unexpected message or an error could end it until the next restart, with the sensor still showing "connected" (#190, #211, #215, #338).
+- **No more drops on slow links.** The link is checked after 30 seconds without traffic and closed after 15 seconds without an answer, instead of 5 (#292, #303, #317).
+- **Relayed entities stay during an outage**, as `unavailable` with their attributes, instead of being removed and created again (#194, #254, #319, #346).
+- Changing the options during an outage no longer leaves a second link, which sent every action twice.
+- Memory no longer grows with each message sent to the remote.
+- An outage writes one line to the log, at info level, when it starts and one when it ends, instead of an error every 10 seconds. Another Home Assistant answering at the remote's address stays a warning: it needs you.
+- An action the remote refuses is written to the log of the main instance. An action called during an outage is written to the log once per outage. A proxy action called during an outage fails at once instead of after 10 seconds.
+- `KeyError: 'service_description_cache'` right after a restart.
+- Adding a remote by hand or in YAML while Home Assistant shows it under Discovered no longer aborts with `already_in_progress`, and the YAML remote is no longer skipped.
+- A remote that refuses to list its actions still relays its states; only the proxy actions are missing, and the log says so.
+- A remote that accepts the connection and no longer answers (frozen, half-open link) is retried after 30 seconds, instead of 5 minutes.
+- An entity removed on the remote no longer removes a local entity with the same ID, when there is no prefix and a filter kept the remote's one out.
+
+### Check before updating
+
+- **Automations.** During an outage the relayed entities are `unavailable` instead of missing. A trigger on any state change now fires on the drop and on the return (add `not_from: unavailable` and `not_to: unavailable` where that matters); a trigger "to `on`" no longer fires at each reconnection. Templates that test `states('…') == 'unknown'` for a missing entity get `unavailable`.
+- **Revoked token.** After a refusal (HTTP 401) the main instance stops trying until you enter a token, where it used to retry every 10 seconds; those retries got it banned by remotes with `ip_ban_enabled`.
+- A silent link is now noticed after about 45 seconds instead of 25.
+- A new diagnostic sensor, "Data received", appears on each remote's device. It goes back to 0 at each restart.
+- The filter screen changed: the saved domains and entities are kept, under Only and Never. An entity typed by hand must be an entity ID or a pattern.
+- In the diagnostics, `seen_on_remote` became `sent_by_remote`: with a remote that filters, it counts what the filter lets through, not every entity of the remote.
+- Log messages changed: adjust alerts that match the old text (`heartbeat failed`, `Could not connect to …, retry in 10 seconds`). Outages are now info lines: an alert on errors no longer sees them, the connection sensor does.
+- An action sent during an outage is not replayed when the link is back: it never was, the log now says so.
+
 ## 4.7 - Remote cameras, diagnostics, and options that save again
 
 The first new version since 4.6.1, tried as three release candidates since 7 December. Remote cameras now work through the link, diagnostics make your issues quicker to solve, and the options can be saved again.

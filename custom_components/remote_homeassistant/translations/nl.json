@@ -24,6 +24,36 @@
           "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging).",
           "max_message_size": "Grootste bericht dat van de externe instantie wordt geaccepteerd, in bytes. Verhoog dit als een grote externe instantie direct na het verbinden de verbinding verbreekt."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nieuw toegangstoken voor {name}",
+        "description": "{name} weigert het toegangstoken van deze koppeling. Maak op die instantie een langdurig toegangstoken aan (gebruikersprofiel → Beveiliging) en plak het hier. Verder verandert er niets: entiteiten en opties blijven behouden.",
+        "data": {
+          "access_token": "Toegangstoken"
+        },
+        "data_description": {
+          "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging)."
+        }
+      },
+      "reconfigure": {
+        "title": "Verbinding met {name}",
+        "description": "Wijzig hoe deze instantie {name} bereikt. Het moet dezelfde Home Assistant zijn: entiteiten en opties blijven behouden.",
+        "data": {
+          "host": "Host",
+          "port": "Poort",
+          "secure": "Beveiligd",
+          "verify_ssl": "SSL verifiëren",
+          "access_token": "Toegangstoken",
+          "max_message_size": "Maximale berichtgrootte"
+        },
+        "data_description": {
+          "host": "Hostnaam of IP-adres van de externe instantie, zonder http:// en zonder pad.",
+          "port": "Poort van de externe instantie: standaard 8123, 443 achter een reverse proxy of een tunnel.",
+          "secure": "Gebruik https en wss. Zet dit aan wanneer de externe instantie via een reverse proxy of een tunnel wordt bereikt.",
+          "verify_ssl": "Controleer het certificaat van de externe instantie. Zet dit alleen uit voor een zelfondertekend certificaat.",
+          "access_token": "Langlevend toegangstoken, aangemaakt op de externe instantie (gebruikersprofiel → Beveiliging). Leeg laten om het huidige te behouden.",
+          "max_message_size": "Grootste bericht dat van de externe instantie wordt geaccepteerd, in bytes. Verhoog dit als een grote externe instantie direct na het verbinden de verbinding verbreekt."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Ongeldige inloggegevens",
       "unsupported_version": "Niet-ondersteunde versie. Minimaal versie 0.111 is vereist.",
       "unknown": "Er is een onbekende fout opgetreden",
-      "missing_endpoint": "Remote Home-Assistant is niet geladen op deze host: installeer het daar en voeg het dan toe als extern knooppunt (Integratie toevoegen → Remote Home-Assistant → Instellen als extern knooppunt)."
+      "missing_endpoint": "Remote Home-Assistant is niet geladen op deze host: installeer het daar en voeg het dan toe als extern knooppunt (Integratie toevoegen → Remote Home-Assistant → Instellen als extern knooppunt).",
+      "wrong_instance": "Op dit adres antwoordt een andere Home Assistant. Voeg een andere instantie toe als nieuwe externe instantie om die door te sturen."
     },
     "abort": {
-      "already_configured": "Al geconfigureerd"
+      "already_configured": "Al geconfigureerd",
+      "reauth_successful": "Het nieuwe toegangstoken werkt. De koppeling maakt opnieuw verbinding.",
+      "reconfigure_successful": "Opgeslagen. De koppeling maakt opnieuw verbinding.",
+      "configured_in_yaml": "Deze externe instantie komt uit configuration.yaml: wijzig het daar en herstart Home Assistant of roep de actie remote_homeassistant.reload aan.",
+      "not_supported": "Een externe node heeft niets te configureren."
     }
   },
   "options": {
@@ -47,29 +82,54 @@
           "entity_friendly_name_prefix": "Voorvoegsel van entiteitsnamen (optioneel)",
           "load_components": "Component laden (indien niet geladen)",
           "service_prefix": "Voorvoegsel van acties",
-          "services": "Externe acties"
+          "services": "Externe acties",
+          "camera_interval": "Seconden tussen camerabeelden"
         },
         "data_description": {
           "entity_prefix": "Wordt voor de entiteits-ID's gezet die van deze externe instantie worden doorgegeven, zoals garage_.",
           "entity_friendly_name_prefix": "Wordt voor de namen van de doorgegeven entiteiten gezet.",
           "load_components": "Integraties die op deze instantie worden geladen, zodat hun acties bestaan voor de doorgegeven entiteiten.",
           "service_prefix": "Wordt voor de acties van de externe instantie gezet die hier beschikbaar worden gemaakt.",
-          "services": "Acties van de externe instantie die op deze instantie beschikbaar worden gemaakt."
+          "services": "Acties van de externe instantie die op deze instantie beschikbaar worden gemaakt.",
+          "camera_interval": "Minimaal aantal seconden tussen twee beelden van een camera die bij de remote worden opgevraagd; tot dan wordt het laatste beeld opnieuw getoond. Bespaart data op een verbinding met datalimiet (4G). Leeg: hoogstens één beeld per seconde in de liveweergave."
         }
       },
       "domain_entity_filters": {
-        "title": "Domein- en entiteitsfilters (stap 2/4)",
-        "data": {
-          "include_domains": "Domeinen opnemen",
-          "include_entities": "Entiteiten opnemen",
-          "exclude_domains": "Domeinen uitsluiten",
-          "exclude_entities": "Entiteiten uitsluiten"
-        },
-        "data_description": {
-          "include_domains": "Geef alleen deze domeinen door. Leeg: alle.",
-          "include_entities": "Geef alleen deze entiteiten door, naast de opgenomen domeinen.",
-          "exclude_domains": "Geef deze domeinen nooit door.",
-          "exclude_entities": "Geef deze entiteiten nooit door."
+        "title": "Wat wordt doorgegeven (stap 2/4)",
+        "description": "Laat Alleen leeg om alles door te geven. Nooit gaat voor Alleen. In de entiteitslijsten staat * voor willekeurige tekst: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Alleen",
+            "description": "Geef alleen door wat hier staat. Leeg: alles.",
+            "data": {
+              "include_domains": "Domeinen",
+              "include_labels": "Labels",
+              "include_areas": "Ruimtes",
+              "include_entities": "Entiteiten en patronen"
+            },
+            "data_description": {
+              "include_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "include_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
+              "include_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
+              "include_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nooit",
+            "description": "Geef nooit door wat hier staat, ook als Alleen het noemt.",
+            "data": {
+              "exclude_domains": "Domeinen",
+              "exclude_labels": "Labels",
+              "exclude_areas": "Ruimtes",
+              "exclude_entities": "Entiteiten en patronen"
+            },
+            "data_description": {
+              "exclude_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "exclude_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
+              "exclude_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
+              "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -103,6 +163,9 @@
         }
       }
     },
+    "error": {
+      "invalid_entity": "Elke entiteit moet een entiteit-ID zijn, zoals sensor.temperature, of een patroon, zoals sensor.*_battery."
+    },
     "abort": {
       "not_supported": "Een extern knooppunt ondersteunt geen configuratieopties",
       "not_loaded": "De externe instantie moet geladen zijn om te configureren: schakel hem in of herstel eerst de verbinding"
@@ -121,6 +184,9 @@
           "auth_invalid": "Ongeldig toegangstoken",
           "auth_required": "Authenticatie vereist"
         }
+      },
+      "data_received": {
+        "name": "Ontvangen gegevens"
       }
     }
   },
@@ -130,6 +196,12 @@
         "remote": "Instellen als extern knooppunt",
         "main": "Een extern knooppunt toevoegen"
       }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nDeze reparatie hoort bij {remote}. Los het daar op: [Instellingen → Reparaties]({url})."
     }
   }
 }

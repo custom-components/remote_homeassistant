@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import Counter
 
 import pycares
 import pytest
-from aiohttp import WSMsgType, web
+from aiohttp import ClientWebSocketResponse, WSMsgType, web
 from aiohttp.test_utils import TestServer
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entityfilter import INCLUDE_EXCLUDE_FILTER_SCHEMA
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
 try:  # pytest-homeassistant (Home Assistant 2026.11 and later)
@@ -21,7 +23,7 @@ try:  # pytest-homeassistant (Home Assistant 2026.11 and later)
 except ImportError:  # pytest-homeassistant-custom-component (older Home Assistant)
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-import custom_components.remote_homeassistant as integration
+from custom_components.remote_homeassistant import connection as link_module
 from custom_components.remote_homeassistant.const import DOMAIN
 
 REMOTE_UUID = "0123456789abcdef0123456789abcdef"
@@ -31,8 +33,9 @@ TOKEN = "remote-token"
 class FakeRemote:
     """Just enough of the Home Assistant websocket API for the integration.
 
-    Only commands every Home Assistant version since 0.111 answers are used,
-    so a test passing here also holds against an old remote instance.
+    It answers as a recent Home Assistant does. A command in unknown_commands is
+    refused as by an older one: with subscribe_entities and the registries in it,
+    only what every version since 0.111 answers is left.
     """
 
     def __init__(self) -> None:
@@ -50,10 +53,27 @@ class FakeRemote:
         self.camera_status = 200
         self.camera_content_type = "image/jpeg"
         self.camera_delay = 0.0  # seconds the remote takes to answer an image
-        self.answer_pings = True
+        self.answer_pings = True  # websocket pings, which aiohttp sends as the link's heartbeat
+        self.answer_states = True
+        self.refuse_states = False
+        self.discovery_hangs = False  # a remote that accepts the connection and never answers
+        self.admin_only_events: set[str] = set()  # refused, as to the token of a non-admin user
+        self.discovery_body = None  # anything else than the usual answer
+        self.websocket_token = TOKEN
+        self.websocket_hello = "auth_required"
         self.refuse_calls: str | None = None  # error message for call_service
         self.answer_calls = True  # False: a call_service is received and never answered
         self._subscriptions: dict[web.WebSocketResponse, dict[str, int]] = {}
+        self.unknown_commands: set[str] = set()
+        self.received: Counter[str] = Counter()  # commands, by type
+        self.entity_filters: list[dict] = []  # include/exclude of each subscribe_entities
+        self._entity_subscriptions: dict[web.WebSocketResponse, tuple[int, object]] = {}
+        self.registry_entities: list[dict] = []  # as list_for_display: ei, di, ai, lb
+        self.devices: list[dict] = []  # id, area_id, labels
+        self.labels: dict[str, str] = {}  # label_id -> name
+        self.areas: dict[str, str] = {}  # area_id -> name
+        self.issues: list[dict] = []  # as repairs/list_issues answers them
+        self.issue_texts: dict[str, str] = {}  # frontend/get_translations resources of the issues category
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
         app.router.add_get("/api/websocket", self._websocket)
@@ -62,6 +82,8 @@ class FakeRemote:
 
     async def _discovery(self, request: web.Request) -> web.Response:
         self.discovery_count += 1
+        if self.discovery_hangs:
+            await asyncio.Event().wait()  # cancelled when the server closes
         if not self.available:
             return web.Response(status=503)
         if request.headers.get("Authorization") != f"Bearer {TOKEN}":
@@ -70,6 +92,8 @@ class FakeRemote:
             return web.Response(status=self.discovery_status)
         if self.answer_html:
             return web.Response(text="<html>Log in</html>", content_type="text/html")
+        if self.discovery_body is not None:
+            return web.json_response(self.discovery_body)
         info = {
             "uuid": REMOTE_UUID,
             "location_name": "Garage",
@@ -92,10 +116,10 @@ class FakeRemote:
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         if not self.available:
             raise web.HTTPServiceUnavailable
-        ws = web.WebSocketResponse()
+        ws = web.WebSocketResponse(autoping=False)  # pings are answered by hand, to be able not to
         await ws.prepare(request)
-        await ws.send_json({"type": "auth_required"})
-        if (await ws.receive_json()).get("access_token") != TOKEN:
+        await ws.send_json({"type": self.websocket_hello})
+        if (await ws.receive_json()).get("access_token") != self.websocket_token:
             await ws.send_json({"type": "auth_invalid", "message": "Invalid access token"})
             await ws.close()
             return ws
@@ -106,24 +130,65 @@ class FakeRemote:
             async for raw in ws:
                 if raw.type == WSMsgType.TEXT:
                     await self._handle(ws, json.loads(raw.data))
+                elif raw.type == WSMsgType.PING and self.answer_pings:
+                    await ws.pong(raw.data)
         finally:
             self.connections.remove(ws)
             self._subscriptions.pop(ws, None)
+            self._entity_subscriptions.pop(ws, None)
         return ws
 
     async def _handle(self, ws: web.WebSocketResponse, msg: dict) -> None:
         kind, msg_id = msg["type"], msg["id"]
+        self.received[kind] += 1
         result = None
-        if kind == "subscribe_events":
+        if kind in self.unknown_commands:
+            await ws.send_json({"id": msg_id, "type": "result", "success": False,
+                                "error": {"code": "unknown_command", "message": "Unknown command."}})
+            return
+        if kind == "subscribe_entities":
+            given = {side: msg[side] for side in ("include", "exclude") if side in msg}
+            self.entity_filters.append(given)
+            entity_filter = INCLUDE_EXCLUDE_FILTER_SCHEMA(given)
+            self._entity_subscriptions[ws] = (msg_id, entity_filter)
+            await ws.send_json({"id": msg_id, "type": "result", "success": True, "result": None})
+            added = {e: self._short(s) for e, s in self.states.items() if entity_filter(e)}
+            await ws.send_json({"id": msg_id, "type": "event", "event": {"a": added}})
+            return
+        if kind == "unsubscribe_events":
+            if self._entity_subscriptions.get(ws, (None,))[0] == msg["subscription"]:
+                del self._entity_subscriptions[ws]
+            subscriptions = self._subscriptions.get(ws, {})
+            for event_type in [t for t, i in subscriptions.items() if i == msg["subscription"]]:
+                del subscriptions[event_type]
+        elif kind == "config/entity_registry/list_for_display":
+            result = {"entity_categories": {}, "entities": self.registry_entities}
+        elif kind == "config/device_registry/list":
+            result = self.devices
+        elif kind == "config/label_registry/list":
+            result = [{"label_id": label_id, "name": name} for label_id, name in self.labels.items()]
+        elif kind == "config/area_registry/list":
+            result = [{"area_id": area_id, "name": name} for area_id, name in self.areas.items()]
+        elif kind == "repairs/list_issues":
+            result = {"issues": self.issues}
+        elif kind == "frontend/get_translations":
+            result = {"resources": self.issue_texts}
+        elif kind == "subscribe_events":
+            if msg["event_type"] in self.admin_only_events:
+                await ws.send_json({"id": msg_id, "type": "result", "success": False,
+                                    "error": {"code": "unauthorized", "message": "Unauthorized"}})
+                return
             self._subscriptions.setdefault(ws, {})[msg["event_type"]] = msg_id
         elif kind == "get_states":
+            if not self.answer_states:
+                return
+            if self.refuse_states:
+                await ws.send_json({"id": msg_id, "type": "result", "success": False,
+                                    "error": {"code": "unknown_error", "message": "Unknown error"}})
+                return
             result = [{"entity_id": e, **s} for e, s in self.states.items()]
         elif kind == "get_services":
             result = self.services
-        elif kind == "ping":
-            if self.answer_pings:
-                await ws.send_json({"id": msg_id, "type": "pong"})
-            return
         elif kind == "call_service":
             self.service_calls.append(msg)
             if not self.answer_calls:
@@ -159,17 +224,42 @@ class FakeRemote:
                 }
             )
 
+    @staticmethod
+    def _short(state: dict) -> dict:
+        """A state as subscribe_entities sends it."""
+        return {"s": state["state"], "a": state["attributes"], "c": "c1", "lc": 1765022400.0}
+
+    async def push_entities(self, entity_id: str, event: dict) -> None:
+        """Send a subscribe_entities event to every connection whose filter lets entity_id through."""
+        for ws, (sub_id, entity_filter) in list(self._entity_subscriptions.items()):
+            if entity_filter(entity_id):
+                await ws.send_json({"id": sub_id, "type": "event", "event": event})
+
     async def set_state(self, remote_entity_id: str, state: str, **attributes) -> None:
         """Change a state on the remote, as its state machine would announce it."""
+        old = self.states.get(remote_entity_id)
         self.states[remote_entity_id] = {"state": state, "attributes": attributes}
         await self.push_event(
             {"entity_id": remote_entity_id, "new_state": {"entity_id": remote_entity_id, **self.states[remote_entity_id]}}
         )
+        if old is None:
+            await self.push_entities(remote_entity_id, {"a": {remote_entity_id: self._short(self.states[remote_entity_id])}})
+            return
+        added = {}
+        if old["state"] != state:
+            added["s"] = state
+        if changed := {k: v for k, v in attributes.items() if k not in old["attributes"] or old["attributes"][k] != v}:
+            added["a"] = changed
+        diff = {"+": added}
+        if removed := [k for k in old["attributes"] if k not in attributes]:
+            diff["-"] = {"a": removed}
+        await self.push_entities(remote_entity_id, {"c": {remote_entity_id: diff}})
 
     async def remove_state(self, entity_id: str) -> None:
         """Remove an entity on the remote."""
         del self.states[entity_id]
         await self.push_event({"entity_id": entity_id, "old_state": None, "new_state": None})
+        await self.push_entities(entity_id, {"r": [entity_id]})
 
     async def send_raw(self, payload: dict) -> None:
         """Send any message to every open connection."""
@@ -212,8 +302,8 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture(autouse=True)
 def fast_waits(monkeypatch):
     """Retry and heartbeat delays in milliseconds instead of seconds."""
-    monkeypatch.setattr(integration, "asyncio", _FastAsyncio())
-    monkeypatch.setattr(integration, "HEARTBEAT_TIMEOUT", 0.3)
+    monkeypatch.setattr(link_module, "asyncio", _FastAsyncio())
+    monkeypatch.setattr(link_module, "HEARTBEAT", 0.3)
 
 
 @pytest.fixture(autouse=True)
@@ -240,6 +330,22 @@ async def remote(hass, socket_enabled, request):
     fake.available = False
     await fake.drop()
     await fake.server.close()
+    await _heartbeat_timers_done()
+
+
+async def _heartbeat_timers_done() -> None:
+    """A websocket closed from our side re-arms its ping timer once, when the remote's
+    close frame comes in. Harmless (it fires on a closed socket), but Home Assistant's
+    test plugin refuses timers left behind."""
+    def pending():
+        return [
+            handle for handle in asyncio.get_running_loop()._scheduled
+            if not handle.cancelled() and isinstance(getattr(handle._callback, "__self__", None), ClientWebSocketResponse)
+        ]
+
+    async with asyncio.timeout(3):
+        while pending():
+            await asyncio.sleep(0.05)
 
 
 @pytest.fixture
@@ -280,10 +386,10 @@ def state_of(hass, entity_id: str) -> str | None:
 
 
 async def cancel_retry_loops() -> None:
-    """Stop RemoteConnection.async_connect loops left running."""
+    """Stop RemoteConnection._run loops left running."""
     loops = [
         t for t in asyncio.all_tasks()
-        if "RemoteConnection.async_connect" in getattr(t.get_coro(), "__qualname__", "")
+        if "RemoteConnection._run" in getattr(t.get_coro(), "__qualname__", "")
     ]
     for task in loops:
         task.cancel()

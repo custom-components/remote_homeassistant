@@ -24,6 +24,36 @@
           "access_token": "Long-lived access token created on the remote instance (user profile → Security).",
           "max_message_size": "Largest message accepted from the remote, in bytes. Raise it if a large remote disconnects right after connecting."
         }
+      },
+      "reauth_confirm": {
+        "title": "New access token for {name}",
+        "description": "{name} refuses the access token of this link. Create a long-lived access token on that instance (user profile → Security) and paste it here. Nothing else changes: entities and options are kept.",
+        "data": {
+          "access_token": "Access token"
+        },
+        "data_description": {
+          "access_token": "Long-lived access token created on the remote instance (user profile → Security)."
+        }
+      },
+      "reconfigure": {
+        "title": "Connection to {name}",
+        "description": "Change how this instance reaches {name}. It must be the same Home Assistant: entities and options are kept.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "secure": "Secure",
+          "verify_ssl": "Verify SSL",
+          "access_token": "Access token",
+          "max_message_size": "Maximum Message Size"
+        },
+        "data_description": {
+          "host": "Host name or IP address of the remote instance, without http:// and without a path.",
+          "port": "Port of the remote instance: 8123 by default, 443 behind a reverse proxy or a tunnel.",
+          "secure": "Use https and wss. Turn it on when the remote is reached through a reverse proxy or a tunnel.",
+          "verify_ssl": "Check the certificate of the remote. Turn it off only for a self-signed certificate.",
+          "access_token": "Long-lived access token created on the remote instance (user profile → Security). Leave empty to keep the current one.",
+          "max_message_size": "Largest message accepted from the remote, in bytes. Raise it if a large remote disconnects right after connecting."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Invalid credentials",
       "unsupported_version": "Unsupported version. At least version 0.111 is required.",
       "unknown": "An unknown error occurred",
-      "missing_endpoint": "Remote Home-Assistant is not loaded on this host: install it there, then add it as a remote node (Add integration → Remote Home-Assistant → Setup as remote node)."
+      "missing_endpoint": "Remote Home-Assistant is not loaded on this host: install it there, then add it as a remote node (Add integration → Remote Home-Assistant → Setup as remote node).",
+      "wrong_instance": "Another Home Assistant answers at this address. To relay a different instance, add it as a new remote."
     },
     "abort": {
-      "already_configured": "Already configured"
+      "already_configured": "Already configured",
+      "reauth_successful": "The new access token works. The link is reconnecting.",
+      "reconfigure_successful": "Saved. The link is reconnecting.",
+      "configured_in_yaml": "This remote comes from configuration.yaml: change it there, then restart Home Assistant or call the remote_homeassistant.reload action.",
+      "not_supported": "A remote node has nothing to configure."
     }
   },
   "options": {
@@ -47,29 +82,54 @@
           "entity_friendly_name_prefix": "Entity name prefix (optional)",
           "load_components": "Load component (if not loaded)",
           "service_prefix": "Service prefix",
-          "services": "Remote Services"
+          "services": "Remote Services",
+          "camera_interval": "Seconds between camera images"
         },
         "data_description": {
           "entity_prefix": "Added in front of the entity IDs relayed from this remote, such as garage_.",
           "entity_friendly_name_prefix": "Added in front of the names of the relayed entities.",
           "load_components": "Integrations to load on this instance so that their actions exist for the relayed entities.",
           "service_prefix": "Added in front of the actions of the remote made available here.",
-          "services": "Actions of the remote to make available on this instance."
+          "services": "Actions of the remote to make available on this instance.",
+          "camera_interval": "Fewest seconds between two images of a camera asked of the remote; until then, the last image is shown again. Saves data on a metered link (4G). Empty: at most one image per second in a live view."
         }
       },
       "domain_entity_filters": {
-        "title": "Domain and entity filters (step 2/4)",
-        "data": {
-          "include_domains": "Include domains",
-          "include_entities": "Include entities",
-          "exclude_domains": "Exclude domains",
-          "exclude_entities": "Exclude entities"
-        },
-        "data_description": {
-          "include_domains": "Only relay these domains. Empty: all of them.",
-          "include_entities": "Only relay these entities, in addition to the included domains.",
-          "exclude_domains": "Never relay these domains.",
-          "exclude_entities": "Never relay these entities."
+        "title": "What is relayed (step 2/4)",
+        "description": "Leave Only empty to relay everything. Never wins over Only. In the entity lists, * stands for any text: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Only",
+            "description": "Relay only what is listed here. Empty: everything.",
+            "data": {
+              "include_domains": "Domains",
+              "include_labels": "Labels",
+              "include_areas": "Areas",
+              "include_entities": "Entities and patterns"
+            },
+            "data_description": {
+              "include_domains": "Every entity of these domains, such as light or sensor.",
+              "include_labels": "Labels of the remote, set on the entity or on its device.",
+              "include_areas": "Areas of the remote: the entity's, else its device's.",
+              "include_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Never",
+            "description": "Never relay what is listed here, even when Only lists it.",
+            "data": {
+              "exclude_domains": "Domains",
+              "exclude_labels": "Labels",
+              "exclude_areas": "Areas",
+              "exclude_entities": "Entities and patterns"
+            },
+            "data_description": {
+              "exclude_domains": "Every entity of these domains, such as light or sensor.",
+              "exclude_labels": "Labels of the remote, set on the entity or on its device.",
+              "exclude_areas": "Areas of the remote: the entity's, else its device's.",
+              "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -103,6 +163,9 @@
         }
       }
     },
+    "error": {
+      "invalid_entity": "Each entity must be an entity ID, such as sensor.temperature, or a pattern, such as sensor.*_battery."
+    },
     "abort": {
       "not_supported": "No configuration options supported for a remote node",
       "not_loaded": "The remote must be loaded to be configured: enable it or fix its connection first"
@@ -121,6 +184,9 @@
           "auth_invalid": "Invalid access token",
           "auth_required": "Authentication Required"
         }
+      },
+      "data_received": {
+        "name": "Data received"
       }
     }
   },
@@ -130,6 +196,12 @@
         "remote": "Setup as remote node",
         "main": "Add a remote node"
       }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nThis repair is on {remote}. Fix it there: [Settings → Repairs]({url})."
     }
   }
 }

@@ -11,11 +11,12 @@ from homeassistant import config_entries, data_entry_flow
 from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 from homeassistant.setup import async_setup_component
 
+import custom_components.remote_homeassistant as integration
 from custom_components.remote_homeassistant import config_flow
 from custom_components.remote_homeassistant.const import CONF_MAIN, CONF_REMOTE, DOMAIN, REMOTE_ID
 from custom_components.remote_homeassistant.rest_api import UnsupportedVersion
 
-from .conftest import REMOTE_UUID, TOKEN, setup_entry, wait_for
+from .conftest import REMOTE_UUID, TOKEN, MockConfigEntry, setup_entry, wait_for
 
 
 async def _connection_form(hass):
@@ -116,6 +117,7 @@ async def test_yaml_configuration_is_imported(hass, remote):
                         "access_token": TOKEN,
                         "entity_prefix": "garage_",
                         "include": {"domains": ["switch"]},
+                        "camera_interval": 30,
                     }
                 ]
             }
@@ -130,6 +132,7 @@ async def test_yaml_configuration_is_imported(hass, remote):
     remote.states["light.desk"] = {"state": "on", "attributes": {}}
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
     assert entry.options["include_domains"] == ["switch"]
+    assert entry.options["camera_interval"] == 30  # in the options, or a restart would drop it
     assert hass.states.get("light.garage_desk") is None
 
 
@@ -163,6 +166,26 @@ async def test_instance_found_on_the_network_prefills_the_form(hass, remote):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     await wait_for(lambda: remote.connection_count == 1)
+
+
+@pytest.mark.parametrize("how", ["by hand", "from YAML"])
+async def test_add_a_remote_already_waiting_under_discovered(hass, remote, how):
+    """The main instance found the remote on the network: adding it by hand or in YAML must still work."""
+    discovered = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=_zeroconf()
+    )
+    assert discovered["step_id"] == "connection_details"
+    if how == "by hand":
+        result = await _connection_form(hass)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+        assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    else:
+        assert await async_setup_component(hass, DOMAIN, {DOMAIN: {"instances": [
+            {"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN}]}})
+        await wait_for(lambda: hass.config_entries.async_entries(DOMAIN))
+    assert [entry.unique_id for entry in hass.config_entries.async_entries(DOMAIN)] == [REMOTE_UUID]
+    await hass.async_block_till_done()
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)  # the discovery was ended
 
 
 async def test_instance_found_on_the_network_by_an_older_announcement(hass, remote):
@@ -241,3 +264,179 @@ async def test_first_screen_choices_are_translated(hass):
     (selector,) = result["data_schema"].schema.values()
     assert selector.config["translation_key"] == "instance_type"
     assert selector.config["options"] == [CONF_REMOTE, CONF_MAIN]
+
+
+async def test_new_token_after_the_remote_refused_the_old_one(hass, remote, config_entry, caplog):
+    """The only fix used to be removing the remote and all its entities (#351)."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "access_token": "revoked"})
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.config_entries.flow.async_progress_by_handler(DOMAIN))
+    flow = hass.config_entries.flow.async_progress_by_handler(DOMAIN)[0]
+    assert flow["step_id"] == "reauth_confirm"
+
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"access_token": "still wrong"})
+    assert result["errors"] == {"base": "invalid_auth"}
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"access_token": f" {TOKEN} "})
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert config_entry.data["access_token"] == TOKEN
+
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await hass.async_block_till_done()
+    assert remote.connection_count == 1  # reloaded once
+    assert "update listener" not in caplog.text
+
+
+async def test_same_token_after_a_passing_refusal_reconnects(hass, remote, config_entry):
+    """A proxy answered 401 for a moment: entering the unchanged token must still reconnect."""
+    remote.discovery_status = 401
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    config_entry.add_to_hass(hass)
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.config_entries.flow.async_progress_by_handler(DOMAIN))
+    flow = hass.config_entries.flow.async_progress_by_handler(DOMAIN)[0]
+
+    remote.discovery_status = 200
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"access_token": TOKEN})
+    assert result["reason"] == "reauth_successful"
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+
+
+async def test_move_a_remote_to_a_new_address(hass, remote, config_entry, caplog):
+    """The remote changed IP (#265, #222): entities, options and entity IDs stay."""
+    port = remote.server.port
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "port": 1})  # nothing there
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+
+    result = await config_entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**_details(remote), "port": 2})
+    assert result["errors"] == {"base": "cannot_connect"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["type"] is data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["port"] == port
+    assert config_entry.options["entity_prefix"] == "garage_"
+
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await hass.async_block_till_done()
+    assert remote.connection_count == 1  # reloaded once
+    assert "update listener" not in caplog.text
+
+
+async def test_reconfigure_refuses_another_instance(hass, remote, config_entry):
+    """Pointing a remote at another Home Assistant would hand its entities to the wrong house."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, unique_id="f" * 32)
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["errors"] == {"base": "wrong_instance"}
+
+
+async def test_yaml_remotes_and_remote_nodes_are_not_reconfigured_from_the_ui(hass, remote):
+    yaml_entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=REMOTE_UUID, source=config_entries.SOURCE_IMPORT, data=_details(remote)
+    )
+    yaml_entry.add_to_hass(hass)
+    result = await yaml_entry.start_reconfigure_flow(hass)
+    assert result["reason"] == "configured_in_yaml"
+    result = await yaml_entry.start_reauth_flow(hass)
+    assert result["reason"] == "configured_in_yaml"
+
+    node = MockConfigEntry(domain=DOMAIN, unique_id=REMOTE_ID, data={})
+    node.add_to_hass(hass)
+    result = await node.start_reconfigure_flow(hass)
+    assert result["reason"] == "not_supported"
+
+
+async def test_reload_action_applies_the_yaml_again(hass, remote, monkeypatch):
+    """YAML users change configuration.yaml, then call remote_homeassistant.reload."""
+    instance = {"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN, "entity_prefix": "garage_"}
+    assert await async_setup_component(hass, DOMAIN, {DOMAIN: {"instances": [instance]}})
+    await wait_for(lambda: hass.config_entries.async_entries(DOMAIN))
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await wait_for(lambda: remote.connection_count == 1)
+
+    yaml = {}
+
+    async def _read_yaml(hass, domain):
+        return yaml
+
+    monkeypatch.setattr(integration, "async_integration_yaml_config", _read_yaml)
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)  # the section was removed: nothing changes
+    assert entry.options["entity_prefix"] == "garage_"
+
+    yaml = integration.CONFIG_SCHEMA(
+        {DOMAIN: {"instances": [{**instance, "entity_prefix": "shed_", "exclude": {"domains": ["light"]}}]}}
+    )
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    assert entry.options["entity_prefix"] == "shed_"
+    assert entry.options["exclude_domains"] == ["light"]
+    await wait_for(lambda: remote.connection_count == 2)  # the entry reloads with the new options
+
+    remote.available = False  # reload while the remote is down: logged, nothing lost
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    assert entry.options["entity_prefix"] == "shed_"
+    remote.available = True
+
+
+@pytest.mark.parametrize(
+    ("yaml", "options"),
+    [
+        ({}, {}),
+        (
+            {"include": {"domains": ["light"]}, "exclude": {"entities": ["light.attic"]}},
+            {"include_domains": ["light"], "exclude_entities": ["light.attic"]},
+        ),
+        (
+            {"include": {"entities": ["switch.pump"]}, "exclude": {"domains": ["sensor"]}},
+            {"include_entities": ["switch.pump"], "exclude_domains": ["sensor"]},
+        ),
+    ],
+)
+def test_yaml_filters_become_options(yaml, options):
+    data, result = integration.async_yaml_to_config_entry({"host": "garage.lan", **yaml})
+    assert (data, result) == ({"host": "garage.lan"}, options)
+
+
+async def test_yaml_reload_ignores_a_remote_without_entry(hass, remote):
+    conf = {**_details(remote), "secure": False, "verify_ssl": True}
+    await integration._async_update_config_entry_if_from_yaml(hass, {}, conf, 1)  # nothing to update, no error
+
+
+async def test_components_to_load_are_set_up(hass, remote, config_entry, caplog):
+    """`load_components`: the main instance needs the domain for the relayed actions to show."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, "load_components": ["input_boolean", "not a domain"]}
+    )
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: "input_boolean" in hass.config.components)
+    assert "ignoring the component 'not a domain'" in caplog.text
+
+
+async def test_reconfigure_does_not_show_the_token_and_keeps_it_when_left_empty(hass, remote, config_entry):
+    """Screen shares and screenshots in issues: the saved token is not shown."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    result = await config_entry.start_reconfigure_flow(hass)
+    token_key = next(key for key in result["data_schema"].schema if key.schema == "access_token")
+    assert token_key.default is vol.UNDEFINED
+    details = {key: value for key, value in _details(remote).items() if key != "access_token"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**details, "port": remote.server.port})
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["access_token"] == TOKEN
+    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)  # reloaded, link up
+    await hass.async_block_till_done()
+
+
+def test_yaml_camera_interval_capped_as_in_the_form():
+    base = {"host": "garage.local", "access_token": "token"}
+    assert integration.INSTANCES_SCHEMA({**base, "camera_interval": 3600})["camera_interval"] == 3600
+    with pytest.raises(vol.Invalid):
+        integration.INSTANCES_SCHEMA({**base, "camera_interval": 7200})

@@ -24,6 +24,36 @@
           "access_token": "Jeton d'accès longue durée créé sur l'instance distante (profil de l'utilisateur → Sécurité).",
           "max_message_size": "Taille maximale d'un message accepté du distant, en octets. À augmenter si un gros distant se déconnecte juste après la connexion."
         }
+      },
+      "reauth_confirm": {
+        "title": "Nouveau jeton d'accès pour {name}",
+        "description": "{name} refuse le jeton d'accès de ce lien. Créez un jeton d'accès longue durée sur cette instance (profil utilisateur → Sécurité) et collez-le ici. Rien d'autre ne change : les entités et les options sont conservées.",
+        "data": {
+          "access_token": "Jeton d'accès"
+        },
+        "data_description": {
+          "access_token": "Jeton d'accès longue durée créé sur l'instance distante (profil de l'utilisateur → Sécurité)."
+        }
+      },
+      "reconfigure": {
+        "title": "Connexion à {name}",
+        "description": "Modifiez la façon dont cette instance joint {name}. Ce doit être le même Home Assistant : les entités et les options sont conservées.",
+        "data": {
+          "host": "Hôte",
+          "port": "Port",
+          "secure": "Sécurisé",
+          "verify_ssl": "Vérifier le SSL",
+          "access_token": "Jeton d'accès",
+          "max_message_size": "Taille maximale des messages"
+        },
+        "data_description": {
+          "host": "Nom d'hôte ou adresse IP de l'instance distante, sans http:// et sans chemin.",
+          "port": "Port de l'instance distante : 8123 par défaut, 443 derrière un reverse proxy ou un tunnel.",
+          "secure": "Utilise https et wss. À activer quand le distant est joint par un reverse proxy ou un tunnel.",
+          "verify_ssl": "Vérifie le certificat du distant. À désactiver seulement pour un certificat auto-signé.",
+          "access_token": "Jeton d'accès longue durée créé sur l'instance distante (profil de l'utilisateur → Sécurité). Laisser vide pour garder le jeton actuel.",
+          "max_message_size": "Taille maximale d'un message accepté du distant, en octets. À augmenter si un gros distant se déconnecte juste après la connexion."
+        }
       }
     },
     "error": {
@@ -32,10 +62,15 @@
       "invalid_auth": "Identifiants invalides",
       "unsupported_version": "Version non prise en charge. La version 0.111 minimum est requise.",
       "unknown": "Une erreur inconnue s'est produite",
-      "missing_endpoint": "Remote Home-Assistant n'est pas chargé sur cet hôte : installez-le sur l'hôte distant, puis ajoutez-le comme nœud distant (Ajouter une intégration → Remote Home-Assistant → Configurer comme nœud distant)."
+      "missing_endpoint": "Remote Home-Assistant n'est pas chargé sur cet hôte : installez-le sur l'hôte distant, puis ajoutez-le comme nœud distant (Ajouter une intégration → Remote Home-Assistant → Configurer comme nœud distant).",
+      "wrong_instance": "Un autre Home Assistant répond à cette adresse. Pour relayer une autre instance, ajoutez-la comme nouvelle instance distante."
     },
     "abort": {
-      "already_configured": "Déjà configuré"
+      "already_configured": "Déjà configuré",
+      "reauth_successful": "Le nouveau jeton d'accès fonctionne. Le lien se reconnecte.",
+      "reconfigure_successful": "Enregistré. Le lien se reconnecte.",
+      "configured_in_yaml": "Cette instance distante vient de configuration.yaml : modifiez-la là, puis redémarrez Home Assistant ou appelez l'action remote_homeassistant.reload.",
+      "not_supported": "Un nœud distant n'a rien à configurer."
     }
   },
   "options": {
@@ -47,29 +82,54 @@
           "entity_friendly_name_prefix": "Préfixe du nom des entités (facultatif)",
           "load_components": "Charger le composant (s'il n'est pas chargé)",
           "service_prefix": "Préfixe des actions",
-          "services": "Actions distantes"
+          "services": "Actions distantes",
+          "camera_interval": "Secondes entre deux images de caméra"
         },
         "data_description": {
           "entity_prefix": "Ajouté devant les ID des entités relayées depuis ce distant, par exemple garage_.",
           "entity_friendly_name_prefix": "Ajouté devant les noms des entités relayées.",
           "load_components": "Intégrations à charger sur cette instance pour que leurs actions existent pour les entités relayées.",
           "service_prefix": "Ajouté devant les actions du distant rendues disponibles ici.",
-          "services": "Actions du distant à rendre disponibles sur cette instance."
+          "services": "Actions du distant à rendre disponibles sur cette instance.",
+          "camera_interval": "Nombre minimal de secondes entre deux images d'une caméra demandées au distant ; en attendant, la dernière image est réaffichée. Économise les données sur un lien facturé au volume (4G). Vide : au plus une image par seconde en vue en direct."
         }
       },
       "domain_entity_filters": {
-        "title": "Filtres de domaines et d'entités (étape 2/4)",
-        "data": {
-          "include_domains": "Domaines inclus",
-          "include_entities": "Entités incluses",
-          "exclude_domains": "Domaines exclus",
-          "exclude_entities": "Entités exclues"
-        },
-        "data_description": {
-          "include_domains": "Ne relayer que ces domaines. Vide : tous.",
-          "include_entities": "Ne relayer que ces entités, en plus des domaines inclus.",
-          "exclude_domains": "Ne jamais relayer ces domaines.",
-          "exclude_entities": "Ne jamais relayer ces entités."
+        "title": "Ce qui est relayé (étape 2/4)",
+        "description": "Laissez Seulement vide pour tout relayer. Jamais l'emporte sur Seulement. Dans les listes d'entités, * remplace n'importe quel texte : sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Seulement",
+            "description": "Ne relayer que ce qui est listé ici. Vide : tout.",
+            "data": {
+              "include_domains": "Domaines",
+              "include_labels": "Étiquettes",
+              "include_areas": "Pièces",
+              "include_entities": "Entités et motifs"
+            },
+            "data_description": {
+              "include_domains": "Toutes les entités de ces domaines, comme light ou sensor.",
+              "include_labels": "Étiquettes du distant, posées sur l'entité ou sur son appareil.",
+              "include_areas": "Pièces du distant : celle de l'entité, sinon celle de son appareil.",
+              "include_entities": "Identifiants d'entités, ou motifs avec * et ?, comme sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Jamais",
+            "description": "Ne jamais relayer ce qui est listé ici, même si Seulement le liste.",
+            "data": {
+              "exclude_domains": "Domaines",
+              "exclude_labels": "Étiquettes",
+              "exclude_areas": "Pièces",
+              "exclude_entities": "Entités et motifs"
+            },
+            "data_description": {
+              "exclude_domains": "Toutes les entités de ces domaines, comme light ou sensor.",
+              "exclude_labels": "Étiquettes du distant, posées sur l'entité ou sur son appareil.",
+              "exclude_areas": "Pièces du distant : celle de l'entité, sinon celle de son appareil.",
+              "exclude_entities": "Identifiants d'entités, ou motifs avec * et ?, comme sensor.*_battery."
+            }
+          }
         }
       },
       "general_filters": {
@@ -103,6 +163,9 @@
         }
       }
     },
+    "error": {
+      "invalid_entity": "Chaque entité doit être un identifiant, comme sensor.temperature, ou un motif, comme sensor.*_battery."
+    },
     "abort": {
       "not_supported": "Aucune option de configuration n'est prise en charge pour un nœud distant",
       "not_loaded": "Le distant doit être chargé pour être configuré : activez-le ou corrigez d'abord sa connexion"
@@ -121,6 +184,9 @@
           "auth_invalid": "Jeton d'accès invalide",
           "auth_required": "Authentification requise"
         }
+      },
+      "data_received": {
+        "name": "Données reçues"
       }
     }
   },
@@ -130,6 +196,12 @@
         "remote": "Configurer comme nœud distant",
         "main": "Ajouter un nœud distant"
       }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nCette réparation concerne {remote}. Corrigez-la là-bas : [Paramètres → Réparations]({url})."
     }
   }
 }
