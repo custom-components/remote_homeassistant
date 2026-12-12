@@ -433,3 +433,10 @@ async def test_reconfigure_does_not_show_the_token_and_keeps_it_when_left_empty(
     assert config_entry.data["access_token"] == TOKEN
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)  # reloaded, link up
     await hass.async_block_till_done()
+
+
+def test_yaml_camera_interval_capped_as_in_the_form():
+    base = {"host": "garage.local", "access_token": "token"}
+    assert integration.INSTANCES_SCHEMA({**base, "camera_interval": 3600})["camera_interval"] == 3600
+    with pytest.raises(vol.Invalid):
+        integration.INSTANCES_SCHEMA({**base, "camera_interval": 7200})

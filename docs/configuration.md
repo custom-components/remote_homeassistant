@@ -176,7 +176,7 @@ remote_homeassistant:
 | `load_components` | list | | Integrations to load on the main instance, see [Missing components](#missing-components) |
 | `service_prefix` | string | `remote_` | Prefix of the proxy actions. Must be unique for all remotes |
 | `services` | list | | Actions of the remote to mirror as [proxy actions](#proxy-actions) |
-| `camera_interval` | number | | Seconds between two images of a camera asked of the remote, see [Data usage](filtering.md#data-usage-on-a-metered-link) |
+| `camera_interval` | number, 0 to 3600 | | Seconds between two images of a camera asked of the remote, see [Data usage](filtering.md#data-usage-on-a-metered-link) |
 
 </details>
 
