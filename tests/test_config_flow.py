@@ -117,6 +117,7 @@ async def test_yaml_configuration_is_imported(hass, remote):
                         "access_token": TOKEN,
                         "entity_prefix": "garage_",
                         "include": {"domains": ["switch"]},
+                        "camera_interval": 30,
                     }
                 ]
             }
@@ -131,6 +132,7 @@ async def test_yaml_configuration_is_imported(hass, remote):
     remote.states["light.desk"] = {"state": "on", "attributes": {}}
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
     assert entry.options["include_domains"] == ["switch"]
+    assert entry.options["camera_interval"] == 30  # in the options, or a restart would drop it
     assert hass.states.get("light.garage_desk") is None
 
 

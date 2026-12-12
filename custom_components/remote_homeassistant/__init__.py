@@ -24,7 +24,7 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.remote_homeassistant.views import DiscoveryInfoView
 
-from .const import (CONF_LOAD_COMPONENTS, CONF_OPTIONS,
+from .const import (CONF_CAMERA_INTERVAL, CONF_LOAD_COMPONENTS, CONF_OPTIONS,
                     CONF_SERVICE_PREFIX, CONF_SERVICES,
                     DOMAIN, REMOTE_ID, DEFAULT_MAX_MSG_SIZE)
 from .entity_filter import is_pattern
@@ -103,6 +103,7 @@ INSTANCES_SCHEMA = vol.Schema(
         vol.Optional(CONF_LOAD_COMPONENTS): cv.ensure_list,
         vol.Required(CONF_SERVICE_PREFIX, default="remote_"): cv.string,
         vol.Optional(CONF_SERVICES): cv.ensure_list,
+        vol.Optional(CONF_CAMERA_INTERVAL): vol.All(vol.Coerce(float), vol.Range(min=0)),
     }
 )
 
@@ -137,6 +138,7 @@ def async_yaml_to_config_entry(instance_conf):
         CONF_LOAD_COMPONENTS,
         CONF_SERVICE_PREFIX,
         CONF_SERVICES,
+        CONF_CAMERA_INTERVAL,
     ]:
         if option in conf:
             options[option] = conf.pop(option)

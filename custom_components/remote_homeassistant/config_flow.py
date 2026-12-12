@@ -26,12 +26,14 @@ from homeassistant.core import callback, valid_entity_id
 from homeassistant.data_entry_flow import section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.instance_id import async_get
-from homeassistant.helpers.selector import (SelectOptionDict, SelectSelector, SelectSelectorConfig,
+from homeassistant.helpers.selector import (NumberSelector, NumberSelectorConfig, NumberSelectorMode,
+                                            SelectOptionDict, SelectSelector, SelectSelectorConfig,
                                             SelectSelectorMode)
 from homeassistant.util import slugify
 
 from . import async_yaml_to_config_entry, describe_error
 from .const import (
+    CONF_CAMERA_INTERVAL,
     CONF_ENTITY_PREFIX,  # pylint:disable=unused-import
     CONF_ENTITY_FRIENDLY_NAME_PREFIX,
     CONF_EXCLUDE_AREAS,
@@ -449,6 +451,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_SERVICES,
                         default=self._default(CONF_SERVICES),
                     ): _multi_select(remote.proxy_services.services),
+                    vol.Optional(
+                        CONF_CAMERA_INTERVAL,
+                        description={"suggested_value": self.config_entry.options.get(CONF_CAMERA_INTERVAL)},
+                    ): NumberSelector(
+                        NumberSelectorConfig(min=0, max=3600, step=1, unit_of_measurement="s",
+                                             mode=NumberSelectorMode.BOX)
+                    ),
                 }
             ),
         )

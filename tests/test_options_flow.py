@@ -50,6 +50,7 @@ async def test_change_the_filters(hass, remote, config_entry):
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     assert config_entry.options["include_domains"] == ["switch"]
+    assert "camera_interval" not in config_entry.options  # left empty: the default
 
     # saving reloads the entry: the link comes back with the new filter
     await wait_for(lambda: remote.connection_count == 2)
@@ -288,3 +289,22 @@ async def test_the_form_shows_labels_and_areas_when_the_state_list_times_out(has
     assert _choices(include["include_labels"]) == ["garage"]
     assert _choices(include["include_areas"]) == ["cellar"]
     assert "switch.pump" in _choices(include["include_entities"])  # the entities seen so far
+
+
+async def test_seconds_between_camera_images(hass, remote, config_entry):
+    """Set on the first screen, shown again there, and cleared by leaving it empty."""
+    await _connected(hass, remote, config_entry)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"entity_prefix": "garage_", "service_prefix": "garage_", "camera_interval": 30}
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], NO_FILTER)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert config_entry.options["camera_interval"] == 30
+
+    await wait_for(lambda: remote.connection_count == 2)  # saving reloads the entry
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    field = next(key for key in result["data_schema"].schema if key.schema == "camera_interval")
+    assert field.description == {"suggested_value": 30}
+    hass.config_entries.options.async_abort(result["flow_id"])

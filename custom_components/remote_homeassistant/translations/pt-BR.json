@@ -82,14 +82,16 @@
           "entity_friendly_name_prefix": "Prefixo da entidade nombre (opcional)",
           "load_components": "Carregar componente (se não estiver carregado)",
           "service_prefix": "Prefixo do serviço",
-          "services": "Serviços remotos"
+          "services": "Serviços remotos",
+          "camera_interval": "Segundos entre imagens da câmera"
         },
         "data_description": {
           "entity_prefix": "Adicionado antes dos IDs das entidades retransmitidas deste remoto, como garage_.",
           "entity_friendly_name_prefix": "Adicionado antes dos nomes das entidades retransmitidas.",
           "load_components": "Integrações a carregar nesta instância para que suas ações existam para as entidades retransmitidas.",
           "service_prefix": "Adicionado antes das ações do remoto disponibilizadas aqui.",
-          "services": "Ações do remoto a disponibilizar nesta instância."
+          "services": "Ações do remoto a disponibilizar nesta instância.",
+          "camera_interval": "Mínimo de segundos entre duas imagens de uma câmera pedidas ao remoto; até lá, a última imagem é mostrada de novo. Economiza dados em uma conexão tarifada (4G). Vazio: no máximo uma imagem por segundo na visualização ao vivo."
         }
       },
       "domain_entity_filters": {

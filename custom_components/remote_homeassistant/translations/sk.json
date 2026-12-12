@@ -82,14 +82,16 @@
           "entity_friendly_name_prefix": "Predpona entity name (voliteľné)",
           "load_components": "Načítať komponent (ak nie je načítaný)",
           "service_prefix": "Predpona služby",
-          "services": "Vzdialené služby"
+          "services": "Vzdialené služby",
+          "camera_interval": "Sekundy medzi obrázkami kamery"
         },
         "data_description": {
           "entity_prefix": "Pridáva sa pred ID entít prenášaných z tejto vzdialenej inštancie, napríklad garage_.",
           "entity_friendly_name_prefix": "Pridáva sa pred názvy prenášaných entít.",
           "load_components": "Integrácie, ktoré sa načítajú na tejto inštancii, aby ich akcie existovali pre prenášané entity.",
           "service_prefix": "Pridáva sa pred akcie vzdialenej inštancie sprístupnené tu.",
-          "services": "Akcie vzdialenej inštancie, ktoré sa majú sprístupniť na tejto inštancii."
+          "services": "Akcie vzdialenej inštancie, ktoré sa majú sprístupniť na tejto inštancii.",
+          "camera_interval": "Najmenší počet sekúnd medzi dvoma obrázkami kamery vyžiadanými zo vzdialenej inštancie; dovtedy sa znova zobrazí posledný obrázok. Šetrí dáta na spoplatnenom pripojení (4G). Prázdne: najviac jeden obrázok za sekundu v živom náhľade."
         }
       },
       "domain_entity_filters": {

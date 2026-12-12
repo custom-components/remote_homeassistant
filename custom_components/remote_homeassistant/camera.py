@@ -5,6 +5,8 @@ from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import callback
 
+from .const import CONF_CAMERA_INTERVAL
+
 STALE_AFTER = 10  # seconds a live view keeps showing the last image while the remote does not answer
 PARALLEL_UPDATES = 0  # states are pushed by the link; images are fetched on demand
 # Set by the local camera itself: the remote's token and picture URL must never replace them.
@@ -94,8 +96,11 @@ class RemoteCamera(Camera):
         size, when, last = self._last_image
         # Home Assistant asks for the next image one interval after it asked for this one: time from the request.
         started = time.monotonic()
-        if last is not None and size == params and started - when < self.frame_interval * 0.9:
+        age = started - when
+        if last is not None and size == params and age < self.frame_interval * 0.9:
             return last  # viewers of the same camera share one image per interval
+        if last is not None and age < (self._remote._entry.options.get(CONF_CAMERA_INTERVAL) or 0):
+            return last  # the user set a longer interval to save data: any size will do
         image, content_type = await self._remote.async_fetch(f"/api/camera_proxy/{self._remote_entity_id}", params)
         if content_type and content_type.startswith("image/"):
             self.content_type = content_type  # a PNG or an SVG served as JPEG may not show

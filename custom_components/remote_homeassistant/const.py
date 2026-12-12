@@ -13,6 +13,7 @@ CONF_SUBSCRIBE_EVENTS = "subscribe_events"
 CONF_ENTITY_PREFIX = "entity_prefix"
 CONF_ENTITY_FRIENDLY_NAME_PREFIX = "entity_friendly_name_prefix"
 CONF_MAX_MSG_SIZE = "max_message_size"
+CONF_CAMERA_INTERVAL = "camera_interval"  # seconds between two images asked of the remote
 
 CONF_INCLUDE_DOMAINS = "include_domains"
 CONF_INCLUDE_ENTITIES = "include_entities"

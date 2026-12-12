@@ -82,14 +82,16 @@
           "entity_friendly_name_prefix": "Préfixe du nom des entités (facultatif)",
           "load_components": "Charger le composant (s'il n'est pas chargé)",
           "service_prefix": "Préfixe des actions",
-          "services": "Actions distantes"
+          "services": "Actions distantes",
+          "camera_interval": "Secondes entre deux images de caméra"
         },
         "data_description": {
           "entity_prefix": "Ajouté devant les ID des entités relayées depuis ce distant, par exemple garage_.",
           "entity_friendly_name_prefix": "Ajouté devant les noms des entités relayées.",
           "load_components": "Intégrations à charger sur cette instance pour que leurs actions existent pour les entités relayées.",
           "service_prefix": "Ajouté devant les actions du distant rendues disponibles ici.",
-          "services": "Actions du distant à rendre disponibles sur cette instance."
+          "services": "Actions du distant à rendre disponibles sur cette instance.",
+          "camera_interval": "Nombre minimal de secondes entre deux images d'une caméra demandées au distant ; en attendant, la dernière image est réaffichée. Économise les données sur un lien facturé au volume (4G). Vide : au plus une image par seconde en vue en direct."
         }
       },
       "domain_entity_filters": {

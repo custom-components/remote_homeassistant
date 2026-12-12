@@ -82,14 +82,16 @@
           "entity_friendly_name_prefix": "Entity name prefix (optional)",
           "load_components": "Load component (if not loaded)",
           "service_prefix": "Service prefix",
-          "services": "Remote Services"
+          "services": "Remote Services",
+          "camera_interval": "Seconds between camera images"
         },
         "data_description": {
           "entity_prefix": "Added in front of the entity IDs relayed from this remote, such as garage_.",
           "entity_friendly_name_prefix": "Added in front of the names of the relayed entities.",
           "load_components": "Integrations to load on this instance so that their actions exist for the relayed entities.",
           "service_prefix": "Added in front of the actions of the remote made available here.",
-          "services": "Actions of the remote to make available on this instance."
+          "services": "Actions of the remote to make available on this instance.",
+          "camera_interval": "Fewest seconds between two images of a camera asked of the remote; until then, the last image is shown again. Saves data on a metered link (4G). Empty: at most one image per second in a live view."
         }
       },
       "domain_entity_filters": {

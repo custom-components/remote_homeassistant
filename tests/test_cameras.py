@@ -334,6 +334,25 @@ async def test_viewers_share_one_image_per_interval(hass, remote, config_entry):
     assert len(remote.camera_requests) == 3  # the live view moves on
 
 
+async def test_longer_interval_set_to_save_data(hass, remote, config_entry):
+    """On 4G, the user asks for fewer images: until then, the last one is shown again, whatever its size."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "camera_interval": 60})
+    await _connected(hass, remote, config_entry)
+    porch = config_entry.runtime_data.cameras["camera.porch"]
+    porch._attr_frame_interval = 0.05  # the live view asks again and again
+
+    await camera.async_get_image(hass, "camera.garage_porch")
+    await asyncio.sleep(0.1)
+    image = await camera.async_get_image(hass, "camera.garage_porch", width=320)
+    assert image.content == b"jpeg of camera.porch"
+    assert len(remote.camera_requests) == 1
+
+    porch._last_image = (None, time.monotonic() - 61, b"old")  # the interval has passed
+    await camera.async_get_image(hass, "camera.garage_porch")
+    assert len(remote.camera_requests) == 2
+
+
 async def test_live_view_gets_one_image_per_interval(hass, remote, config_entry):
     """Home Assistant asks again one interval after its last request, not after the image arrived."""
     await _connected(hass, remote, config_entry)

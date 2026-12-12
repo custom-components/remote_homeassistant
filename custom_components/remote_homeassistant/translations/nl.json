@@ -82,14 +82,16 @@
           "entity_friendly_name_prefix": "Voorvoegsel van entiteitsnamen (optioneel)",
           "load_components": "Component laden (indien niet geladen)",
           "service_prefix": "Voorvoegsel van acties",
-          "services": "Externe acties"
+          "services": "Externe acties",
+          "camera_interval": "Seconden tussen camerabeelden"
         },
         "data_description": {
           "entity_prefix": "Wordt voor de entiteits-ID's gezet die van deze externe instantie worden doorgegeven, zoals garage_.",
           "entity_friendly_name_prefix": "Wordt voor de namen van de doorgegeven entiteiten gezet.",
           "load_components": "Integraties die op deze instantie worden geladen, zodat hun acties bestaan voor de doorgegeven entiteiten.",
           "service_prefix": "Wordt voor de acties van de externe instantie gezet die hier beschikbaar worden gemaakt.",
-          "services": "Acties van de externe instantie die op deze instantie beschikbaar worden gemaakt."
+          "services": "Acties van de externe instantie die op deze instantie beschikbaar worden gemaakt.",
+          "camera_interval": "Minimaal aantal seconden tussen twee beelden van een camera die bij de remote worden opgevraagd; tot dan wordt het laatste beeld opnieuw getoond. Bespaart data op een verbinding met datalimiet (4G). Leeg: hoogstens één beeld per seconde in de liveweergave."
         }
       },
       "domain_entity_filters": {

@@ -82,14 +82,16 @@
           "entity_friendly_name_prefix": "Entitätsname präfix (optional)",
           "load_components": "Komponente laden (wenn nicht geladen)",
           "service_prefix": "Servicepräfix",
-          "services": "Remote Services"
+          "services": "Remote Services",
+          "camera_interval": "Sekunden zwischen Kamerabildern"
         },
         "data_description": {
           "entity_prefix": "Wird den Entitäts-IDs vorangestellt, die von dieser Gegenstelle weitergegeben werden, z. B. garage_.",
           "entity_friendly_name_prefix": "Wird den Namen der weitergegebenen Entitäten vorangestellt.",
           "load_components": "Integrationen, die auf dieser Instanz geladen werden, damit ihre Aktionen für die weitergegebenen Entitäten existieren.",
           "service_prefix": "Wird den hier bereitgestellten Aktionen der Gegenstelle vorangestellt.",
-          "services": "Aktionen der Gegenstelle, die auf dieser Instanz bereitgestellt werden."
+          "services": "Aktionen der Gegenstelle, die auf dieser Instanz bereitgestellt werden.",
+          "camera_interval": "Mindestabstand in Sekunden zwischen zwei Bildern einer Kamera, die beim Remote abgefragt werden; bis dahin wird das letzte Bild erneut gezeigt. Spart Daten bei einer Verbindung mit Volumentarif (4G). Leer: höchstens ein Bild pro Sekunde in der Live-Ansicht."
         }
       },
       "domain_entity_filters": {
