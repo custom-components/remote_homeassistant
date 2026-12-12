@@ -43,11 +43,13 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 
 ## 4.7 - Remote cameras, diagnostics, and options that save again
 
+The first new version since 4.6.1, tried as three release candidates since 7 December. Remote cameras now work through the link, diagnostics make your issues quicker to solve, and the options can be saved again.
+
 Only the main instance needs this version. Remote nodes on 4.6 keep working; update them as well to see their version in the diagnostics.
 
 ### New
 
-- **Remote cameras work on the main instance.** Each remote camera is now a camera entity: its picture and its live view come through the link, so your browser no longer needs to reach the remote. Images are fetched only while someone looks at them. Turn on, turn off and motion detection act on the remote camera. During a drop, the camera shows unavailable.
+- **Remote cameras work on the main instance** (#291, #261). Each remote camera is now a camera entity: its picture and its live view come through the link, so your browser no longer needs to reach the remote. Images are fetched only while someone looks at them. Turn on, turn off and motion detection act on the remote camera. During a drop, the camera shows unavailable.
 - **Diagnostics to attach to an issue.** Settings → Devices & services → Remote Home-Assistant → ⋮ → Download diagnostics: versions on both sides, the last 20 link events with their reason, what is relayed. Tokens, addresses, names and prefixes are left out.
 - **Clearer connection errors.** They give the reason (HTTP status, a login page answering instead of Home Assistant, another instance answering), and name each remote by a short code such as `remote 4F2K9Q`.
 - **Troubleshooting guide** for the common problems, and a guided bug report form: [troubleshooting](https://github.com/custom-components/remote_homeassistant/blob/master/docs/troubleshooting.md).
@@ -87,6 +89,11 @@ Only the main instance needs this version. Remote nodes on 4.6 keep working; upd
 - Icon shipped with the integration, category and type declared in the manifest, as HACS and Home Assistant now ask.
 - First tier (Bronze) of Home Assistant's integration quality scale, tracked in `quality_scale.yaml`.
 - One shutdown listener per link instead of one per reconnection, and a remote whose platforms cannot be unloaded keeps its link working.
+
+### Thanks
+
+- @Harshit-kothari for the fix of imported groups (#427).
+- @stats2909, @hax4dazy, @JaybeRF, @mauriluk and @RadekHvizdos for reporting what this version fixes, and everyone who tried the release candidates.
 
 [All changes since 4.6.1](https://github.com/custom-components/remote_homeassistant/compare/4.6.1...4.7)
 
