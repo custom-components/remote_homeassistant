@@ -320,7 +320,7 @@ async def test_data_received_through_the_link(hass, remote, config_entry):
     remote.states["switch.pump"] = {"state": "on", "attributes": {"friendly_name": "Pompe à chaleur"}}
     remote.states["camera.porch"] = {"state": "idle", "attributes": {"friendly_name": "Porch"}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle" and connection_state(hass) == "connected")
     received = _remote(hass, config_entry).bytes_received
     assert received["messages"] > len("Pompe à chaleur")  # the states came through the link
     assert received["camera_images"] == 0  # nobody looked yet
@@ -339,7 +339,7 @@ async def test_data_received_through_the_link(hass, remote, config_entry):
     state = hass.states.get(entity_id)
     assert state.attributes["unit_of_measurement"] == "MB"
     assert state.attributes["state_class"] == "total_increasing"
-    assert float(state.state) == pytest.approx(received.total() / 1e6)
+    assert 0 < float(state.state) <= received.total() / 1e6  # read at the last poll: a message may have come since
 
     diagnostics = await _diagnostics(hass, config_entry)
     assert diagnostics["link"]["bytes_received"] == dict(received)

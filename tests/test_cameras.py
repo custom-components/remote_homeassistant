@@ -51,7 +51,7 @@ async def _connected(hass, remote, config_entry):
     remote.states["camera.porch"] = PORCH
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle" and connection_state(hass) == "connected")
 
 
 def _later(hass, minutes):

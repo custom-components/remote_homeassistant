@@ -153,7 +153,7 @@ async def test_entities_stay_unavailable_while_disconnected(hass, remote, config
     """Automations and dashboards must keep their entities through an outage."""
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
+    await wait_for(lambda: connection_state(hass) == "connected")  # once the states are read
 
     remote.available = False
     await remote.drop()
