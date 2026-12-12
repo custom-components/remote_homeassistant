@@ -182,6 +182,9 @@
           "auth_invalid": "Nieprawidłowy token dostępu",
           "auth_required": "Wymagane uwierzytelnienie"
         }
+      },
+      "data_received": {
+        "name": "Odebrane dane"
       }
     }
   },

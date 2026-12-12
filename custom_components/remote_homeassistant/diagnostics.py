@@ -106,6 +106,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "link": {
             "state": remote.state,
             "event_counts": dict(remote.event_counts),
+            "bytes_received": dict(remote.bytes_received),
             "history": list(remote.history),
         },
         "entities": {

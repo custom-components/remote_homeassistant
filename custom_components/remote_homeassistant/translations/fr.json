@@ -182,6 +182,9 @@
           "auth_invalid": "Jeton d'accès invalide",
           "auth_required": "Authentification requise"
         }
+      },
+      "data_received": {
+        "name": "Données reçues"
       }
     }
   },

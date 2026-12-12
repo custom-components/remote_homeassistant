@@ -1,6 +1,8 @@
-"""Sensor platform for connection status.."""
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.const import CONF_HOST, CONF_PORT, CONF_VERIFY_SSL
+"""Sensor platform: connection status, and the data received through the link."""
+from datetime import timedelta
+
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import CONF_HOST, CONF_PORT, CONF_VERIFY_SSL, EntityCategory, UnitOfInformation
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 
@@ -12,12 +14,36 @@ from .const import (DOMAIN, CONF_ENTITY_PREFIX,
                     CONF_SECURE, CONF_MAX_MSG_SIZE,
                     DEFAULT_MAX_MSG_SIZE)
 
-PARALLEL_UPDATES = 0  # pushed by the link, never polled
+PARALLEL_UPDATES = 0  # nothing to fetch: the polled sensor reads a counter
+# Data received is read once a minute: a state per message would fill the recorder.
+SCAN_INTERVAL = timedelta(minutes=1)
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Set up sensor based ok config entry."""
-    async_add_entities([ConnectionStatusSensor(config_entry)])
+    async_add_entities([ConnectionStatusSensor(config_entry), DataReceivedSensor(config_entry)])
+
+
+class DataReceivedSensor(SensorEntity):
+    """Bytes received from the remote since the link started: its messages and the camera images."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "data_received"
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING  # back to 0 at each restart or reload
+    _attr_native_unit_of_measurement = UnitOfInformation.BYTES
+    _attr_suggested_unit_of_measurement = UnitOfInformation.MEGABYTES
+    _attr_suggested_display_precision = 1
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, config_entry):
+        self._remote = config_entry.runtime_data
+        self._attr_unique_id = f"{config_entry.unique_id}_data_received"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, f"remote_{config_entry.unique_id}")})
+
+    @property
+    def native_value(self):
+        return self._remote.bytes_received.total()
 
 
 class ConnectionStatusSensor(SensorEntity):

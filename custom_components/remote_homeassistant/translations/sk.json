@@ -182,6 +182,9 @@
           "auth_invalid": "Neplatný prístupový token",
           "auth_required": "Vyžaduje sa overenie"
         }
+      },
+      "data_received": {
+        "name": "Prijaté dáta"
       }
     }
   },

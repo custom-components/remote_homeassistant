@@ -213,6 +213,8 @@ class RemoteConnection:
         self.remote_info_time = None
         self.history = deque(maxlen=20)
         self.event_counts = Counter()
+        # What came through the link since it started: the remote's messages, and the camera images asked of it.
+        self.bytes_received = Counter()
 
         self.set_connection_state(STATE_CONNECTING)
 
@@ -270,7 +272,9 @@ class RemoteConnection:
                     headers={"Authorization": f"Bearer {self._access_token}"},
                 )
                 response.raise_for_status()
-                return await response.read(), response.content_type
+                body = await response.read()
+                self.bytes_received["camera_images"] += len(body)
+                return body, response.content_type
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("could not fetch %s from %s: %s", path, self.log_name, self._describe(err))
             return None, None
@@ -543,6 +547,8 @@ class RemoteConnection:
 
             if data.type != aiohttp.WSMsgType.TEXT:
                 continue
+            # The client asks for no compression: this is what the link carried, headers and TLS aside.
+            self.bytes_received["messages"] += len(data.data.encode())
 
             try:
                 message = data.json()

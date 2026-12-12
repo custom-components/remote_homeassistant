@@ -182,6 +182,9 @@
           "auth_invalid": "Ungültiger Zugangstoken",
           "auth_required": "Authentifizierung erforderlich"
         }
+      },
+      "data_received": {
+        "name": "Empfangene Daten"
       }
     }
   },

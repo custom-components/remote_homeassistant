@@ -37,9 +37,9 @@ DEVICES = [
 
 
 def _relayed(hass):
-    """Remote entities shown here, by their remote ID; not the connection sensor."""
+    """Remote entities shown here, by their remote ID; not the sensors of the link itself."""
     return {s.entity_id.replace("garage_", "") for s in hass.states.async_all() if ".garage_" in s.entity_id} - {
-        "sensor.connection"
+        "sensor.connection", "sensor.data_received"
     }
 
 

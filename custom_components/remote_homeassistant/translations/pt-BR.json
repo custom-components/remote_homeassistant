@@ -182,6 +182,9 @@
           "auth_invalid": "Token de acesso inválido",
           "auth_required": "Autentificação requerida"
         }
+      },
+      "data_received": {
+        "name": "Dados recebidos"
       }
     }
   },

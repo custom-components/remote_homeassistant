@@ -182,6 +182,9 @@
           "auth_invalid": "Ongeldig toegangstoken",
           "auth_required": "Authenticatie vereist"
         }
+      },
+      "data_received": {
+        "name": "Ontvangen gegevens"
       }
     }
   },

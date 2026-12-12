@@ -6,13 +6,18 @@ import logging
 
 import aiohttp
 import pytest
+from datetime import timedelta
+
 from homeassistant import config_entries
+from homeassistant.components import camera
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 try:
-    from pytest_homeassistant.common import MockConfigEntry, async_mock_service
+    from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 except ImportError:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+    from pytest_homeassistant_custom_component.common import (MockConfigEntry, async_fire_time_changed,
+                                                              async_mock_service)
 
 from custom_components.remote_homeassistant import describe_error
 from custom_components.remote_homeassistant.const import DOMAIN, REMOTE_ID
@@ -308,3 +313,33 @@ def test_describing_an_error_whose_causes_loop_does_not_raise():
 )
 def test_host_kind(host, kind):
     assert host_kind(host) == kind
+
+
+async def test_data_received_through_the_link(hass, remote, config_entry):
+    """On a metered link (4G), what the remote sent: its messages and the camera images, in a sensor."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {"friendly_name": "Pompe à chaleur"}}
+    remote.states["camera.porch"] = {"state": "idle", "attributes": {"friendly_name": "Porch"}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "camera.garage_porch") == "idle")
+    received = _remote(hass, config_entry).bytes_received
+    assert received["messages"] > len("Pompe à chaleur")  # the states came through the link
+    assert received["camera_images"] == 0  # nobody looked yet
+
+    await camera.async_get_image(hass, "camera.garage_porch")
+    assert received["camera_images"] == len(b"jpeg of camera.porch")
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{REMOTE_UUID}_data_received")
+    entry = registry.async_get(entity_id)
+    assert entry.entity_category == "diagnostic"
+    connection = registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, REMOTE_UUID))
+    assert entry.device_id == connection.device_id  # on the remote's device, next to the connection sensor
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=2))
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.attributes["unit_of_measurement"] == "MB"
+    assert state.attributes["state_class"] == "total_increasing"
+    assert float(state.state) == pytest.approx(received.total() / 1e6)
+
+    diagnostics = await _diagnostics(hass, config_entry)
+    assert diagnostics["link"]["bytes_received"] == dict(received)
