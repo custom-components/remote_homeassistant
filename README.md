@@ -77,6 +77,10 @@ The most common problems, with their fixes, are in the [troubleshooting guide](d
 
 To report a bug, attach the diagnostics file (4.7 and later: ⋮ next to the remote → Download diagnostics). It leaves out tokens, addresses and instance IDs.
 
+## Roadmap
+
+What comes next, version by version, is in the [roadmap](https://github.com/custom-components/remote_homeassistant/issues/430) and the [milestones](https://github.com/custom-components/remote_homeassistant/milestones). Add a 👍 to an issue you need: it helps decide what comes first.
+
 ---
 
 See also the discussion on https://github.com/home-assistant/home-assistant/pull/13876 and https://github.com/home-assistant/architecture/issues/246 for this component
