@@ -5,6 +5,17 @@ body:
   - type: markdown
     attributes:
       value: |
+        Reporting contract, every field below: telegraphic, technical facts
+        only, no pleasantries. Minimal reproduction first: exact steps,
+        versions, observed vs expected, code blocks. No speculation on
+        cause. Proposed solution welcome: pin the exact lines of the
+        version you analyzed (permalink to the commit with a line
+        fragment, never a branch link).
+        Strong recommendation, double weight when an LLM drafts this
+        report: cut everything that is not needed to reproduce it.
+  - type: markdown
+    attributes:
+      value: |
         Most problems are already solved in the [troubleshooting guide](https://github.com/custom-components/remote_homeassistant/blob/master/docs/troubleshooting.md).
         Never paste access tokens, IP addresses or host names: the diagnostics file hides them for you.
   - type: dropdown
