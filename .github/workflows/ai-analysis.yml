@@ -1,0 +1,177 @@
+# .github/workflows/ai-analysis.yml
+name: AI analysis
+
+on:
+  issues:
+    types: [opened, edited]
+  pull_request:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Analyze the initial message, post the AI Analysis comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          MODEL: mistral-medium-latest
+        run: |
+          set -euo pipefail
+          {
+
+          # Self-contained: the event payload file (GITHUB_EVENT_PATH)
+          # carries every input, so no checkout is needed and no event
+          # data is interpolated into this script (the template
+          # injection that zizmor flags).
+
+          EVENT="${GITHUB_EVENT_PATH:?the event payload file is required}"
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY:?}"
+          ENDPOINT="https://api.mistral.ai/v1/chat/completions"
+          MARKER="AI Analysis"
+
+          if [ -z "${MISTRAL_API_KEY:-}" ]; then
+              echo "::error::The MISTRAL_API_KEY repository secret is not set"
+              exit 1
+          fi
+
+          NUMBER=$(jq -r '.issue.number // .pull_request.number' "${EVENT}")
+          TITLE=$(jq -r '.issue.title // .pull_request.title' "${EVENT}")
+          BODY=$(jq -r '.issue.body // .pull_request.body // ""' "${EVENT}")
+          KIND=$(jq -r 'if .issue then "issue" else "pull_request" end' "${EVENT}")
+          AUTHOR=$(jq -r '.issue.user.login // .pull_request.user.login // ""' "${EVENT}")
+          FORK=$(jq -r '.repository.fork // false' "${EVENT}")
+
+          # a bot pull request (dependabot, renovate...) carries its own
+          # structured message; the reporting contract does not apply
+          if [ "${KIND}" = "pull_request" ] && [[ "${AUTHOR}" == *'[bot]' ]]; then
+              echo "Pull request by ${AUTHOR}: bot author, no analysis."
+              exit 0
+          fi
+
+          # a fork's runs never see the MISTRAL_API_KEY secret: the
+          # issue analysis is installed in non-fork repositories only
+          if [ "${KIND}" = "issue" ] && [ "${FORK}" = "true" ]; then
+              echo "Fork repository: issue analysis runs upstream only."
+              exit 0
+          fi
+
+          if [ "${KIND}" = "pull_request" ]; then
+              SYSTEM=$(printf '%s\n' \
+                  'You analyze a pull request description against this' \
+                  'PR contract:' \
+                  '- telegraphic: short sentences, technical facts' \
+                  '  only, no pleasantries' \
+                  '- what and why: one sentence, the defect or missing' \
+                  '  behavior' \
+                  '- reproduction, only for a defect fix: exact commands,' \
+                  '  exact versions, observed vs expected, code blocks' \
+                  '- change: what changed, permalinks to the exact base' \
+                  '  lines (commit sha with a line fragment) and the' \
+                  '  corresponding new lines' \
+                  '- tests: the test that fails without the change' \
+                  '- no speculation on cause or intent' \
+                  'Answer in the same telegraphic style, plain markdown,' \
+                  'exactly two parts:' \
+                  '1. ONE sentence concluding whether the description is' \
+                  '   complete as-is; name what is missing in that' \
+                  '   sentence.' \
+                  '2. The description of the pull request per the' \
+                  '   contract: what and why, reproduction when relevant,' \
+                  '   change, tests. State what is present and what is' \
+                  '   missing. Nothing else, no advice, no hedging.')
+          else
+              SYSTEM=$(printf '%s\n' \
+                  'You analyze a bug report or feature request' \
+                  'description against this reporting contract:' \
+                  '- telegraphic: short sentences, technical facts only,' \
+                  '  no pleasantries' \
+                  '- minimal reproduction first: exact commands, exact' \
+                  '  versions, observed vs expected, each in code blocks' \
+                  '- a proposed solution is expected and must pin the' \
+                  '  exact lines of the analyzed version with permalinks' \
+                  '  (commit sha with a line fragment, never a branch)' \
+                  '- no speculation on cause or intent, no "me too",' \
+                  '  a feature request needs a demonstrated use case' \
+                  'Answer in the same telegraphic style, plain markdown,' \
+                  'exactly two parts:' \
+                  '1. ONE sentence concluding whether the report is' \
+                  '   actionable as-is; name what is missing or violates' \
+                  '   the contract in that sentence.' \
+                  '2. The description of the report per the contract:' \
+                  '   symptom, reproduction, versions, expected, proposed' \
+                  '   solution with pinned permalinks, use case when' \
+                  '   relevant. State what is present and what is' \
+                  '   missing. Nothing else, no advice, no hedging.')
+          fi
+
+          payload=$(jq -n \
+              --arg model "${MODEL}" \
+              --arg system "${SYSTEM}" \
+              --arg title "${TITLE}" \
+              --arg body "${BODY:-(no body)}" \
+              '{model: $model, messages: [
+                {role: "system", content: $system},
+                {role: "user", content: ("# " + $title
+                  + "\n\n" + $body)}],
+                temperature: 0}')
+
+          http_code=$(curl -sS -o /tmp/models-response.json \
+              -w '%{http_code}' --retry 3 --retry-all-errors \
+              -X POST "${ENDPOINT}" \
+              -H "Authorization: Bearer ${MISTRAL_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d "${payload}")
+
+          analysis=$(jq -r '.choices[0].message.content // empty' \
+              /tmp/models-response.json 2>/dev/null || true)
+
+          if [ "${http_code}" != "200" ] || [ -z "${analysis}" ]; then
+              echo "::error::Mistral API HTTP ${http_code}"
+              echo "response body ($(wc -c < /tmp/models-response.json || true) bytes):"
+              cat /tmp/models-response.json >&2 || true
+              exit 1
+          fi
+
+          comment=$(printf '%s\n\n%s\n' "${MARKER}" "${analysis}")
+
+          # the bot's previous analysis comment is updated, never stacked
+          existing=$(gh api \
+              "${API}/issues/${NUMBER}/comments?per_page=100" \
+              --jq '[.[] | select(.user.login
+                == "github-actions[bot]"
+                and (.body | startswith("AI Analysis")))
+                ][0].id // empty' \
+              | head -n1)
+
+          if [ -n "${existing}" ]; then
+              gh api -X PATCH "${API}/issues/comments/${existing}" \
+                  -f body="${comment}" >/dev/null
+          else
+              gh api "${API}/issues/${NUMBER}/comments" \
+                  -f body="${comment}" >/dev/null
+          fi
+          } 2>&1 | tee /tmp/ai-analysis.log
+      - name: Report the failure on the tracker
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          EVENT="${GITHUB_EVENT_PATH:?}"
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          NUMBER=$(jq -r '.issue.number // .pull_request.number' "${EVENT}")
+          {
+              echo "The AI analysis run failed; log tail follows."
+              echo '```'
+              tail -n 80 /tmp/ai-analysis.log 2>/dev/null || echo "(no log)"
+              echo '```'
+          } > /tmp/ai-failure.md
+          gh api "${API}/issues/${NUMBER}/comments" \
+              -F body=@/tmp/ai-failure.md >/dev/null
