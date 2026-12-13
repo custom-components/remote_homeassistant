@@ -44,6 +44,22 @@ jobs:
         with:
           category: integration
 
+  harness:
+    # Structural checks: MANIFEST.md coverage and integration structure.
+    # Stdlib Python only, no Home Assistant: runs before and apart from the
+    # test matrix, and fails a tree change that skipped its manifest edit.
+    name: Structural harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Selftest, then the real run
+        run: |
+          python3 tools/remote_homeassistant_check/harness.py --selftest
+          python3 tools/remote_homeassistant_check/harness.py
+
   tests:
     # The oldest Home Assistant declared in hacs.json and the current one: most
     # users update the main instance, but many stay on an older release for months.
