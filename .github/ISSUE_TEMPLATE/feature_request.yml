@@ -5,6 +5,16 @@ body:
   - type: markdown
     attributes:
       value: |
+        Reporting contract, every field below: telegraphic, technical
+        facts only. A feature request needs a demonstrated use case, not
+        a wish. Proposed change welcome: pin the exact lines of the
+        version you analyzed (permalink to the commit with a line
+        fragment, never a branch link).
+        Strong recommendation, double weight when an LLM drafts this
+        report: cut everything that is not the use case and the proposal.
+  - type: markdown
+    attributes:
+      value: |
         Look through the [open requests](https://github.com/custom-components/remote_homeassistant/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement) first, and add a 👍 to the one you need: the most wanted ones come first.
   - type: textarea
     id: need
