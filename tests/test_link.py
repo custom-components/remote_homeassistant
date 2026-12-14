@@ -636,3 +636,10 @@ async def test_a_remote_that_does_not_list_its_actions_still_relays_its_states(h
     assert "does not list its actions" in caplog.text
     await asyncio.sleep(0.2)
     assert remote.connection_count == 1
+
+
+async def test_an_entry_without_verify_ssl_checks_the_certificate(hass, config_entry):
+    """The fallback matches the default of the YAML schema and the config flow."""
+    data = {key: value for key, value in config_entry.data.items() if key != "verify_ssl"}
+    entry = MockConfigEntry(domain=config_entry.domain, unique_id=config_entry.unique_id, data=data)
+    assert connection.RemoteConnection(hass, entry)._verify_ssl is True

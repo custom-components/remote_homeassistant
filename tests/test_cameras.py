@@ -527,3 +527,12 @@ async def test_camera_removed_on_the_remote_while_it_is_being_added_does_not_com
     assert state_of(hass, "camera.garage_yard") in (None, "unavailable")
     assert state_of(hass, "camera.garage_porch") == "idle"
     monkeypatch.undo()  # the fixtures unload the entry for real
+
+
+async def test_an_image_larger_than_the_maximum_message_size_is_not_read(hass, remote, config_entry, caplog):
+    """#436: the body of an answer is bounded like a websocket message."""
+    await _connected(hass, remote, config_entry)
+    config_entry.runtime_data._max_msg_size = 8  # smaller than "jpeg of camera.porch"
+    with pytest.raises(HomeAssistantError):
+        await camera.async_get_image(hass, "camera.garage_porch")
+    assert "is larger than the maximum message size of 8 bytes" in caplog.text
