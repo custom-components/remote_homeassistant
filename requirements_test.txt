@@ -1,4 +1,4 @@
-pytest-homeassistant==2026.12.0
+pytest-homeassistant==2026.12.2
 pytest-cov==7.1.0
 pytest-timeout==2.4.0
 # Camera platform: imported by Home Assistant's camera component, present in every Home Assistant install.
