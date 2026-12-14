@@ -4,6 +4,11 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      # init and analyze must run the same version: one pull request for both.
+      codeql-action:
+        patterns:
+          - github/codeql-action*
   - package-ecosystem: pip
     directory: "/"
     schedule:
