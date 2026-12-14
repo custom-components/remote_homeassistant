@@ -695,3 +695,10 @@ async def test_a_relayed_entity_whose_registry_entry_was_deleted_in_an_outage_is
 
     await wait_for(lambda: connection_state(hass) == "connected")
     await wait_for(lambda: hass.states.get("sensor.garage_power") is None)
+
+
+async def test_an_entry_without_verify_ssl_checks_the_certificate(hass, config_entry):
+    """The fallback matches the default of the YAML schema and the config flow."""
+    data = {key: value for key, value in config_entry.data.items() if key != "verify_ssl"}
+    entry = MockConfigEntry(domain=config_entry.domain, unique_id=config_entry.unique_id, data=data)
+    assert connection.RemoteConnection(hass, entry)._verify_ssl is True
