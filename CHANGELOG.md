@@ -2,6 +2,29 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
+## 4.7.1 - Certificate check and a size limit on camera images
+
+Two fixes for 4.7. Only the main instance needs this version.
+
+### Fixes
+
+- A remote whose entry has no "Verify SSL" setting now checks the certificate, as the documentation says (#434). Remotes added through the form or in YAML already have the setting and do not change.
+- A camera image larger than the link's "Maximum Message Size" (16 MiB by default) is no longer read into memory: the camera shows no image and the log says why (#436).
+
+### New
+
+- The forms and the connection sensor are now also in Arabic.
+
+### Check before updating
+
+- A remote without the "Verify SSL" setting that uses a self-signed certificate will stop connecting. Turn "Verify SSL" off: remove the remote and add it again, or set `verify_ssl: false` in YAML.
+
+### Thanks
+
+- @olliemaller for both fixes (#437, #439), @A-AL-ANAZI for the Arabic translation (#431), and @mdeweerd for reporting #434 and #436.
+
+[All changes since 4.7](https://github.com/custom-components/remote_homeassistant/compare/4.7...4.7.1)
+
 ## 4.7 - Remote cameras, diagnostics, and options that save again
 
 The first new version since 4.6.1, tried as three release candidates since 7 December. Remote cameras now work through the link, diagnostics make your issues quicker to solve, and the options can be saved again.
