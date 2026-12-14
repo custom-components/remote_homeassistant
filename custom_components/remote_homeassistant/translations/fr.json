@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nCette réparation concerne {remote}. Corrigez-la là-bas : [Paramètres → Réparations]({url})."
+      "description": "{description}\n\nCette réparation concerne {remote}. Corrigez-la là-bas : [Paramètres → Réparations]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nValider lance cette réparation sur {remote}. S'il s'agit d'un redémarrage, {remote} redémarre maintenant."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Non corrigée d'ici : la réparation demande des réponses, le jeton d'accès n'est pas celui d'un administrateur, ou {remote} n'a pas répondu. Corrigez-la là-bas : [Paramètres → Réparations]({url})."
+        }
+      }
     }
   }
 }

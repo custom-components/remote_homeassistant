@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nEsta reparación es de {remote}. Corrígela allí: [Ajustes → Reparaciones]({url})."
+      "description": "{description}\n\nEsta reparación es de {remote}. Corrígela allí: [Ajustes → Reparaciones]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nEnviar ejecuta esta reparación en {remote}. Si es un reinicio, {remote} se reinicia ahora."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "No se corrigió desde aquí: la reparación pide respuestas, el token de acceso no es de un administrador o {remote} no respondió. Corrígela allí: [Ajustes → Reparaciones]({url})."
+        }
+      }
     }
   }
 }

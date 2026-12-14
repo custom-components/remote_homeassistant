@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nThis repair is on {remote}. Fix it there: [Settings → Repairs]({url})."
+      "description": "{description}\n\nThis repair is on {remote}. Fix it there: [Settings → Repairs]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nSubmit runs this repair on {remote}. For a restart, {remote} restarts now."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Not fixed from here: the repair asks for answers, the access token is not an administrator's, or {remote} did not answer. Fix it there: [Settings → Repairs]({url})."
+        }
+      }
     }
   }
 }

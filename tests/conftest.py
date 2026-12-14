@@ -74,10 +74,15 @@ class FakeRemote:
         self.areas: dict[str, str] = {}  # area_id -> name
         self.issues: list[dict] = []  # as repairs/list_issues answers them
         self.issue_texts: dict[str, str] = {}  # frontend/get_translations resources of the issues category
+        self.fix_steps: list[dict] = []  # answers of the repair fix flow, one per POST, as the REST API gives them
+        self.fix_requests: list[tuple[str, str, object]] = []  # method, path, JSON body
+        self.fix_status = 200  # 401: a token of a non-admin user
         app = web.Application()
         app.router.add_get("/api/remote_homeassistant/discovery", self._discovery)
         app.router.add_get("/api/websocket", self._websocket)
         app.router.add_get("/api/camera_proxy/{entity_id}", self._camera_proxy)
+        app.router.add_post("/api/repairs/issues/fix", self._fix)
+        app.router.add_route("*", "/api/repairs/issues/fix/{flow_id}", self._fix)
         self.server = TestServer(app, host="127.0.0.1")
 
     async def _discovery(self, request: web.Request) -> web.Response:
@@ -112,6 +117,15 @@ class FakeRemote:
         if self.camera_status != 200:
             return web.Response(status=self.camera_status)
         return web.Response(body=f"jpeg of {request.match_info['entity_id']}".encode(), content_type=self.camera_content_type)
+
+    async def _fix(self, request: web.Request) -> web.Response:
+        body = await request.json() if request.can_read_body else None
+        self.fix_requests.append((request.method, request.path, body))
+        if request.headers.get("Authorization") != f"Bearer {TOKEN}" or self.fix_status != 200:
+            return web.Response(status=401 if self.fix_status == 200 else self.fix_status)
+        if request.method == "DELETE":
+            return web.json_response({"message": "Flow aborted"})
+        return web.json_response({"flow_id": "f1", "handler": "marketplace", **self.fix_steps.pop(0)})
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         if not self.available:

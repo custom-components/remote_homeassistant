@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nTa naprawa dotyczy {remote}. Napraw ją tam: [Ustawienia → Naprawy]({url})."
+      "description": "{description}\n\nTa naprawa dotyczy {remote}. Napraw ją tam: [Ustawienia → Naprawy]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nWyślij uruchamia tę naprawę na {remote}. Jeśli to ponowne uruchomienie, {remote} uruchomi się ponownie teraz."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Nie naprawiono stąd: naprawa wymaga odpowiedzi, token dostępu nie należy do administratora lub {remote} nie odpowiedział. Napraw ją tam: [Ustawienia → Naprawy]({url})."
+        }
+      }
     }
   }
 }

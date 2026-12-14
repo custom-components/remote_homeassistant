@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nQuesta riparazione riguarda {remote}. Correggila lì: [Impostazioni → Riparazioni]({url})."
+      "description": "{description}\n\nQuesta riparazione riguarda {remote}. Correggila lì: [Impostazioni → Riparazioni]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nInvia esegue questa riparazione su {remote}. Se è un riavvio, {remote} si riavvia ora."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Non corretta da qui: la riparazione chiede delle risposte, il token di accesso non è di un amministratore, oppure {remote} non ha risposto. Correggila lì: [Impostazioni → Riparazioni]({url})."
+        }
+      }
     }
   }
 }

@@ -75,6 +75,8 @@ sequenceDiagram
     M->>R: GET /api/camera_proxy/camera.porch (token)
     R-->>M: image
     M-->>B: image
+    B->>M: fix a remote repair, confirmed here
+    M->>R: POST /api/repairs/issues/fix (admin token)
     M->>R: ping after 30 s without traffic
   end
   Note over M: no answer in 15 s or link lost:<br/>entities unavailable, back to discovery

@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nDiese Reparatur betrifft {remote}. Behebe sie dort: [Einstellungen → Reparaturen]({url})."
+      "description": "{description}\n\nDiese Reparatur betrifft {remote}. Behebe sie dort: [Einstellungen → Reparaturen]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nAbsenden führt diese Reparatur auf {remote} aus. Bei einem Neustart startet {remote} jetzt neu."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Nicht von hier behoben: Die Reparatur braucht Antworten, das Zugriffstoken gehört keinem Administrator, oder {remote} hat nicht geantwortet. Behebe sie dort: [Einstellungen → Reparaturen]({url})."
+        }
+      }
     }
   }
 }

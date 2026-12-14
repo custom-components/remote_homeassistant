@@ -1,7 +1,9 @@
 """The remote's repairs, shown on the main instance: nobody opens the remote's own screens."""
 from __future__ import annotations
 
+import pytest
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 
 from custom_components.remote_homeassistant.const import DOMAIN
 
@@ -29,7 +31,7 @@ def _shown(hass) -> dict[str, ir.IssueEntry]:
     return {i.issue_id: i for i in ir.async_get(hass).issues.values() if i.domain == DOMAIN and i.active}
 
 
-async def test_remote_repair_shown_here_read_only(hass, remote, config_entry):
+async def test_remote_repair_shown_here(hass, remote, config_entry):
     remote.issues = [RESTART]
     remote.issue_texts = TEXTS
     await setup_entry(hass, config_entry)
@@ -37,7 +39,8 @@ async def test_remote_repair_shown_here_read_only(hass, remote, config_entry):
 
     (issue,) = _shown(hass).values()
     assert issue.issue_id == f"{config_entry.entry_id}_marketplace_restart_required_cudy"
-    assert issue.is_fixable is False  # a restart of the remote from here, unannounced: refused in #407
+    assert issue.is_fixable is True  # fixed on the remote, after a confirmation here
+    assert issue.data == {"entry_id": config_entry.entry_id, "domain": "marketplace", "issue_id": "restart_required_cudy"}
     assert issue.severity is ir.IssueSeverity.WARNING
     assert issue.translation_key == "remote_issue"
     assert issue.translation_placeholders == {
@@ -113,3 +116,54 @@ async def test_link_lost_while_reading_them(hass, remote, config_entry):
     link._repairs_changed({"type": "event", "event": {}})
     await link._repairs_task
     assert len(_shown(hass)) == 1
+
+
+CONFIRM = {"type": "form", "step_id": "confirm_restart", "data_schema": []}
+ASKS = {"type": "form", "step_id": "options", "data_schema": [{"name": "mode", "required": True, "type": "string"}]}
+
+
+async def _fix_here(hass, hass_client, remote, config_entry):
+    """Open the repair from Settings → Repairs of this instance and submit its confirmation: the last answer."""
+    remote.issues = [RESTART]
+    remote.issue_texts = TEXTS
+    assert await async_setup_component(hass, "repairs", {})
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: _shown(hass))
+    client = await hass_client()
+    issue_id = f"{config_entry.entry_id}_marketplace_restart_required_cudy"
+    response = await client.post("/api/repairs/issues/fix", json={"handler": DOMAIN, "issue_id": issue_id})
+    step = await response.json()
+    assert step["step_id"] == "confirm"
+    assert step["description_placeholders"]["remote"] == "Garage"
+    assert remote.fix_requests == []  # nothing runs on the remote before the confirmation
+    response = await client.post(f"/api/repairs/issues/fix/{step['flow_id']}", json={})
+    return await response.json()
+
+
+async def test_a_restart_is_fixed_on_the_remote(hass, hass_client, remote, config_entry):
+    """The restart after an update on the remote: confirmed here, run there."""
+    remote.fix_steps = [CONFIRM, {"type": "create_entry"}]
+    result = await _fix_here(hass, hass_client, remote, config_entry)
+
+    assert result["type"] == "create_entry"
+    assert remote.fix_requests == [
+        ("POST", "/api/repairs/issues/fix", {"handler": "marketplace", "issue_id": "restart_required_cudy"}),
+        ("POST", "/api/repairs/issues/fix/f1", {}),
+    ]
+
+
+@pytest.mark.parametrize("case", ["asks", "not_admin"])
+async def test_left_to_the_remote(hass, hass_client, remote, config_entry, case):
+    """A repair that asks for answers, or a token that may not fix: the link to the remote, no flow left open there."""
+    remote.fix_steps = [ASKS]
+    if case == "not_admin":
+        remote.fix_status = 401
+    result = await _fix_here(hass, hass_client, remote, config_entry)
+
+    assert result["type"] == "abort"
+    assert result["reason"] == "fix_on_remote"
+    assert result["description_placeholders"]["url"] == f"http://127.0.0.1:{remote.server.port}/config/repairs"
+    if case == "asks":
+        assert remote.fix_requests[-1] == ("DELETE", "/api/repairs/issues/fix/f1", None)
+    else:
+        assert [method for method, _path, _body in remote.fix_requests] == ["POST"]

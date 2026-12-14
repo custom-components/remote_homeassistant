@@ -279,6 +279,33 @@ class RemoteConnection:
             _LOGGER.debug("could not fetch %s from %s: %s", path, self.log_name, self._describe(err))
             return None, None
 
+    async def _api(self, method, path, data=None):
+        """Call the remote's REST API with the link's token: its JSON answer, None if it fails."""
+        session = async_get_clientsession(self._hass, self._verify_ssl)
+        try:
+            async with asyncio.timeout(10):
+                response = await session.request(
+                    method, self._full_picture_url(path), json=data,
+                    headers={"Authorization": f"Bearer {self._access_token}"},
+                )
+                response.raise_for_status()  # 401: not an administrator's token
+                return await response.json()
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("could not %s %s on %s: %s", method, path, self.log_name, self._describe(err))
+            return None
+
+    async def async_fix_repair(self, domain, issue_id):
+        """Run a repair of the remote that only asks for confirmations, as a restart: True once fixed."""
+        result = await self._api("post", "/api/repairs/issues/fix", {"handler": domain, "issue_id": issue_id})
+        for _ in range(5):  # a confirmation, rarely two
+            if not result or result.get("type") != "form" or result.get("data_schema"):
+                break
+            result = await self._api("post", f"/api/repairs/issues/fix/{result['flow_id']}", {})
+        if result and result.get("flow_id") and result.get("type") in ("form", "menu"):
+            # it asks for answers: left to the remote, without a flow left open there
+            await self._api("delete", f"/api/repairs/issues/fix/{result['flow_id']}")
+        return bool(result) and result.get("type") == "create_entry"
+
     async def async_call_service(self, domain, service, entity_id):
         """Call a service on the remote instance for one of its entities; raise its refusal."""
         message = await self.call("call_service", timeout=SERVICE_CALL_LIMIT, domain=domain, service=service,
@@ -1024,7 +1051,7 @@ class RemoteConnection:
 
     @callback
     def _show_repairs(self, issues, texts):
-        """Show the remote's repairs here, read-only: fixing one from here could restart the remote unannounced."""
+        """Show the remote's repairs here; one the remote can fix runs there, after a confirmation here."""
         shown = set()
         for issue in issues:
             # Under the domain that raised it, as the frontend reads them; issue_domain only gives the icon.
@@ -1045,9 +1072,12 @@ class RemoteConnection:
                 severity = ir.IssueSeverity.WARNING
             issue_id = f"{self._entry.entry_id}_{issue['domain']}_{issue['issue_id']}"
             shown.add(issue_id)
+            fixable = bool(issue.get("is_fixable"))
             ir.async_create_issue(
                 self._hass, DOMAIN, issue_id,
-                is_fixable=False,
+                is_fixable=fixable,
+                data={"entry_id": self._entry.entry_id, "domain": issue["domain"], "issue_id": issue["issue_id"]}
+                if fixable else None,
                 learn_more_url=issue.get("learn_more_url"),
                 severity=severity,
                 translation_key="remote_issue",

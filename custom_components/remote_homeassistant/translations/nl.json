@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nDeze reparatie hoort bij {remote}. Los het daar op: [Instellingen → Reparaties]({url})."
+      "description": "{description}\n\nDeze reparatie hoort bij {remote}. Los het daar op: [Instellingen → Reparaties]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nVerzenden voert deze reparatie uit op {remote}. Bij een herstart start {remote} nu opnieuw op."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Niet van hieruit opgelost: de reparatie vraagt om antwoorden, het toegangstoken is niet van een beheerder, of {remote} antwoordde niet. Los het daar op: [Instellingen → Reparaties]({url})."
+        }
+      }
     }
   }
 }

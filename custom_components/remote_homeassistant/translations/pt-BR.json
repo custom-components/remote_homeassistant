@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nEste reparo é de {remote}. Corrija-o lá: [Configurações → Reparos]({url})."
+      "description": "{description}\n\nEste reparo é de {remote}. Corrija-o lá: [Configurações → Reparos]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nEnviar executa este reparo em {remote}. Se for uma reinicialização, {remote} reinicia agora."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Não corrigido daqui: o reparo pede respostas, o token de acesso não é de um administrador ou {remote} não respondeu. Corrija-o lá: [Configurações → Reparos]({url})."
+        }
+      }
     }
   }
 }

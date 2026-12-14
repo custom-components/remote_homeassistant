@@ -201,7 +201,18 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nTáto oprava sa týka {remote}. Opravte ju tam: [Nastavenia → Opravy]({url})."
+      "description": "{description}\n\nTáto oprava sa týka {remote}. Opravte ju tam: [Nastavenia → Opravy]({url}).",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nOdoslať spustí túto opravu na {remote}. Ak ide o reštart, {remote} sa reštartuje teraz."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Neopravené odtiaľto: oprava vyžaduje odpovede, prístupový token nepatrí správcovi alebo {remote} neodpovedal. Opravte ju tam: [Nastavenia → Opravy]({url})."
+        }
+      }
     }
   }
 }
