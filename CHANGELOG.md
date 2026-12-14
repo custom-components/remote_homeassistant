@@ -2,9 +2,9 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
-## 4.8b1 - A link that heals by itself, and a new token without removing the remote
+## 4.8rc1 - A link that heals by itself, and a new token without removing the remote
 
-Only the main instance needs this version. Remote nodes on any 4.x keep working.
+Only the main instance needs this version. Remote nodes on any 4.x keep working. It also has the fixes of 4.7.1.
 
 ### New
 
@@ -32,7 +32,7 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - Adding a remote by hand or in YAML while Home Assistant shows it under Discovered no longer aborts with `already_in_progress`, and the YAML remote is no longer skipped.
 - A remote that refuses to list its actions still relays its states; only the proxy actions are missing, and the log says so.
 - A remote that accepts the connection and no longer answers (frozen, half-open link) is retried after 30 seconds, instead of 5 minutes.
-- An entity removed on the remote no longer removes a local entity with the same ID, when there is no prefix and a filter kept the remote's one out.
+- With no entity prefix, a remote entity no longer takes over a local entity with the same ID: the local one keeps its state, and the log names the ID once (#435). An entity removed on the remote no longer removes the local one either.
 
 ### Check before updating
 
@@ -44,6 +44,11 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - In the diagnostics, `seen_on_remote` became `sent_by_remote`: with a remote that filters, it counts what the filter lets through, not every entity of the remote.
 - Log messages changed: adjust alerts that match the old text (`heartbeat failed`, `Could not connect to …, retry in 10 seconds`). Outages are now info lines: an alert on errors no longer sees them, the connection sensor does.
 - An action sent during an outage is not replayed when the link is back: it never was, the log now says so.
+- **No prefix and the same ID on both sides?** The local entity now wins and the remote one is not relayed. If you relied on the remote one replacing it, set an entity prefix in the options.
+
+### Thanks
+
+- @olliemaller for leaving local entities alone (#438), and @mdeweerd for reporting it (#435).
 
 ## 4.7.1 - Certificate check and a size limit on camera images
 
