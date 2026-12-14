@@ -42,7 +42,7 @@ async def test_remote_repair_shown_here(hass, remote, config_entry):
     assert issue.is_fixable is True  # fixed on the remote, after a confirmation here
     assert issue.data == {"entry_id": config_entry.entry_id, "domain": "marketplace", "issue_id": "restart_required_cudy"}
     assert issue.severity is ir.IssueSeverity.WARNING
-    assert issue.translation_key == "remote_issue"
+    assert issue.translation_key == "remote_fixable_issue"
     assert issue.translation_placeholders == {
         "remote": "Garage",
         "title": "Restart required for Cudy Router",

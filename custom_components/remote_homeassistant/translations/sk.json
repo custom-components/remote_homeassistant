@@ -201,7 +201,10 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nTáto oprava sa týka {remote}. Opravte ju tam: [Nastavenia → Opravy]({url}).",
+      "description": "{description}\n\nTáto oprava sa týka {remote}. Opravte ju tam: [Nastavenia → Opravy]({url})."
+    },
+    "remote_fixable_issue": {
+      "title": "{remote}: {title}",
       "fix_flow": {
         "step": {
           "confirm": {

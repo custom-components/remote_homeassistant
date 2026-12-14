@@ -201,7 +201,10 @@
   "issues": {
     "remote_issue": {
       "title": "{remote}: {title}",
-      "description": "{description}\n\nDiese Reparatur betrifft {remote}. Behebe sie dort: [Einstellungen → Reparaturen]({url}).",
+      "description": "{description}\n\nDiese Reparatur betrifft {remote}. Behebe sie dort: [Einstellungen → Reparaturen]({url})."
+    },
+    "remote_fixable_issue": {
+      "title": "{remote}: {title}",
       "fix_flow": {
         "step": {
           "confirm": {

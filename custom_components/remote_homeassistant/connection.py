@@ -1080,7 +1080,7 @@ class RemoteConnection:
                 if fixable else None,
                 learn_more_url=issue.get("learn_more_url"),
                 severity=severity,
-                translation_key="remote_issue",
+                translation_key="remote_fixable_issue" if fixable else "remote_issue",  # hassfest: a description or a fix flow
                 translation_placeholders={
                     "remote": self._entry.title,
                     "title": text(f"{key}.title") or issue["issue_id"],
