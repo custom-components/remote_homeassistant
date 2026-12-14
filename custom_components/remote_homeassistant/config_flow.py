@@ -96,7 +96,7 @@ async def validate_input(hass: core.HomeAssistant, conf):
             conf[CONF_PORT],
             conf.get(CONF_SECURE, False),
             conf[CONF_ACCESS_TOKEN],
-            conf.get(CONF_VERIFY_SSL, False),
+            conf.get(CONF_VERIFY_SSL, True),
         )
     except OSError as exc:
         raise CannotConnect() from exc

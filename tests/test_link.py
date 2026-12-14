@@ -9,9 +9,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, STATE_UNAVAILABLE
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
-from custom_components.remote_homeassistant import async_unload_entry
+from custom_components.remote_homeassistant import RemoteConnection, async_unload_entry
 
-from .conftest import cancel_retry_loops, connection_state, setup_entry, state_of, wait_for
+from .conftest import MockConfigEntry, cancel_retry_loops, connection_state, setup_entry, state_of, wait_for
 
 
 async def test_relays_initial_states_and_updates(hass, remote, config_entry):
@@ -245,3 +245,10 @@ async def test_a_refused_platform_unload_keeps_the_link_working(hass, remote, co
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
     monkeypatch.undo()  # the fixtures unload the entry for real
+
+
+async def test_an_entry_without_verify_ssl_checks_the_certificate(hass, config_entry):
+    """The fallback matches the default of the YAML schema and the config flow."""
+    data = {key: value for key, value in config_entry.data.items() if key != "verify_ssl"}
+    entry = MockConfigEntry(domain=config_entry.domain, unique_id=config_entry.unique_id, data=data)
+    assert RemoteConnection(hass, entry)._verify_ssl is True
