@@ -60,7 +60,7 @@ class ConnectionStatusSensor(SensorEntity):
             "host": self._entry.data[CONF_HOST],
             "port": self._entry.data[CONF_PORT],
             "secure": self._entry.data.get(CONF_SECURE, False),
-            "verify_ssl": self._entry.data.get(CONF_VERIFY_SSL, False),
+            "verify_ssl": self._entry.data.get(CONF_VERIFY_SSL, True),
             "max_msg_size": self._entry.data.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE),
             "entity_prefix": self._entry.options.get(CONF_ENTITY_PREFIX, ""),
             "entity_friendly_name_prefix": self._entry.options.get(CONF_ENTITY_FRIENDLY_NAME_PREFIX, ""),

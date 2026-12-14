@@ -372,7 +372,7 @@ class RemoteConnection:
         self._hass = hass
         self._entry = config_entry
         self._secure = config_entry.data.get(CONF_SECURE, False)
-        self._verify_ssl = config_entry.data.get(CONF_VERIFY_SSL, False)
+        self._verify_ssl = config_entry.data.get(CONF_VERIFY_SSL, True)
         self._access_token = config_entry.data.get(CONF_ACCESS_TOKEN)
         self._max_msg_size = config_entry.data.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
 
