@@ -194,7 +194,9 @@ class RemoteConnection:
         self._registry_warned = False  # a remote too old for the label and area filters, said once
         self._is_stopping = False
         self._entities = set()
+        self._written = set()  # IDs this link wrote a state to and has not removed, kept across reconnects
         self._before_outage = {}  # entity_id -> its last state before the outage, for the threshold filters
+        self._left_to_local = set()  # local entity IDs a relayed state was not written to, logged once
         self._all_entity_names = set()
         self._pending = {}  # message id -> future of its answer
         self._on_answer = {}  # message id -> applies its result before the next message is handled
@@ -336,6 +338,15 @@ class RemoteConnection:
             self.add_cameras([camera])
             return
         camera.async_update_from_remote(state, attr)
+
+    @callback
+    def _is_local_entity(self, entity_id):
+        """Return whether an entity of this instance, not a relayed one, has this ID."""
+        entry = er.async_get(self._hass).async_get(entity_id)
+        if entry is not None:
+            return entry.platform != DOMAIN
+        # a state this link wrote stays relayed, even once its registry entry is renamed or deleted
+        return entity_id not in self._written and self._hass.states.get(entity_id) is not None
 
     @callback
     def _keep_camera_id(self, entity_id, unique_id):
@@ -796,6 +807,17 @@ class RemoteConnection:
 
         # Add local unique id
         domain, object_id = split_entity_id(entity_id)
+
+        # A local entity with this ID keeps its state; a camera handles its own ID.
+        is_camera = domain == "camera" and self.add_cameras is not None
+        if not is_camera and entity_id not in self._entities and self._is_local_entity(entity_id):
+            if entity_id not in self._left_to_local:
+                self._left_to_local.add(entity_id)
+                _LOGGER.warning(
+                    "%s: %s not relayed, because a local entity has that ID; set an entity prefix",
+                    self.log_name, self._describe(entity_id),
+                )
+            return
         attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
         raw_friendly_name = attr.get("friendly_name")
         orig_name = (
@@ -836,6 +858,7 @@ class RemoteConnection:
             self._update_camera(remote_entity_id, entity_id, attr["unique_id"], state, attr)
             return
         self._entities.add(entity_id)
+        self._written.add(entity_id)
         self._hass.states.async_set(entity_id, state, attr)
 
     def _removed(self, entity_id):
@@ -847,6 +870,7 @@ class RemoteConnection:
             camera.async_remote_removed()
         elif entity_id in self._entities:  # else not ours: a filter kept it local, the ID may be a local entity's
             self._entities.remove(entity_id)
+            self._written.discard(entity_id)  # the ID is free: a local entity may take it now
             self._hass.states.async_remove(entity_id)
 
     def _fire_event(self, message):
@@ -894,6 +918,10 @@ class RemoteConnection:
             self._prefixed_entity_id(entity_id) for entity_id in listed
             if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
         }
+        # A local entity took the ID during the drop: its state is neither restored nor removed.
+        local = {entity_id for entity_id in known - self._entities if self._is_local_entity(entity_id)}
+        kept -= local
+        known -= local
         for entity_id in kept:
             if (state := self._before_outage.get(entity_id)) is not None:
                 self._hass.states.async_set(entity_id, state.state, state.attributes)
@@ -901,6 +929,7 @@ class RemoteConnection:
         self._before_outage = {}
         for entity_id in known - self._entities:
             # kept as unavailable during the outage, gone from the remote (or filtered out) since
+            self._written.discard(entity_id)
             self._hass.states.async_remove(entity_id)
 
     def _entities_changed(self, event, first):

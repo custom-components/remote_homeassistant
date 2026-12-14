@@ -7,6 +7,7 @@ import logging
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, STATE_UNAVAILABLE
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
@@ -636,6 +637,64 @@ async def test_a_remote_that_does_not_list_its_actions_still_relays_its_states(h
     assert "does not list its actions" in caplog.text
     await asyncio.sleep(0.2)
     assert remote.connection_count == 1
+
+
+async def test_a_local_entity_that_took_the_id_during_an_outage_keeps_its_state(hass, remote, config_entry):
+    """#435: the state from before the outage is not written over a local entity, nor removed from it."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={
+        **config_entry.options,
+        "filter": [{"entity_id": "sensor.power", "unit_of_measurement": None, "above": 5000.0, "below": None}],
+    })
+    remote.states["sensor.power"] = {"state": "100", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "100")
+
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == STATE_UNAVAILABLE)
+    registry = er.async_get(hass)
+    registry.async_remove("sensor.garage_power")
+    hass.states.async_remove("sensor.garage_power")  # Home Assistant gives no entity an ID that has a state
+    registry.async_get_or_create("sensor", "template", "local", suggested_object_id="garage_power")
+    hass.states.async_set("sensor.garage_power", "7")
+    remote.states["sensor.power"] = {"state": "9000", "attributes": {}}  # left out by the filter: the restore path
+    remote.available = True
+
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await hass.async_block_till_done()
+    assert state_of(hass, "sensor.garage_power") == "7"
+
+
+async def test_a_relayed_entity_renamed_in_the_registry_keeps_updating_after_a_drop(hass, remote, config_entry):
+    """#435: the ID the link wrote stays relayed after a reconnect, though no registry entry has it any more."""
+    remote.states["sensor.power"] = {"state": "100", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "100")
+    er.async_get(hass).async_update_entity("sensor.garage_power", new_entity_id="sensor.my_power")
+
+    await remote.drop()
+    await wait_for(lambda: remote.connection_count == 2)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await remote.set_state("sensor.power", "200")
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "200")
+
+
+async def test_a_relayed_entity_whose_registry_entry_was_deleted_in_an_outage_is_removed(hass, remote, config_entry):
+    """#435: gone from the remote after the drop, its unavailable state goes too, registry entry or not."""
+    remote.states["sensor.power"] = {"state": "100", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "100")
+
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == STATE_UNAVAILABLE)
+    er.async_get(hass).async_remove("sensor.garage_power")
+    del remote.states["sensor.power"]
+    remote.available = True
+
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await wait_for(lambda: hass.states.get("sensor.garage_power") is None)
 
 
 async def test_an_entry_without_verify_ssl_checks_the_certificate(hass, config_entry):

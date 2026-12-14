@@ -193,6 +193,12 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
         for answer in ({"include": {"include_labels": [label]}, "exclude": {}}, {}, {}):
             result = await main.post(f"/api/config/config_entries/options/flow/{flow['flow_id']}", answer)
         assert result["type"] == "create_entry", result
+
+        async def reloaded() -> bool:  # one read: the two state reads below can straddle the reload's unload
+            data = (await main.get(f"/api/diagnostics/config_entry/{entry_id}"))["data"]
+            return data["link"]["state"] == "connected" and data["entities"]["relayed"] == 1
+
+        await wait_until("link back after the options reload", reloaded, 60)
         await wait_until("only the labelled entity relayed", lambda: _all(
             _is(main.state("input_boolean.pump"), "on"), _is(main.state("input_boolean.heater"), None)))
         diagnostics = await main.get(f"/api/diagnostics/config_entry/{entry_id}")

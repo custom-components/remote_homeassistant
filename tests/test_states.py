@@ -337,3 +337,28 @@ async def test_events_a_non_admin_token_cannot_get_are_reported(hass, remote, co
     assert len(config_entry.runtime_data._subscriptions) == 2  # state_changed and repairs, not doorbell_pressed
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
+
+
+@pytest.mark.parametrize("registered", [True, False], ids=["registry", "yaml"])
+async def test_local_entity_with_the_same_id_is_left_alone(hass, remote, config_entry, caplog, registered):
+    """#435: with no prefix, a relayed state must not take over a local entity with the same ID."""
+    if registered:
+        er.async_get(hass).async_get_or_create("input_boolean", "input_boolean", "local", suggested_object_id="test")
+    hass.states.async_set("input_boolean.test", "on", {"friendly_name": "Local"})
+    remote.states["input_boolean.test"] = {"state": "off", "attributes": {"friendly_name": "Remote"}}
+    remote.states["switch.fan"] = {"state": "on", "attributes": {}}
+    _entry_with_options(config_entry, hass, entity_prefix="")
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.fan") == "on")
+
+    await remote.set_state("input_boolean.test", "off", friendly_name="Remote")
+    await remote.remove_state("switch.fan")
+    await wait_for(lambda: state_of(hass, "switch.fan") is None)
+    assert hass.states.get("input_boolean.test").attributes["friendly_name"] == "Local"
+    assert state_of(hass, "input_boolean.test") == "on"
+    assert caplog.text.count("input_boolean.test not relayed, because a local entity has that ID") == 1
+
+    await remote.remove_state("input_boolean.test")
+    await remote.set_state("switch.fan", "on")
+    await wait_for(lambda: state_of(hass, "switch.fan") == "on")
+    assert state_of(hass, "input_boolean.test") == "on"
