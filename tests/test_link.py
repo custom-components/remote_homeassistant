@@ -655,6 +655,7 @@ async def test_a_local_entity_that_took_the_id_during_an_outage_keeps_its_state(
     await wait_for(lambda: state_of(hass, "sensor.garage_power") == STATE_UNAVAILABLE)
     registry = er.async_get(hass)
     registry.async_remove("sensor.garage_power")
+    hass.states.async_remove("sensor.garage_power")  # Home Assistant gives no entity an ID that has a state
     registry.async_get_or_create("sensor", "template", "local", suggested_object_id="garage_power")
     hass.states.async_set("sensor.garage_power", "7")
     remote.states["sensor.power"] = {"state": "9000", "attributes": {}}  # left out by the filter: the restore path
@@ -663,3 +664,34 @@ async def test_a_local_entity_that_took_the_id_during_an_outage_keeps_its_state(
     await wait_for(lambda: connection_state(hass) == "connected")
     await hass.async_block_till_done()
     assert state_of(hass, "sensor.garage_power") == "7"
+
+
+async def test_a_relayed_entity_renamed_in_the_registry_keeps_updating_after_a_drop(hass, remote, config_entry):
+    """#435: the ID the link wrote stays relayed after a reconnect, though no registry entry has it any more."""
+    remote.states["sensor.power"] = {"state": "100", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "100")
+    er.async_get(hass).async_update_entity("sensor.garage_power", new_entity_id="sensor.my_power")
+
+    await remote.drop()
+    await wait_for(lambda: remote.connection_count == 2)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await remote.set_state("sensor.power", "200")
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "200")
+
+
+async def test_a_relayed_entity_whose_registry_entry_was_deleted_in_an_outage_is_removed(hass, remote, config_entry):
+    """#435: gone from the remote after the drop, its unavailable state goes too, registry entry or not."""
+    remote.states["sensor.power"] = {"state": "100", "attributes": {}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "100")
+
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "sensor.garage_power") == STATE_UNAVAILABLE)
+    er.async_get(hass).async_remove("sensor.garage_power")
+    del remote.states["sensor.power"]
+    remote.available = True
+
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await wait_for(lambda: hass.states.get("sensor.garage_power") is None)

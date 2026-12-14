@@ -194,6 +194,7 @@ class RemoteConnection:
         self._registry_warned = False  # a remote too old for the label and area filters, said once
         self._is_stopping = False
         self._entities = set()
+        self._written = set()  # IDs this link wrote a state to and has not removed, kept across reconnects
         self._before_outage = {}  # entity_id -> its last state before the outage, for the threshold filters
         self._left_to_local = set()  # local entity IDs a relayed state was not written to, logged once
         self._all_entity_names = set()
@@ -334,7 +335,8 @@ class RemoteConnection:
         entry = er.async_get(self._hass).async_get(entity_id)
         if entry is not None:
             return entry.platform != DOMAIN
-        return self._hass.states.get(entity_id) is not None
+        # a state this link wrote stays relayed, even once its registry entry is renamed or deleted
+        return entity_id not in self._written and self._hass.states.get(entity_id) is not None
 
     @callback
     def _keep_camera_id(self, entity_id, unique_id):
@@ -846,6 +848,7 @@ class RemoteConnection:
             self._update_camera(remote_entity_id, entity_id, attr["unique_id"], state, attr)
             return
         self._entities.add(entity_id)
+        self._written.add(entity_id)
         self._hass.states.async_set(entity_id, state, attr)
 
     def _removed(self, entity_id):
@@ -857,6 +860,7 @@ class RemoteConnection:
             camera.async_remote_removed()
         elif entity_id in self._entities:  # else not ours: a filter kept it local, the ID may be a local entity's
             self._entities.remove(entity_id)
+            self._written.discard(entity_id)  # the ID is free: a local entity may take it now
             self._hass.states.async_remove(entity_id)
 
     def _fire_event(self, message):
@@ -915,6 +919,7 @@ class RemoteConnection:
         self._before_outage = {}
         for entity_id in known - self._entities:
             # kept as unavailable during the outage, gone from the remote (or filtered out) since
+            self._written.discard(entity_id)
             self._hass.states.async_remove(entity_id)
 
     def _entities_changed(self, event, first):
