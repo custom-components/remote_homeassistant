@@ -12,7 +12,7 @@ from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 from homeassistant.setup import async_setup_component
 
 import custom_components.remote_homeassistant as integration
-from custom_components.remote_homeassistant import config_flow
+from custom_components.remote_homeassistant import config_flow, rest_api
 from custom_components.remote_homeassistant.const import CONF_MAIN, CONF_REMOTE, DOMAIN, REMOTE_ID
 from custom_components.remote_homeassistant.rest_api import UnsupportedVersion
 
@@ -70,6 +70,15 @@ async def test_add_a_remote_that_is_offline(hass, remote):
     await remote.server.close()  # nothing listens on that port any more
     result = await _connection_form(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], details)
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_add_a_remote_that_never_answers(hass, remote, monkeypatch):
+    """Frozen, or a half-open link (#389): the form says so instead of spinning for aiohttp's 5 minutes."""
+    monkeypatch.setattr(rest_api, "DISCOVERY_TIMEOUT", 0.2)
+    remote.discovery_hangs = True
+    result = await _connection_form(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
     assert result["errors"] == {"base": "cannot_connect"}
 
 
