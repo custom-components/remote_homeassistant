@@ -11,7 +11,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
-from custom_components.remote_homeassistant import async_unload_entry, connection
+from custom_components.remote_homeassistant import async_unload_entry, connection, rest_api
 
 try:
     from pytest_homeassistant.common import async_mock_service
@@ -474,6 +474,17 @@ async def test_remote_that_never_answers_at_startup_does_not_block_home_assistan
     async with asyncio.timeout(2):
         await hass.async_block_till_done()
     assert config_entry.state is ConfigEntryState.LOADED
+
+
+async def test_remote_that_never_answers_is_retried_and_connects_once_it_answers(hass, remote, config_entry, monkeypatch):
+    """Each attempt gives up after DISCOVERY_TIMEOUT instead of aiohttp's 5 minutes (#389)."""
+    monkeypatch.setattr(rest_api, "DISCOVERY_TIMEOUT", 0.2)
+    remote.discovery_hangs = True
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: remote.discovery_count >= 2)
+    assert connection_state(hass) != "connected"
+    remote.discovery_hangs = False
+    await wait_for(lambda: connection_state(hass) == "connected")
 
 
 async def test_a_long_action_on_the_remote_is_not_reported_as_not_sent(hass, remote, config_entry, monkeypatch, caplog):

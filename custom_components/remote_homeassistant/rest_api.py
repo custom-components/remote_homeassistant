@@ -1,9 +1,13 @@
 """Simple implementation to call Home Assistant REST API."""
 
+import asyncio
+
 from homeassistant import exceptions
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 API_URL = "{proto}://{host}:{port}/api/remote_homeassistant/discovery"
+# A frozen remote (TCP accepted, no answer) would hold the link, the setup form or a YAML reload for aiohttp's 5 minutes.
+DISCOVERY_TIMEOUT = 30
 
 
 class ApiProblem(exceptions.HomeAssistantError):
@@ -44,7 +48,7 @@ async def async_get_discovery_info(hass, host, port, secure, access_token, verif
     session = async_get_clientsession(hass, verify_ssl)
 
     # Fetch discovery info location for name and unique UUID
-    async with session.get(url, headers=headers) as resp:
+    async with asyncio.timeout(DISCOVERY_TIMEOUT), session.get(url, headers=headers) as resp:
         if resp.status == 404:
             raise EndpointMissing(f"HTTP {resp.status}")
         if 400 <= resp.status < 500:

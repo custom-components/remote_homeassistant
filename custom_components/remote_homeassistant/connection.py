@@ -471,16 +471,14 @@ class RemoteConnection:
     async def _session(self):
         """One connection, from the discovery to the moment the link closes. Returns why it closed."""
         try:
-            # A frozen remote (TCP accepted, no answer) would hold each attempt for aiohttp's 5 minutes.
-            async with asyncio.timeout(CALL_TIMEOUT):
-                info = await async_get_discovery_info(
-                    self._hass,
-                    self._entry.data[CONF_HOST],
-                    self._entry.data[CONF_PORT],
-                    self._secure,
-                    self._access_token,
-                    self._verify_ssl,
-                )
+            info = await async_get_discovery_info(  # a frozen remote raises TimeoutError: see DISCOVERY_TIMEOUT
+                self._hass,
+                self._entry.data[CONF_HOST],
+                self._entry.data[CONF_PORT],
+                self._secure,
+                self._access_token,
+                self._verify_ssl,
+            )
         except InvalidAuth as err:
             if str(err) == "HTTP 401":
                 self._auth_failed(STATE_AUTH_INVALID, "auth_invalid")
