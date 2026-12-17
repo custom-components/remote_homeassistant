@@ -7,6 +7,7 @@ import logging
 import pytest
 import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.remote_homeassistant import INSTANCES_SCHEMA, async_yaml_to_config_entry
 from custom_components.remote_homeassistant.connection import NoAnswer
@@ -128,6 +129,57 @@ async def test_a_label_changed_on_the_remote_applies_without_reload(hass, remote
         assert remote.entity_filters[-1]["include"]["entities"] == ["light.cellar", "switch.pump"]
         await remote.set_state("light.cellar", "on")
         await wait_for(lambda: state_of(hass, "light.garage_cellar") == "on")
+
+
+@pytest.mark.parametrize("old_remote", [False, True], ids=["filtered on the remote", "old remote"])
+async def test_a_new_entity_under_a_never_label_is_neither_relayed_nor_registered(hass, remote, config_entry, old_remote):
+    """Its registry entry comes just before its first state: the label of its device must be known first (#424)."""
+    await _setup(hass, remote, config_entry, old_remote, exclude_labels=["garage"])
+    await wait_for(lambda: _relayed(hass) == {"sensor.hall_battery", "sensor.temp", "light.cellar"})
+
+    remote.registry_entities.append({"ei": "switch.pump_boost", "di": "pump"})  # a new entity of the labelled device
+    await remote.push_event({"action": "create", "entity_id": "switch.pump_boost"}, "entity_registry_updated")
+    await remote.set_state("switch.pump_boost", "on")
+    await wait_for(lambda: remote.received["config/device_registry/list"] == 2)
+    await remote.set_state("sensor.temp", "21")  # after the refresh, in order: the new entity had its chance
+    await wait_for(lambda: state_of(hass, "sensor.garage_temp") == "21")
+
+    assert state_of(hass, "switch.garage_pump_boost") is None
+    assert not [e for e in er.async_get(hass).entities.values() if e.entity_id == "switch.garage_pump_boost"]
+    assert not config_entry.runtime_data._held
+    if not old_remote:
+        assert "switch.pump_boost" in remote.entity_filters[-1]["exclude"]["entities"]
+
+
+@pytest.mark.parametrize("old_remote", [False, True], ids=["filtered on the remote", "old remote"])
+async def test_a_new_entity_without_registry_entry_is_relayed_after_the_registries(hass, remote, config_entry, old_remote):
+    """No registry entry, so never in the placement: it waits for the registries, then is relayed."""
+    await _setup(hass, remote, config_entry, old_remote, exclude_labels=["garage"])
+    remote.registry_entities[1]["lb"] = ["unrelated"]
+    await remote.push_event({"action": "update"}, "entity_registry_updated")
+    await remote.set_state("sensor.no_unique_id", "5")
+    await remote.set_state("sensor.no_unique_id", "6")  # the latest state is the one relayed
+    await wait_for(lambda: state_of(hass, "sensor.garage_no_unique_id") == "6")
+    assert not config_entry.runtime_data._held
+
+
+async def test_a_relayed_entity_does_not_wait_for_the_registries(hass, remote, config_entry):
+    """Only new entities wait: one already shown keeps updating, and is not removed while the labels move."""
+    await _setup(hass, remote, config_entry, exclude_labels=["garage"])
+    await wait_for(lambda: state_of(hass, "sensor.garage_hall_battery") == "70")  # no registry entry on the remote
+    removed = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda event: removed.append(event.data["entity_id"]) if event.data["new_state"] is None else None,
+    )
+    link = config_entry.runtime_data
+    remote.devices[1]["labels"] = ["garage"]  # moves light.cellar out: the remote's filter is sent again
+    await remote.push_event({"action": "update"}, "device_registry_updated")
+    await wait_for(lambda: link._placement_stale)
+    await remote.set_state("sensor.hall_battery", "69")
+    await wait_for(lambda: state_of(hass, "light.garage_cellar") is None)
+    await wait_for(lambda: state_of(hass, "sensor.garage_hall_battery") == "69")
+    assert removed == ["light.garage_cellar"]  # sensor.hall_battery stayed shown throughout
 
 
 async def test_a_registry_change_that_moves_nothing_is_not_applied(hass, remote, config_entry):

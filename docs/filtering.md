@@ -64,7 +64,7 @@ The diagnostics say which with `filtered_by_remote`, and count what the remote s
 <details>
 <summary>How the filter is sent to the remote</summary>
 
-Home Assistant's own filter knows domains, entity IDs and patterns, not labels nor areas. So the main instance reads the remote's entity and device registries, and sends the labels and areas as the list of entities that have them. When a label or an area changes on the remote, the registries are read again 2 seconds after the last change and the subscription is renewed.
+Home Assistant's own filter knows domains, entity IDs and patterns, not labels nor areas. So the main instance reads the remote's entity and device registries, and sends the labels and areas as the list of entities that have them. When a label or an area changes on the remote, the registries are read again 2 seconds after the last change and the subscription is renewed. An entity that appears on the remote in the meantime waits for that read before it is relayed, so one under a Never label or area never shows on the main instance.
 
 When both Only and Never are set, only Only goes to the remote; Never is then applied on the main instance. The remote never sends less than what is relayed.
 
