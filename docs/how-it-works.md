@@ -151,7 +151,7 @@ An automation that should react to an outage can watch the connection sensor, or
 | HTTP requests | `GET /api/remote_homeassistant/discovery` before each connection, `GET /api/camera_proxy/<camera>` for images, both with the token |
 | Relayed entities | Written as states, with an entity registry entry so they can be renamed. Unique ID: first 16 characters of the remote's instance ID, then the entity ID. Cameras are real camera entities |
 | Other events | Fired on the main instance's event bus with their data and context, marked as coming from a remote |
-| Label and area changes | Registries read again 2 seconds after the last change, then the subscription is renewed |
+| Label and area changes | Registries read again 2 seconds after the last change, then the subscription is renewed. A new entity waits for that read before it is relayed |
 | Timers | Ping every 30 s (no answer in 15 s: link closed), retry every 10 s, 30 s for the discovery page, the connection and each command, 300 s for the full lists |
 | Logs | The remote is named `remote <end of its entry ID>`; addresses and state values are left out |
 

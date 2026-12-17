@@ -160,6 +160,8 @@ class RemoteConnection:
         self._placement = {}  # entity_id -> (labels, area) on the remote, read when a filter uses them
         self._registry_task = None
         self._registry_changes = False  # a registry event not read yet
+        self._placement_stale = False  # a registry event whose labels and areas are not applied yet
+        self._held = {}  # remote entity_id -> (state, attributes): new, waiting for its labels and area (#424)
         self._states_subscribed = False  # a registry refresh before would not know which way to resubscribe
         self._entities_subscription = None  # None: the remote sends every state_changed (before 2024.9)
         self._remote_states = {}  # entity_id -> (state, attributes) as the remote has them, to apply its changes
@@ -772,6 +774,19 @@ class RemoteConnection:
         remote_entity_id = entity_id
         self._all_entity_names.add(entity_id)
 
+        if (
+            self._placement_stale
+            and entity_id not in self._placement
+            and self._prefixed_entity_id(entity_id) not in self._written
+            and entity_id not in self.cameras
+        ):
+            # New on the remote: its registry entry came just before, and a Never filter on its device's label or
+            # area must know them before it is relayed or registered here (#424). Without a registry entry it is
+            # relayed once the registries are read again, a moment later.
+            self._held[entity_id] = (state, attr)
+            return
+        self._held.pop(entity_id, None)  # placed during the refresh: this newer state wins over the held one
+
         if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
             return
 
@@ -861,6 +876,7 @@ class RemoteConnection:
 
     def _removed(self, entity_id):
         """The remote removed an entity."""
+        self._held.pop(entity_id, None)
         camera = self.cameras.pop(entity_id, None)
         self._all_entity_names.discard(entity_id)  # the remote's own ID, as _relay adds it
         entity_id = self._prefixed_entity_id(entity_id)
@@ -1018,7 +1034,7 @@ class RemoteConnection:
     def _registry_changed(self, message):
         """A label, area or device changed on the remote: read the registries again."""
         if message["type"] == "event":
-            self._registry_changes = True
+            self._registry_changes = self._placement_stale = True
             self._start_refresh()
 
     def _start_refresh(self):
@@ -1037,23 +1053,38 @@ class RemoteConnection:
                 placement_now = await self._read_placement()
                 changed = self._entity_filter.placed(placement_now) != self._entity_filter.placed(self._placement)
                 self._placement = placement_now
-                if not changed:
-                    continue
-                if self._entities_subscription is None:
+                if changed and self._entities_subscription is None:
                     await self._read_states(on_answer=self._got_states)
-                    continue
-                old, self._entities_subscription = self._entities_subscription, None
-                self._subscriptions.pop(old, None)
-                await self.call("unsubscribe_events", subscription=old)
-                # Its first event relays what the labels or areas now include, and drops what they leave out.
-                if not await self._subscribe_entities():
-                    raise HomeAssistantError("the remote no longer filters the states it sends")
+                elif changed:
+                    old, self._entities_subscription = self._entities_subscription, None
+                    self._subscriptions.pop(old, None)
+                    await self.call("unsubscribe_events", subscription=old)
+                    # Its first event relays what the labels or areas now include, and drops what they leave out.
+                    if not await self._subscribe_entities():
+                        raise HomeAssistantError("the remote no longer filters the states it sends")
             except (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError) as err:
                 # Filtered on the old labels until the link is back: the next connection reads them again.
                 _LOGGER.debug("%s: could not apply the new labels and areas: %s", self.log_name, self._describe(err))
                 if self._connection is not None:
                     await self._connection.close()
                 return
+            if not self._registry_changes:  # else a later change is read on the next turn, and they wait for it
+                self._placement_stale = False
+                self._release_held()
+
+    def _release_held(self):
+        """Relay the new entities that waited for the registries, now that their labels and area are known."""
+        held, self._held = self._held, {}
+        for entity_id, (state, attr) in held.items():
+            if self._entities_subscription is not None:
+                # The remote's latest state; none if its new filter leaves the entity out
+                if (known := self._remote_states.get(entity_id)) is None:
+                    continue
+                state, attr = known[0], dict(known[1])
+            try:
+                self._relay(entity_id, state, attr)
+            except Exception as err:  # pylint: disable=broad-except
+                _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
 
     def _repairs_changed(self, message):
         """A repair appeared, changed or went away on the remote: read the list again (its result went to _subscribe)."""
@@ -1131,7 +1162,8 @@ class RemoteConnection:
 
     async def _init(self):
         self._entities_subscription = None
-        self._states_subscribed = self._registry_changes = False
+        self._states_subscribed = self._registry_changes = self._placement_stale = False
+        self._held = {}  # read again with every state below
         bug = None
         try:
             try:
