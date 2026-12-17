@@ -141,6 +141,7 @@ async def test_a_new_entity_under_a_never_label_is_neither_relayed_nor_registere
     await remote.push_event({"action": "create", "entity_id": "switch.pump_boost"}, "entity_registry_updated")
     await remote.set_state("switch.pump_boost", "on")
     await wait_for(lambda: remote.received["config/device_registry/list"] == 2)
+    await wait_for(lambda: config_entry.runtime_data._registry_task.done())
     await remote.set_state("sensor.temp", "21")  # after the refresh, in order: the new entity had its chance
     await wait_for(lambda: state_of(hass, "sensor.garage_temp") == "21")
 
@@ -161,6 +162,19 @@ async def test_a_new_entity_without_registry_entry_is_relayed_after_the_registri
     await remote.set_state("sensor.no_unique_id", "6")  # the latest state is the one relayed
     await wait_for(lambda: state_of(hass, "sensor.garage_no_unique_id") == "6")
     assert not config_entry.runtime_data._held
+
+
+async def test_a_newer_state_wins_over_a_held_one(hass, remote, config_entry):
+    """Placed while the registries are read, a newer state is relayed at once: the held one must not come back."""
+    await _setup(hass, remote, config_entry, old_remote=True, exclude_labels=["garage"])
+    link = config_entry.runtime_data
+    link._placement_stale = True
+    link._relay("sensor.new", "5", {})
+    assert state_of(hass, "sensor.garage_new") is None  # held
+    link._placement["sensor.new"] = (frozenset(), None)
+    link._relay("sensor.new", "6", {})
+    link._release_held()
+    assert state_of(hass, "sensor.garage_new") == "6"
 
 
 async def test_a_relayed_entity_does_not_wait_for_the_registries(hass, remote, config_entry):

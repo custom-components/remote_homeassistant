@@ -787,6 +787,7 @@ class RemoteConnection:
             # relayed once the registries are read again, a moment later.
             self._held[entity_id] = (state, attr)
             return
+        self._held.pop(entity_id, None)  # placed during the refresh: this newer state wins over the held one
 
         if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
             return
