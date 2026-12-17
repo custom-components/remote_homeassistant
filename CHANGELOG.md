@@ -2,7 +2,7 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
-## 4.8rc1 - A link that heals by itself, and a new token without removing the remote
+## 4.8rc2 - A link that heals by itself, and a new token without removing the remote
 
 Only the main instance needs this version. Remote nodes on any 4.x keep working. It also has the fixes of 4.7.1.
 
