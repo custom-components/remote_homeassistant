@@ -277,15 +277,17 @@ class RemoteConnection:
                 )
                 response.raise_for_status()
                 # Bounded like a websocket message: a remote must not fill the memory of this instance.
+                # 0 means no limit for the websocket (aiohttp), and entries added from discovery before 4.8 hold 0.
+                limit = self._max_msg_size or DEFAULT_MAX_MSG_SIZE
                 body = bytearray()
                 async for chunk in response.content.iter_chunked(65536):
                     body += chunk
                     self.bytes_received["camera_images"] += len(chunk)
-                    if len(body) > self._max_msg_size:
+                    if len(body) > limit:
                         response.close()
                         _LOGGER.warning(
                             "%s: %s is larger than the maximum message size of %s bytes",
-                            self.log_name, path, self._max_msg_size,
+                            self.log_name, path, limit,
                         )
                         return None, None
                 return bytes(body), response.content_type
