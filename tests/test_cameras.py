@@ -536,3 +536,12 @@ async def test_an_image_larger_than_the_maximum_message_size_is_not_read(hass, r
     with pytest.raises(HomeAssistantError):
         await camera.async_get_image(hass, "camera.garage_porch")
     assert "is larger than the maximum message size of 8 bytes" in caplog.text
+
+
+async def test_an_entry_saved_with_a_maximum_message_size_of_0_still_shows_images(hass, remote, config_entry, caplog):
+    """0 is "no limit" for the websocket, and what entries added from discovery before 4.8 hold: images are read."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "max_message_size": 0})
+    await _connected(hass, remote, config_entry)
+    assert (await camera.async_get_image(hass, "camera.garage_porch")).content == b"jpeg of camera.porch"
+    assert "maximum message size" not in caplog.text
