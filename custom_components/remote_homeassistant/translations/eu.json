@@ -1,0 +1,221 @@
+{
+  "config": {
+    "flow_title": "Urrunekoa: {name}",
+    "step": {
+      "user": {
+        "title": "Hautatu instalazio mota",
+        "description": "Urruneko nodoa egoerak eskuratzen diren instantzia da"
+      },
+      "connection_details": {
+        "title": "Konexioaren xehetasunak",
+        "data": {
+          "host": "Ostalaria",
+          "port": "Ataka",
+          "secure": "Segurua",
+          "verify_ssl": "Egiaztatu SSLa",
+          "access_token": "Sarbide-tokena",
+          "max_message_size": "Mezuaren gehieneko tamaina"
+        },
+        "data_description": {
+          "host": "Urruneko instantziaren ostalari-izena edo IP helbidea, http:// eta biderik gabe.",
+          "port": "Urruneko instantziaren ataka: 8123 lehenespenez, 443 alderantzizko proxy edo tunel baten atzean.",
+          "secure": "Erabili https eta wss. Aktibatu urruneko instantziarako sarbidea alderantzizko proxy edo tunel baten bidez egiten denean.",
+          "verify_ssl": "Egiaztatu urruneko instantziaren ziurtagiria. Desaktibatu soilik ziurtagiria autosinatua bada.",
+          "access_token": "Urruneko instantzian sortutako iraupen luzeko sarbide-tokena (erabiltzaile-profila → Segurtasuna).",
+          "max_message_size": "Urruneko instantziatik onartzen den mezurik handiena, bytetan. Handitu urruneko instantzia handi bat konektatu eta berehala deskonektatzen bada."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sarbide-token berria {name} instantziarako",
+        "description": "{name} instantziak lotura honen sarbide-tokena baztertzen du. Sortu iraupen luzeko sarbide-token bat instantzia horretan (erabiltzaile-profila → Segurtasuna) eta itsatsi hemen. Ez da beste ezer aldatzen: entitateak eta aukerak mantendu egiten dira.",
+        "data": {
+          "access_token": "Sarbide-tokena"
+        },
+        "data_description": {
+          "access_token": "Urruneko instantzian sortutako iraupen luzeko sarbide-tokena (erabiltzaile-profila → Segurtasuna)."
+        }
+      },
+      "reconfigure": {
+        "title": "Konexioa {name} instantziarekin",
+        "description": "Aldatu instantzia honek {name} instantziarekin konektatzeko modua. Home Assistant-en instantzia bera izan behar du: entitateak eta aukerak mantendu egiten dira.",
+        "data": {
+          "host": "Ostalaria",
+          "port": "Ataka",
+          "secure": "Segurua",
+          "verify_ssl": "Egiaztatu SSLa",
+          "access_token": "Sarbide-tokena",
+          "max_message_size": "Mezuaren gehieneko tamaina"
+        },
+        "data_description": {
+          "host": "Urruneko instantziaren ostalari-izena edo IP helbidea, http:// eta biderik gabe.",
+          "port": "Urruneko instantziaren ataka: 8123 lehenespenez, 443 alderantzizko proxy edo tunel baten atzean.",
+          "secure": "Erabili https eta wss. Aktibatu urruneko instantziarako sarbidea alderantzizko proxy edo tunel baten bidez egiten denean.",
+          "verify_ssl": "Egiaztatu urruneko instantziaren ziurtagiria. Desaktibatu soilik ziurtagiria autosinatua bada.",
+          "access_token": "Urruneko instantzian sortutako iraupen luzeko sarbide-tokena (erabiltzaile-profila → Segurtasuna). Utzi hutsik oraingoa mantentzeko.",
+          "max_message_size": "Urruneko instantziatik onartzen den mezurik handiena, bytetan. Handitu urruneko instantzia handi bat konektatu eta berehala deskonektatzen bada."
+        }
+      }
+    },
+    "error": {
+      "api_problem": "Zerbitzariak erantzun okerra eman du",
+      "cannot_connect": "Ezin izan da zerbitzariarekin konektatu",
+      "invalid_auth": "Kredentzial baliogabeak",
+      "unsupported_version": "Bertsioa ez da onartzen. Gutxienez 0.111 bertsioa behar da.",
+      "unknown": "Errore ezezagun bat gertatu da",
+      "missing_endpoint": "Remote Home-Assistant ez dago kargatuta ostalari honetan: instalatu bertan eta, ondoren, gehitu urruneko nodo gisa (Gehitu integrazioa → Remote Home-Assistant → Konfiguratu urruneko nodo gisa).",
+      "wrong_instance": "Beste Home Assistant batek erantzuten du helbide honetan. Beste instantzia bat birtransmititzeko, gehitu urruneko instantzia berri gisa."
+    },
+    "abort": {
+      "already_configured": "Dagoeneko konfiguratuta dago",
+      "reauth_successful": "Sarbide-token berriak funtzionatzen du. Lotura berriro konektatzen ari da.",
+      "reconfigure_successful": "Gordeta. Lotura berriro konektatzen ari da.",
+      "configured_in_yaml": "Urruneko instantzia hau configuration.yaml fitxategitik dator: aldatu bertan eta, ondoren, berrabiarazi Home Assistant edo exekutatu remote_homeassistant.reload ekintza.",
+      "not_supported": "Urruneko nodo batek ez du ezer konfiguratzeko."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Oinarrizko aukerak (1/4 urratsa)",
+        "data": {
+          "entity_prefix": "Entitate-aurrizkia (aukerakoa)",
+          "entity_friendly_name_prefix": "Entitate-izenaren aurrizkia (aukerakoa)",
+          "load_components": "Kargatu osagaia (kargatuta ez badago)",
+          "service_prefix": "Ekintzen aurrizkia",
+          "services": "Urruneko ekintzak",
+          "camera_interval": "Kameraren irudien arteko segundoak"
+        },
+        "data_description": {
+          "entity_prefix": "Urruneko instantzia honetatik birtransmititutako entitate-IDen aurrean gehitzen da, adibidez garage_.",
+          "entity_friendly_name_prefix": "Birtransmititutako entitateen izenen aurrean gehitzen da.",
+          "load_components": "Instantzia honetan kargatu beharreko integrazioak, birtransmititutako entitateek haien ekintzak izan ditzaten.",
+          "service_prefix": "Hemen erabilgarri jartzen diren urruneko instantziaren ekintzen aurrean gehitzen da.",
+          "services": "Instantzia honetan erabilgarri jarri beharreko urruneko instantziaren ekintzak.",
+          "camera_interval": "Urruneko instantziari eskatutako kamera bateko bi irudiren arteko gutxieneko segundoak; bitartean, azken irudia erakusten da berriro. Datuak aurrezten ditu kontsumoaren araberako konexio batean (4G). Hutsik: gehienez irudi bat segundoko zuzeneko ikuspegian."
+        }
+      },
+      "domain_entity_filters": {
+        "title": "Zer birtransmititzen den (2/4 urratsa)",
+        "description": "Utzi Soilik atala hutsik dena birtransmititzeko. Inoiz ez atalak lehentasuna du Soilik atalaren gainean. Entitate-zerrendetan, * ikurrak edozein testu adierazten du: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Soilik",
+            "description": "Birtransmititu hemen zerrendatutakoa soilik. Hutsik: dena.",
+            "data": {
+              "include_domains": "Domeinuak",
+              "include_labels": "Etiketak",
+              "include_areas": "Eremuak",
+              "include_entities": "Entitateak eta ereduak"
+            },
+            "data_description": {
+              "include_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "include_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
+              "include_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
+              "include_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Inoiz ez",
+            "description": "Ez birtransmititu inoiz hemen zerrendatutakoa, nahiz eta Soilik atalean zerrendatuta egon.",
+            "data": {
+              "exclude_domains": "Domeinuak",
+              "exclude_labels": "Etiketak",
+              "exclude_areas": "Eremuak",
+              "exclude_entities": "Entitateak eta ereduak"
+            },
+            "data_description": {
+              "exclude_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "exclude_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
+              "exclude_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
+              "exclude_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
+            }
+          }
+        }
+      },
+      "general_filters": {
+        "title": "Iragazkiak (3/4 urratsa)",
+        "description": "Gehitu iragazki berri bat `Entitate-IDa` eta iragazki-atributu bat edo gehiago adierazita, eta sakatu `Bidali`. Kendu lehendik dauden iragazkiak `Iragazkiak` atalean desmarkatuta.\n\nUtzi `Entitate-IDa` hutsik eta sakatu `Bidali` aldaketa gehiagorik ez egiteko.",
+        "data": {
+          "filter": "Iragazkiak",
+          "entity_id": "Entitate-IDa",
+          "unit_of_measurement": "Neurri-unitatea",
+          "above": "Honen gainetik",
+          "below": "Honen azpitik"
+        },
+        "data_description": {
+          "filter": "Desmarkatu iragazki bat kentzeko.",
+          "entity_id": "Iragazki berria aplikatzen zaion entitatea; * onartzen da, sensor.*_temperature adibidean bezala.",
+          "unit_of_measurement": "Aplikatu iragazki berria unitate hau duten egoerei soilik.",
+          "above": "Baztertu balio honen gaineko egoerak.",
+          "below": "Baztertu balio honen azpiko egoerak."
+        }
+      },
+      "events": {
+        "title": "Harpidetutako gertaerak (4/4 urratsa)",
+        "description": "Gehitu harpidetutako gertaera berri bat haren izena `Gehitu gertaera berria` eremuan idatzita, eta sakatu `Bidali`. Kendu lehendik dauden gertaerak `Gertaerak` atalean desmarkatuta.\n\nUtzi `Gehitu gertaera berria` hutsik eta sakatu `Bidali` aldaketa gehiagorik ez egiteko.",
+        "data": {
+          "subscribe_events": "Gertaerak",
+          "add_new_event": "Gehitu gertaera berria"
+        },
+        "data_description": {
+          "subscribe_events": "Desmarkatu gertaera bat hura birtransmititzeari uzteko.",
+          "add_new_event": "Instantzia honetan ere sortu beharreko urruneko instantziaren gertaera mota."
+        }
+      }
+    },
+    "error": {
+      "invalid_entity": "Entitate bakoitzak entitate-ID bat izan behar du, adibidez sensor.temperature, edo eredu bat, adibidez sensor.*_battery."
+    },
+    "abort": {
+      "not_supported": "Urruneko nodo batek ez du konfigurazio-aukerarik onartzen",
+      "not_loaded": "Urruneko instantziak kargatuta egon behar du konfiguratu ahal izateko: gaitu edo konpondu haren konexioa lehenik"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Konexioa",
+        "state": {
+          "initializing": "Hasieratzen",
+          "disconnected": "Deskonektatuta",
+          "connecting": "Konektatzen",
+          "connected": "Konektatuta",
+          "reconnecting": "Berriro konektatzen",
+          "auth_invalid": "Sarbide-token baliogabea",
+          "auth_required": "Autentifikazioa behar da"
+        }
+      },
+      "data_received": {
+        "name": "Jasotako datuak"
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Konfiguratu urruneko nodo gisa",
+        "main": "Gehitu urruneko nodo bat"
+      }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nKonponketa hau {remote} instantziari dagokio. Konpondu bertan: [Ezarpenak → Konponketak]({url})."
+    },
+    "remote_fixable_issue": {
+      "title": "{remote}: {title}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nBidali sakatuta, konponketa hau {remote} instantzian exekutatzen da. Berrabiarazte bat bada, {remote} instantzia orain berrabiarazten da."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Ez da hemendik konpondu: konponketak erantzunak eskatzen ditu, sarbide-tokena ez da administratzaile batena, edo {remote} instantziak ez du erantzun. Konpondu bertan: [Ezarpenak → Konponketak]({url})."
+        }
+      }
+    }
+  }
+}
