@@ -17,6 +17,7 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - **Fewer camera images on a metered link.** "Seconds between camera images" in the options (or `camera_interval` in YAML): each camera asks the remote for one image at most that often, and the last image is shown again in between.
 - **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The documentation explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
 - **Documentation with diagrams**: [how it works](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md), [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md) and [choosing what is relayed](https://github.com/custom-components/remote_homeassistant/blob/master/docs/filtering.md), next to the troubleshooting guide. The README is now a short overview.
+- The forms, the connection sensor and the repairs are now also in Basque and Turkish.
 
 ### Fixes
 
@@ -55,6 +56,7 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 ### Thanks
 
 - @olliemaller for leaving local entities alone (#438), and @mdeweerd for reporting it (#435).
+- @jokinzengotita for the Basque translation (#451) and @aktastarik for the Turkish translation (#452).
 
 ## 4.7.1 - Certificate check and a size limit on camera images
 
