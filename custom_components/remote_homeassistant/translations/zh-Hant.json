@@ -1,0 +1,221 @@
+{
+  "config": {
+    "flow_title": "遠端：{name}",
+    "step": {
+      "user": {
+        "title": "選擇安裝類型",
+        "description": "遠端節點是用來收集狀態的 Home Assistant 執行個體"
+      },
+      "connection_details": {
+        "title": "連線詳細資料",
+        "data": {
+          "host": "主機",
+          "port": "連接埠",
+          "secure": "安全連線",
+          "verify_ssl": "驗證 SSL",
+          "access_token": "存取權杖",
+          "max_message_size": "訊息大小上限"
+        },
+        "data_description": {
+          "host": "遠端執行個體的主機名稱或 IP 位址，不含 http:// 也不含路徑。",
+          "port": "遠端執行個體的連接埠：預設為 8123，位於反向代理或通道後方時為 443。",
+          "secure": "使用 https 與 wss。透過反向代理或通道連線遠端時請開啟。",
+          "verify_ssl": "檢查遠端的憑證。僅在使用自簽憑證時才關閉。",
+          "access_token": "在遠端執行個體上建立的長期存取權杖（使用者個人資料 → 安全性）。",
+          "max_message_size": "接受遠端傳來的最大訊息大小（位元組）。若規模較大的遠端在連線後立即中斷，請調高此值。"
+        }
+      },
+      "reauth_confirm": {
+        "title": "{name} 的新存取權杖",
+        "description": "{name} 拒絕了此連結的存取權杖。請在該執行個體上建立長期存取權杖（使用者個人資料 → 安全性），並貼到這裡。其他項目不會變動，實體與選項都會保留。",
+        "data": {
+          "access_token": "存取權杖"
+        },
+        "data_description": {
+          "access_token": "在遠端執行個體上建立的長期存取權杖（使用者個人資料 → 安全性）。"
+        }
+      },
+      "reconfigure": {
+        "title": "連線至 {name}",
+        "description": "變更此執行個體連線至 {name} 的方式。對象必須是同一個 Home Assistant，實體與選項都會保留。",
+        "data": {
+          "host": "主機",
+          "port": "連接埠",
+          "secure": "安全連線",
+          "verify_ssl": "驗證 SSL",
+          "access_token": "存取權杖",
+          "max_message_size": "訊息大小上限"
+        },
+        "data_description": {
+          "host": "遠端執行個體的主機名稱或 IP 位址，不含 http:// 也不含路徑。",
+          "port": "遠端執行個體的連接埠：預設為 8123，位於反向代理或通道後方時為 443。",
+          "secure": "使用 https 與 wss。透過反向代理或通道連線遠端時請開啟。",
+          "verify_ssl": "檢查遠端的憑證。僅在使用自簽憑證時才關閉。",
+          "access_token": "在遠端執行個體上建立的長期存取權杖（使用者個人資料 → 安全性）。留空則維持目前的權杖。",
+          "max_message_size": "接受遠端傳來的最大訊息大小（位元組）。若規模較大的遠端在連線後立即中斷，請調高此值。"
+        }
+      }
+    },
+    "error": {
+      "api_problem": "伺服器回應異常",
+      "cannot_connect": "無法連線至伺服器",
+      "invalid_auth": "憑證無效",
+      "unsupported_version": "不支援的版本。版本至少需為 0.111。",
+      "unknown": "發生未知錯誤",
+      "missing_endpoint": "此主機尚未載入 Remote Home-Assistant：請先在該主機上安裝，再將它新增為遠端節點（新增整合 → Remote Home-Assistant → 設定為遠端節點）。",
+      "wrong_instance": "此位址上回應的是另一個 Home Assistant。若要轉送不同的執行個體，請將它新增為新的遠端。"
+    },
+    "abort": {
+      "already_configured": "已設定過",
+      "reauth_successful": "新的存取權杖可用，連結正在重新連線。",
+      "reconfigure_successful": "已儲存，連結正在重新連線。",
+      "configured_in_yaml": "此遠端來自 configuration.yaml：請在該檔案中修改，然後重新啟動 Home Assistant 或呼叫 remote_homeassistant.reload 動作。",
+      "not_supported": "遠端節點沒有可設定的項目。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "基本選項（步驟 1/4）",
+        "data": {
+          "entity_prefix": "實體前綴（選填）",
+          "entity_friendly_name_prefix": "實體名稱前綴（選填）",
+          "load_components": "載入元件（若尚未載入）",
+          "service_prefix": "服務前綴",
+          "services": "遠端服務",
+          "camera_interval": "攝影機影像間隔秒數"
+        },
+        "data_description": {
+          "entity_prefix": "加在由此遠端轉送的實體 ID 前面，例如 garage_。",
+          "entity_friendly_name_prefix": "加在被轉送實體的名稱前面。",
+          "load_components": "要在此執行個體上載入的整合，讓被轉送的實體可以使用其動作。",
+          "service_prefix": "加在此處可用的遠端動作前面。",
+          "services": "要在此執行個體上開放使用的遠端動作。",
+          "camera_interval": "向遠端要求攝影機影像的最短間隔秒數，在此之前會重複顯示最後一張影像。可在計量付費的連線（4G）上節省流量。留空：即時檢視時每秒最多一張影像。"
+        }
+      },
+      "domain_entity_filters": {
+        "title": "轉送內容（步驟 2/4）",
+        "description": "「僅限」留空表示轉送全部。「排除」的優先順序高於「僅限」。在實體清單中，* 代表任意文字，例如 sensor.*_battery。",
+        "sections": {
+          "include": {
+            "name": "僅限",
+            "description": "只轉送此處列出的項目。留空：全部轉送。",
+            "data": {
+              "include_domains": "網域",
+              "include_labels": "標籤",
+              "include_areas": "區域",
+              "include_entities": "實體與比對模式"
+            },
+            "data_description": {
+              "include_domains": "這些網域的所有實體，例如 light 或 sensor。",
+              "include_labels": "遠端的標籤，設定在實體或其裝置上。",
+              "include_areas": "遠端的區域：優先採用實體的區域，否則採用其裝置的區域。",
+              "include_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
+            }
+          },
+          "exclude": {
+            "name": "排除",
+            "description": "絕不轉送此處列出的項目，即使「僅限」中也有列出。",
+            "data": {
+              "exclude_domains": "網域",
+              "exclude_labels": "標籤",
+              "exclude_areas": "區域",
+              "exclude_entities": "實體與比對模式"
+            },
+            "data_description": {
+              "exclude_domains": "這些網域的所有實體，例如 light 或 sensor。",
+              "exclude_labels": "遠端的標籤，設定在實體或其裝置上。",
+              "exclude_areas": "遠端的區域：優先採用實體的區域，否則採用其裝置的區域。",
+              "exclude_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
+            }
+          }
+        }
+      },
+      "general_filters": {
+        "title": "篩選器（步驟 3/4）",
+        "description": "指定「實體 ID」與一個或多個篩選屬性，然後按下「提交」即可新增篩選器。要移除現有的篩選器，請在「篩選器」中取消勾選。\n\n「實體 ID」留空並按下「提交」則不會再做任何變更。",
+        "data": {
+          "filter": "篩選器",
+          "entity_id": "實體 ID",
+          "unit_of_measurement": "測量單位",
+          "above": "高於",
+          "below": "低於"
+        },
+        "data_description": {
+          "filter": "取消勾選即可移除篩選器。",
+          "entity_id": "新篩選器套用的實體；可使用 *，例如 sensor.*_temperature。",
+          "unit_of_measurement": "僅對使用此單位的狀態套用新篩選器。",
+          "above": "忽略高於此值的狀態。",
+          "below": "忽略低於此值的狀態。"
+        }
+      },
+      "events": {
+        "title": "訂閱的事件（步驟 4/4）",
+        "description": "在「新增事件」中輸入事件名稱並按下「提交」，即可新增訂閱的事件。要移除現有的事件，請在「事件」中取消勾選。\n\n「新增事件」留空並按下「提交」則不會再做任何變更。",
+        "data": {
+          "subscribe_events": "事件",
+          "add_new_event": "新增事件"
+        },
+        "data_description": {
+          "subscribe_events": "取消勾選即可停止轉送該事件。",
+          "add_new_event": "遠端的事件類型，也會在此執行個體上觸發。"
+        }
+      }
+    },
+    "error": {
+      "invalid_entity": "每個實體都必須是實體 ID（例如 sensor.temperature）或比對模式（例如 sensor.*_battery）。"
+    },
+    "abort": {
+      "not_supported": "遠端節點不支援任何設定選項",
+      "not_loaded": "遠端必須已載入才能設定：請先啟用它，或修復其連線"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "連線",
+        "state": {
+          "initializing": "初始化中",
+          "disconnected": "已中斷連線",
+          "connecting": "連線中",
+          "connected": "已連線",
+          "reconnecting": "重新連線中",
+          "auth_invalid": "存取權杖無效",
+          "auth_required": "需要驗證"
+        }
+      },
+      "data_received": {
+        "name": "已接收資料"
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "設定為遠端節點",
+        "main": "新增遠端節點"
+      }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}：{title}",
+      "description": "{description}\n\n此修復項目位於 {remote}。請在該處修復：[設定 → 修復]({url})。"
+    },
+    "remote_fixable_issue": {
+      "title": "{remote}：{title}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}：{title}",
+            "description": "{description}\n\n按下提交會在 {remote} 上執行此修復。若為重新啟動，{remote} 會立即重新啟動。"
+          }
+        },
+        "abort": {
+          "fix_on_remote": "無法從此處修復：該修復項目需要填寫回答、存取權杖不屬於管理員，或 {remote} 沒有回應。請在該處修復：[設定 → 修復]({url})。"
+        }
+      }
+    }
+  }
+}
