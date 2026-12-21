@@ -1,4 +1,6 @@
 pytest-homeassistant==2026.12.2
+# habluetooth 10 removed recover_adapter, which the Home Assistant test fixtures still patch.
+habluetooth==9.0.0
 pytest-cov==7.1.0
 pytest-timeout==2.4.0
 # Camera platform: imported by Home Assistant's camera component, present in every Home Assistant install.
