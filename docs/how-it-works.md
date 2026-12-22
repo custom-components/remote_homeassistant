@@ -112,7 +112,7 @@ sequenceDiagram
   M-->>A: switch.garage_pump is on
 ```
 
-The main instance does not run the action itself: it watches the actions called on it, and sends to the remote those that target its entities. That is why the action (`switch.turn_on` here) must exist on the main instance: when the remote has a domain the main instance lacks, list it under [Load component](configuration.md#missing-components). Actions that target no entity go through a [proxy action](configuration.md#proxy-actions).
+The main instance does not run the action itself: it watches the actions called on it, and sends to the remote those that target its entities. That is why the action (`switch.turn_on` here) must exist on the main instance: when the remote has a domain the main instance lacks, list it under [Load component](configuration.md#missing-components). Only the entities cross the link: an area, device, label or floor targeted in the same action is one of the main instance, and is left out. `recorder` actions stay on the main instance: purging its history does not touch the remote's. Actions that target no entity go through a [proxy action](configuration.md#proxy-actions).
 
 ## When the link drops
 

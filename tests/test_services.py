@@ -119,3 +119,29 @@ async def test_proxy_service_during_an_outage_fails_at_once(hass, remote, config
     async with asyncio.timeout(2):  # not after SERVICE_CALL_LIMIT
         with pytest.raises(HomeAssistantError, match="not connected"):
             await hass.services.async_call("script", "garage_restart_pump", {}, blocking=True)
+
+
+async def test_only_the_entities_of_an_action_reach_the_remote(hass, remote, config_entry):
+    """An area of this instance can have the ID of another one on the remote."""
+    await _connected(hass, remote, config_entry)
+    async_mock_service(hass, "light", "turn_off")
+    target = {"entity_id": "light.garage_desk", "area_id": ["salon"], "device_id": "d", "label_id": "l", "floor_id": "f"}
+
+    await hass.services.async_call("light", "turn_off", {"transition": 2}, target=target, blocking=True)
+    await wait_for(lambda: remote.service_calls)
+
+    assert remote.service_calls[0]["service_data"] == {"entity_id": ["light.desk"], "transition": 2}
+
+
+async def test_purging_the_local_history_leaves_the_remote_one(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry)
+    async_mock_service(hass, "recorder", "purge_entities")
+    async_mock_service(hass, "light", "turn_on")
+
+    await hass.services.async_call(
+        "recorder", "purge_entities", {"entity_id": ["light.garage_desk"], "domains": ["sensor"]}, blocking=True
+    )
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.garage_desk"}, blocking=True)
+    await wait_for(lambda: remote.service_calls)
+
+    assert [call["domain"] for call in remote.service_calls] == ["light"]

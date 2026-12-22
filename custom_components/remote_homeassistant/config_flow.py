@@ -116,10 +116,10 @@ FILTER_SECTIONS = {
 
 
 def _filter_str(index: int, filter_conf: Mapping[str, str | float]) -> str:
-    entity_id = filter_conf[CONF_ENTITY_ID]
-    unit = filter_conf[CONF_UNIT_OF_MEASUREMENT]
-    above = filter_conf[CONF_ABOVE]
-    below = filter_conf[CONF_BELOW]
+    entity_id = filter_conf.get(CONF_ENTITY_ID)  # YAML filters only hold the keys the user wrote
+    unit = filter_conf.get(CONF_UNIT_OF_MEASUREMENT)
+    above = filter_conf.get(CONF_ABOVE)
+    below = filter_conf.get(CONF_BELOW)
     return f"{index + 1}. {entity_id}, unit: {unit}, above: {above}, below: {below}"
 
 

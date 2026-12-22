@@ -139,6 +139,19 @@ async def test_add_a_filter_to_options_saved_before(hass, remote, config_entry):
     assert len(config_entry.runtime_data._filter) == 1
 
 
+async def test_a_yaml_filter_without_every_key_opens(hass, remote, config_entry):
+    """YAML keeps only the keys the user wrote."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, "filter": [{"entity_id": "sensor.*", "below": 3.0}, {"above": 9.0}]}
+    )
+    await _connected(hass, remote, config_entry)
+    result = await _to_step(hass, config_entry, "general_filters")
+    assert result["data_schema"]({})["filter"] == [
+        "1. sensor.*, unit: None, above: None, below: 3.0", "2. None, unit: None, above: 9.0, below: None"
+    ]
+
+
 async def test_add_an_event_to_relay(hass, remote, config_entry):
     await _connected(hass, remote, config_entry)
 

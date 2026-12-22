@@ -35,6 +35,10 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - With no entity prefix, a remote entity no longer takes over a local entity with the same ID: the local one keeps its state, and the log names the ID once (#435). An entity removed on the remote no longer removes the local one either.
 - A new entity on the remote, under a device, label or area that a Never filter leaves out, was relayed for a moment and left an entry in the entity registry (#424). It now waits for its labels and area to be read, about 2 seconds, and is never relayed.
 - **Cameras show again for remotes added from Discovered.** Since 4.7.1 their images were refused, with `is larger than the maximum message size of 0 bytes` in the log: those remotes saved a maximum message size of 0, which means no limit for the link. Images are now read up to 16 MB in that case. Nothing to change in the settings.
+- An entity prefix with capitals (`Garage_`) left the entities `unavailable` when the remote answered after Home Assistant had started, with `a local entity has that ID` in the log (4.8rc1 to 4.8rc3).
+- **An action on a relayed entity only reaches that entity.** An area, device, label or floor targeted in the same action was sent too: a remote with an area of the same ID ran the action on all of it. `recorder` actions, such as purging the history of a relayed entity, are no longer sent to the remote.
+- The remote can only fire on the main instance the events listed under Subscribed events.
+- The options of a remote set up in YAML open again when one of its filters leaves out a key, such as the unit.
 
 ### Check before updating
 
