@@ -362,3 +362,32 @@ async def test_local_entity_with_the_same_id_is_left_alone(hass, remote, config_
     await remote.set_state("switch.fan", "on")
     await wait_for(lambda: state_of(hass, "switch.fan") == "on")
     assert state_of(hass, "input_boolean.test") == "on"
+
+
+async def test_prefix_with_capitals_after_a_restart(hass, remote, config_entry):
+    """The remote answers once Home Assistant has started: the registry already wrote its restored states."""
+    er.async_get(hass).async_get_or_create(
+        "light", DOMAIN, f"{UNIQUE_PREFIX}_light.Garage_desk", suggested_object_id="garage_desk"
+    )
+    hass.states.async_set("light.garage_desk", "unavailable", {"restored": True})
+    remote.states["light.desk"] = {"state": "on", "attributes": {}}
+    _entry_with_options(config_entry, hass, entity_prefix="Garage_")
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "light.garage_desk") == "on")
+
+
+@pytest.mark.parametrize(("subscribed", "expected"), [("doorbell", ["doorbell"]), ("*", ["call_service", "doorbell"])])
+async def test_the_remote_only_fires_the_events_asked_for(hass, remote, config_entry, subscribed, expected):
+    """A fake call_service would otherwise reach the other remotes."""
+    _entry_with_options(config_entry, hass, subscribe_events=[subscribed])
+    await setup_entry(hass, config_entry)
+    fired = []
+    for event_type in ("call_service", "doorbell"):
+        hass.bus.async_listen(event_type, lambda event: fired.append(event.event_type))
+    await wait_for(lambda: any(subscribed in subscriptions for subscriptions in remote._subscriptions.values()))
+    subscription = next(iter(remote._subscriptions.values()))[subscribed]
+    for event_type in ("call_service", "doorbell"):
+        await remote.send_raw({"id": subscription, "type": "event", "event": {
+            "event_type": event_type, "data": {"service_data": {}}, "context": {"id": "c1"}}})
+    await wait_for(lambda: "doorbell" in fired)
+    assert fired == expected

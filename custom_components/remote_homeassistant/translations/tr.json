@@ -1,0 +1,221 @@
+{
+  "config": {
+    "flow_title": "Uzak: {name}",
+    "step": {
+      "user": {
+        "title": "Kurulum türünü seçin",
+        "description": "Uzak düğüm, durum bilgilerinin toplandığı Home Assistant örneğidir"
+      },
+      "connection_details": {
+        "title": "Bağlantı bilgileri",
+        "data": {
+          "host": "Sunucu",
+          "port": "Bağlantı noktası",
+          "secure": "Güvenli bağlantı",
+          "verify_ssl": "SSL doğrula",
+          "access_token": "Erişim belirteci",
+          "max_message_size": "Azami mesaj boyutu"
+        },
+        "data_description": {
+          "host": "Uzak örneğin ana bilgisayar adı veya IP adresi (http:// ve yol olmadan).",
+          "port": "Uzak örneğin bağlantı noktası: varsayılan olarak 8123, ters vekil sunucu veya tünel arkasında 443.",
+          "secure": "https ve wss kullanın. Uzak örneğe ters vekil sunucu veya tünel üzerinden erişiliyorsa etkinleştirin.",
+          "verify_ssl": "Uzak örneğin sertifikasını doğrulayın. Yalnızca kendinden imzalı sertifikalar için devre dışı bırakın.",
+          "access_token": "Uzak örnekte oluşturulan uzun ömürlü erişim belirteci (kullanıcı profili → Güvenlik).",
+          "max_message_size": "Uzak örnekten kabul edilen en büyük mesaj boyutu (bayt). Büyük bir uzak örnek bağlandıktan hemen sonra kopuyorsa bu değeri artırın."
+        }
+      },
+      "reauth_confirm": {
+        "title": "{name} için yeni erişim belirteci",
+        "description": "{name} bu bağlantının erişim belirtecini reddediyor. İlgili örnekte uzun ömürlü bir erişim belirteci oluşturup (kullanıcı profili → Güvenlik) buraya yapıştırın. Başka hiçbir şey değişmez; varlıklar ve seçenekler korunur.",
+        "data": {
+          "access_token": "Erişim belirteci"
+        },
+        "data_description": {
+          "access_token": "Uzak örnekte oluşturulan uzun ömürlü erişim belirteci (kullanıcı profili → Güvenlik)."
+        }
+      },
+      "reconfigure": {
+        "title": "{name} bağlantısı",
+        "description": "Bu örneğin {name} ile nasıl bağlantı kuracağını değiştirin. Aynı Home Assistant örneği olmalıdır; varlıklar ve seçenekler korunur.",
+        "data": {
+          "host": "Sunucu",
+          "port": "Bağlantı noktası",
+          "secure": "Güvenli bağlantı",
+          "verify_ssl": "SSL doğrula",
+          "access_token": "Erişim belirteci",
+          "max_message_size": "Azami mesaj boyutu"
+        },
+        "data_description": {
+          "host": "Uzak örneğin ana bilgisayar adı veya IP adresi (http:// ve yol olmadan).",
+          "port": "Uzak örneğin bağlantı noktası: varsayılan olarak 8123, ters vekil sunucu veya tünel arkasında 443.",
+          "secure": "https ve wss kullanın. Uzak örneğe ters vekil sunucu veya tünel üzerinden erişiliyorsa etkinleştirin.",
+          "verify_ssl": "Uzak örneğin sertifikasını doğrulayın. Yalnızca kendinden imzalı sertifikalar için devre dışı bırakın.",
+          "access_token": "Uzak örnekte oluşturulan uzun ömürlü erişim belirteci (kullanıcı profili → Güvenlik). Mevcut belirteci korumak için boş bırakın.",
+          "max_message_size": "Uzak örnekten kabul edilen en büyük mesaj boyutu (bayt). Büyük bir uzak örnek bağlandıktan hemen sonra kopuyorsa bu değeri artırın."
+        }
+      }
+    },
+    "error": {
+      "api_problem": "Sunucudan geçersiz yanıt alındı",
+      "cannot_connect": "Sunucuya bağlanılamadı",
+      "invalid_auth": "Geçersiz kimlik bilgileri",
+      "unsupported_version": "Desteklenmeyen sürüm. En az 0.111 sürümü gereklidir.",
+      "unknown": "Bilinmeyen bir hata oluştu",
+      "missing_endpoint": "Remote Home-Assistant bu sunucuda yüklü değil: önce oraya kurun, ardından uzak düğüm olarak ekleyin (Entegrasyon ekle → Remote Home-Assistant → Uzak düğüm olarak kur).",
+      "wrong_instance": "Bu adreste farklı bir Home Assistant örneği yanıt veriyor. Başka bir örneği aktarmak için onu yeni bir uzak bağlantı olarak ekleyin."
+    },
+    "abort": {
+      "already_configured": "Zaten yapılandırılmış",
+      "reauth_successful": "Yeni erişim belirteci doğrulandı. Bağlantı yeniden kuruluyor.",
+      "reconfigure_successful": "Kaydedildi. Bağlantı yeniden kuruluyor.",
+      "configured_in_yaml": "Bu uzak bağlantı configuration.yaml dosyasından yükleniyor: değişikliği orada yapın, ardından Home Assistant'ı yeniden başlatın veya remote_homeassistant.reload eylemini çağırın.",
+      "not_supported": "Uzak düğüm için yapılandırılacak bir seçenek yoktur."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Temel Seçenekler (adım 1/4)",
+        "data": {
+          "entity_prefix": "Varlık ön eki (isteğe bağlı)",
+          "entity_friendly_name_prefix": "Varlık adı ön eki (isteğe bağlı)",
+          "load_components": "Bileşeni yükle (yüklü değilse)",
+          "service_prefix": "Hizmet ön eki",
+          "services": "Uzak Hizmetler",
+          "camera_interval": "Kamera görüntüleri arasındaki süre (saniye)"
+        },
+        "data_description": {
+          "entity_prefix": "Bu uzak örnekten aktarılan varlık kimliklerinin başına eklenir (örneğin garage_).",
+          "entity_friendly_name_prefix": "Aktarılan varlıkların adlarının başına eklenir.",
+          "load_components": "Aktarılan varlıkların eylemlerinin burada da kullanılabilmesi için bu örnekte yüklenecek entegrasyonlar.",
+          "service_prefix": "Burada kullanıma sunulan uzak eylemlerin başına eklenir.",
+          "services": "Bu örnekte kullanıma sunulacak uzak eylemler.",
+          "camera_interval": "Uzak örnekten istenen iki kamera görüntüsü arasındaki en az saniye; bu süre boyunca son görüntü tekrar gösterilir. Kotalı bağlantılarda (4G) veri tasarrufu sağlar. Boş bırakılırsa canlı görünümde saniyede en fazla bir görüntü alınır."
+        }
+      },
+      "domain_entity_filters": {
+        "title": "Neler aktarılacak (adım 2/4)",
+        "description": "Her şeyi aktarmak için Yalnızca bölümünü boş bırakın. Asla kuralı Yalnızca kuralına göre önceliklidir. Varlık listelerinde * herhangi bir metni temsil eder: sensor.*_battery.",
+        "sections": {
+          "include": {
+            "name": "Yalnızca",
+            "description": "Yalnızca burada listelenenleri aktar. Boşsa her şey aktarılır.",
+            "data": {
+              "include_domains": "Etki alanları",
+              "include_labels": "Etiketler",
+              "include_areas": "Alanlar",
+              "include_entities": "Varlıklar ve kalıplar"
+            },
+            "data_description": {
+              "include_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "include_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
+              "include_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
+              "include_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
+            }
+          },
+          "exclude": {
+            "name": "Asla",
+            "description": "Yalnızca bölümünde yer alsa bile burada listelenenleri hiçbir zaman aktarma.",
+            "data": {
+              "exclude_domains": "Etki alanları",
+              "exclude_labels": "Etiketler",
+              "exclude_areas": "Alanlar",
+              "exclude_entities": "Varlıklar ve kalıplar"
+            },
+            "data_description": {
+              "exclude_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "exclude_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
+              "exclude_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
+              "exclude_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
+            }
+          }
+        }
+      },
+      "general_filters": {
+        "title": "Filtreler (adım 3/4)",
+        "description": "Yeni bir filtre eklemek için `Varlık kimliği` ile bir veya daha fazla filtre özniteliğini belirtip `Gönder` düğmesine basın. Mevcut filtreleri kaldırmak için `Filtreler` listesindeki işaretlerini kaldırın.\n\nBaşka değişiklik yapmamak için `Varlık kimliği` alanını boş bırakıp `Gönder` düğmesine basın.",
+        "data": {
+          "filter": "Filtreler",
+          "entity_id": "Varlık kimliği",
+          "unit_of_measurement": "Ölçü birimi",
+          "above": "Üzerinde",
+          "below": "Altında"
+        },
+        "data_description": {
+          "filter": "Kaldırmak için filtrenin işaretini kaldırın.",
+          "entity_id": "Yeni filtrenin uygulanacağı varlık; sensor.*_temperature örneğindeki gibi * kullanılabilir.",
+          "unit_of_measurement": "Yeni filtreyi yalnızca bu birime sahip durumlara uygula.",
+          "above": "Bu değerin üzerindeki durumları yoksay.",
+          "below": "Bu değerin altındaki durumları yoksay."
+        }
+      },
+      "events": {
+        "title": "Abone olunan olaylar (adım 4/4)",
+        "description": "Abone olunacak yeni bir olay eklemek için adını `Yeni olay ekle` alanına yazıp `Gönder` düğmesine basın. Mevcut olayları kaldırmak için `Olaylar` listesindeki işaretlerini kaldırın.\n\nBaşka değişiklik yapmamak için `Yeni olay ekle` alanını boş bırakıp `Gönder` düğmesine basın.",
+        "data": {
+          "subscribe_events": "Olaylar",
+          "add_new_event": "Yeni olay ekle"
+        },
+        "data_description": {
+          "subscribe_events": "Aktarımını durdurmak için olayın işaretini kaldırın.",
+          "add_new_event": "Uzak örnekte gerçekleştiğinde bu örnekte de tetiklenecek olay türü."
+        }
+      }
+    },
+    "error": {
+      "invalid_entity": "Her varlık, sensor.temperature gibi bir varlık kimliği veya sensor.*_battery gibi bir kalıp olmalıdır."
+    },
+    "abort": {
+      "not_supported": "Uzak düğüm için yapılandırma seçenekleri desteklenmiyor",
+      "not_loaded": "Yapılandırma için uzak bağlantının yüklü olması gerekir: önce etkinleştirin veya bağlantısını düzeltin"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Bağlantı",
+        "state": {
+          "initializing": "Başlatılıyor",
+          "disconnected": "Bağlantı kesildi",
+          "connecting": "Bağlanıyor",
+          "connected": "Bağlı",
+          "reconnecting": "Yeniden bağlanıyor",
+          "auth_invalid": "Geçersiz erişim belirteci",
+          "auth_required": "Kimlik doğrulama gerekli"
+        }
+      },
+      "data_received": {
+        "name": "Alınan veri"
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "Uzak düğüm olarak kur",
+        "main": "Uzak düğüm ekle"
+      }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}: {title}",
+      "description": "{description}\n\nBu onarım {remote} üzerinde yer alıyor. Oradan düzeltin: [Ayarlar → Onarımlar]({url})."
+    },
+    "remote_fixable_issue": {
+      "title": "{remote}: {title}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}: {title}",
+            "description": "{description}\n\nGönder seçeneği bu onarımı {remote} üzerinde çalıştırır. Yeniden başlatma gerekiyorsa {remote} hemen yeniden başlatılır."
+          }
+        },
+        "abort": {
+          "fix_on_remote": "Buradan düzeltilemedi: onarım ek yanıt gerektiriyor, erişim belirteci yönetici yetkisine sahip değil veya {remote} yanıt vermedi. Oradan düzeltin: [Ayarlar → Onarımlar]({url})."
+        }
+      }
+    }
+  }
+}

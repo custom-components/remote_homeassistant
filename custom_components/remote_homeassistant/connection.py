@@ -24,7 +24,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  CONF_ENTITY_ID, CONF_HOST, CONF_PORT,
                                  CONF_UNIT_OF_MEASUREMENT, CONF_VERIFY_SSL,
                                  EVENT_CALL_SERVICE, EVENT_HOMEASSISTANT_STOP,
-                                 EVENT_STATE_CHANGED, STATE_UNAVAILABLE)
+                                 EVENT_STATE_CHANGED, MATCH_ALL, STATE_UNAVAILABLE)
 from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.core import Context, EventOrigin, callback, split_entity_id, valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
@@ -80,6 +80,8 @@ class _AuthFailed(Exception):
     """The remote refuses the token: more attempts could get this instance banned by the remote."""
 
 INTERNALLY_USED_EVENTS = [EVENT_STATE_CHANGED]
+# Targets of this instance: the same ID on the remote is another area, device, label or floor.
+LOCAL_TARGETS = ("area_id", "device_id", "label_id", "floor_id")
 
 _IP_CANDIDATE = re.compile(r"(?<![^\W_])[0-9A-Fa-f:.]{3,}(?![^\W_])")  # not inside a word ("routines::certificate"), but after "_": host_10.0.0.1
 _URL_HOST = re.compile(r"(?<=://)[\w.-]+")  # aiohttp follows redirects: the URL in an error can be another name
@@ -346,7 +348,7 @@ class RemoteConnection:
     @callback
     def _is_local_entity(self, entity_id):
         """Return whether an entity of this instance, not a relayed one, has this ID."""
-        entry = er.async_get(self._hass).async_get(entity_id)
+        entry = er.async_get(self._hass).async_get(entity_id.lower())  # a prefix can hold capitals, the registry has none
         if entry is not None:
             return entry.platform != DOMAIN
         # a state this link wrote stays relayed, even once its registry entry is renamed or deleted
@@ -714,6 +716,9 @@ class RemoteConnection:
         if not service_data:
             return
 
+        if event_data["domain"] == "recorder":
+            return  # purging the history kept here must not purge the remote's
+
         entity_ids = service_data.get("entity_id", None)
 
         if not entity_ids:
@@ -740,6 +745,8 @@ class RemoteConnection:
 
         event_data = copy.deepcopy(event_data)
         event_data["service_data"]["entity_id"] = list(entity_ids)
+        for target in LOCAL_TARGETS:
+            event_data["service_data"].pop(target, None)
 
         # Remove service_call_id parameter - websocket API
         # doesn't accept that one
@@ -894,6 +901,8 @@ class RemoteConnection:
         if message["type"] != "event":
             return
         event = message["event"]
+        if self._subscribe_events.isdisjoint((event["event_type"], MATCH_ALL)):
+            return  # not asked for: a remote must not fire what it wants here, a call_service for one
         if event["event_type"] == EVENT_STATE_CHANGED:
             data = event["data"]
             if not data["new_state"]:
