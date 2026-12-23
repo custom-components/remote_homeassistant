@@ -9,8 +9,8 @@
       "connection_details": {
         "title": "連線詳細資料",
         "data": {
-          "host": "主機",
-          "port": "連接埠",
+          "host": "主機端",
+          "port": "通訊埠",
           "secure": "安全連線",
           "verify_ssl": "驗證 SSL",
           "access_token": "存取權杖",
@@ -18,7 +18,7 @@
         },
         "data_description": {
           "host": "遠端執行個體的主機名稱或 IP 位址，不含 http:// 也不含路徑。",
-          "port": "遠端執行個體的連接埠：預設為 8123，位於反向代理或通道後方時為 443。",
+          "port": "遠端執行個體的通訊埠：預設為 8123，位於反向代理或通道後方時為 443。",
           "secure": "使用 https 與 wss。透過反向代理或通道連線遠端時請開啟。",
           "verify_ssl": "檢查遠端的憑證。僅在使用自簽憑證時才關閉。",
           "access_token": "在遠端執行個體上建立的永久有效存取權杖（使用者個人設定 → 安全性）。",
@@ -39,8 +39,8 @@
         "title": "連線至 {name}",
         "description": "變更此執行個體連線至 {name} 的方式。對象必須是同一個 Home Assistant，實體與選項都會保留。",
         "data": {
-          "host": "主機",
-          "port": "連接埠",
+          "host": "主機端",
+          "port": "通訊埠",
           "secure": "安全連線",
           "verify_ssl": "驗證 SSL",
           "access_token": "存取權杖",
@@ -48,7 +48,7 @@
         },
         "data_description": {
           "host": "遠端執行個體的主機名稱或 IP 位址，不含 http:// 也不含路徑。",
-          "port": "遠端執行個體的連接埠：預設為 8123，位於反向代理或通道後方時為 443。",
+          "port": "遠端執行個體的通訊埠：預設為 8123，位於反向代理或通道後方時為 443。",
           "secure": "使用 https 與 wss。透過反向代理或通道連線遠端時請開啟。",
           "verify_ssl": "檢查遠端的憑證。僅在使用自簽憑證時才關閉。",
           "access_token": "在遠端執行個體上建立的永久有效存取權杖（使用者個人設定 → 安全性）。留空則維持目前的權杖。",
@@ -62,14 +62,14 @@
       "invalid_auth": "身份驗證無效",
       "unsupported_version": "不支援的版本。版本至少需為 0.111。",
       "unknown": "發生未知錯誤",
-      "missing_endpoint": "此主機尚未載入 Remote Home-Assistant：請先在該主機上安裝，再將它新增為遠端節點（增加整合 → Remote Home-Assistant → 設定為遠端節點）。",
+      "missing_endpoint": "此主機端尚未載入 Remote Home-Assistant：請先在該主機端上安裝，再將它新增為遠端節點（增加整合 → Remote Home-Assistant → 設定為遠端節點）。",
       "wrong_instance": "此位址上回應的是另一個 Home Assistant。若要轉送不同的執行個體，請將它新增為新的遠端。"
     },
     "abort": {
       "already_configured": "已設定過",
       "reauth_successful": "新的存取權杖可用，連結正在重新連線。",
       "reconfigure_successful": "已儲存，連結正在重新連線。",
-      "configured_in_yaml": "此遠端來自 configuration.yaml：請在該檔案中修改，然後重新啟動 Home Assistant 或呼叫 remote_homeassistant.reload 動作。",
+      "configured_in_yaml": "此遠端來自 configuration.yaml：請在該檔案中修改，然後重新啟動 Home Assistant 或呼叫 remote_homeassistant.reload 操作。",
       "not_supported": "遠端節點沒有可設定的項目。"
     }
   },
@@ -88,9 +88,9 @@
         "data_description": {
           "entity_prefix": "加在由此遠端轉送的實體 ID 前面，例如 garage_。",
           "entity_friendly_name_prefix": "加在被轉送實體的名稱前面。",
-          "load_components": "要在此執行個體上載入的整合，讓被轉送的實體可以使用其動作。",
-          "service_prefix": "加在此處可用的遠端動作前面。",
-          "services": "要在此執行個體上開放使用的遠端動作。",
+          "load_components": "要在此執行個體上載入的整合，讓被轉送的實體可以使用其操作。",
+          "service_prefix": "加在此處可用的遠端操作前面。",
+          "services": "要在此執行個體上開放使用的遠端操作。",
           "camera_interval": "向遠端要求攝影機影像的最短間隔秒數，在此之前會重複顯示最後一張影像。可在計量付費的連線（4G）上節省流量。留空：即時檢視時每秒最多一張影像。"
         }
       },
