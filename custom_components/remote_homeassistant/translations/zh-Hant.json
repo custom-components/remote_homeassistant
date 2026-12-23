@@ -21,18 +21,18 @@
           "port": "遠端執行個體的連接埠：預設為 8123，位於反向代理或通道後方時為 443。",
           "secure": "使用 https 與 wss。透過反向代理或通道連線遠端時請開啟。",
           "verify_ssl": "檢查遠端的憑證。僅在使用自簽憑證時才關閉。",
-          "access_token": "在遠端執行個體上建立的長期存取權杖（使用者個人資料 → 安全性）。",
+          "access_token": "在遠端執行個體上建立的永久有效存取權杖（使用者個人設定 → 安全性）。",
           "max_message_size": "接受遠端傳來的最大訊息大小（位元組）。若規模較大的遠端在連線後立即中斷，請調高此值。"
         }
       },
       "reauth_confirm": {
         "title": "{name} 的新存取權杖",
-        "description": "{name} 拒絕了此連結的存取權杖。請在該執行個體上建立長期存取權杖（使用者個人資料 → 安全性），並貼到這裡。其他項目不會變動，實體與選項都會保留。",
+        "description": "{name} 拒絕了此連結的存取權杖。請在該執行個體上建立永久有效存取權杖（使用者個人設定 → 安全性），並貼到這裡。其他項目不會變動，實體與選項都會保留。",
         "data": {
           "access_token": "存取權杖"
         },
         "data_description": {
-          "access_token": "在遠端執行個體上建立的長期存取權杖（使用者個人資料 → 安全性）。"
+          "access_token": "在遠端執行個體上建立的永久有效存取權杖（使用者個人設定 → 安全性）。"
         }
       },
       "reconfigure": {
@@ -51,7 +51,7 @@
           "port": "遠端執行個體的連接埠：預設為 8123，位於反向代理或通道後方時為 443。",
           "secure": "使用 https 與 wss。透過反向代理或通道連線遠端時請開啟。",
           "verify_ssl": "檢查遠端的憑證。僅在使用自簽憑證時才關閉。",
-          "access_token": "在遠端執行個體上建立的長期存取權杖（使用者個人資料 → 安全性）。留空則維持目前的權杖。",
+          "access_token": "在遠端執行個體上建立的永久有效存取權杖（使用者個人設定 → 安全性）。留空則維持目前的權杖。",
           "max_message_size": "接受遠端傳來的最大訊息大小（位元組）。若規模較大的遠端在連線後立即中斷，請調高此值。"
         }
       }
@@ -59,10 +59,10 @@
     "error": {
       "api_problem": "伺服器回應異常",
       "cannot_connect": "無法連線至伺服器",
-      "invalid_auth": "憑證無效",
+      "invalid_auth": "身份驗證無效",
       "unsupported_version": "不支援的版本。版本至少需為 0.111。",
       "unknown": "發生未知錯誤",
-      "missing_endpoint": "此主機尚未載入 Remote Home-Assistant：請先在該主機上安裝，再將它新增為遠端節點（新增整合 → Remote Home-Assistant → 設定為遠端節點）。",
+      "missing_endpoint": "此主機尚未載入 Remote Home-Assistant：請先在該主機上安裝，再將它新增為遠端節點（增加整合 → Remote Home-Assistant → 設定為遠端節點）。",
       "wrong_instance": "此位址上回應的是另一個 Home Assistant。若要轉送不同的執行個體，請將它新增為新的遠端。"
     },
     "abort": {
@@ -102,15 +102,15 @@
             "name": "僅限",
             "description": "只轉送此處列出的項目。留空：全部轉送。",
             "data": {
-              "include_domains": "網域",
-              "include_labels": "標籤",
-              "include_areas": "區域",
+              "include_domains": "實體類群",
+              "include_labels": "分類",
+              "include_areas": "分區",
               "include_entities": "實體與比對模式"
             },
             "data_description": {
-              "include_domains": "這些網域的所有實體，例如 light 或 sensor。",
-              "include_labels": "遠端的標籤，設定在實體或其裝置上。",
-              "include_areas": "遠端的區域：優先採用實體的區域，否則採用其裝置的區域。",
+              "include_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "include_labels": "遠端的分類，設定在實體或其裝置上。",
+              "include_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
               "include_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
             }
           },
@@ -118,15 +118,15 @@
             "name": "排除",
             "description": "絕不轉送此處列出的項目，即使「僅限」中也有列出。",
             "data": {
-              "exclude_domains": "網域",
-              "exclude_labels": "標籤",
-              "exclude_areas": "區域",
+              "exclude_domains": "實體類群",
+              "exclude_labels": "分類",
+              "exclude_areas": "分區",
               "exclude_entities": "實體與比對模式"
             },
             "data_description": {
-              "exclude_domains": "這些網域的所有實體，例如 light 或 sensor。",
-              "exclude_labels": "遠端的標籤，設定在實體或其裝置上。",
-              "exclude_areas": "遠端的區域：優先採用實體的區域，否則採用其裝置的區域。",
+              "exclude_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "exclude_labels": "遠端的分類，設定在實體或其裝置上。",
+              "exclude_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
               "exclude_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
             }
           }
@@ -134,7 +134,7 @@
       },
       "general_filters": {
         "title": "篩選器（步驟 3/4）",
-        "description": "指定「實體 ID」與一個或多個篩選屬性，然後按下「提交」即可新增篩選器。要移除現有的篩選器，請在「篩選器」中取消勾選。\n\n「實體 ID」留空並按下「提交」則不會再做任何變更。",
+        "description": "指定「實體 ID」與一個或多個篩選屬性，然後按下「傳送」即可新增篩選器。要移除現有的篩選器，請在「篩選器」中取消勾選。\n\n「實體 ID」留空並按下「傳送」則不會再做任何變更。",
         "data": {
           "filter": "篩選器",
           "entity_id": "實體 ID",
@@ -152,7 +152,7 @@
       },
       "events": {
         "title": "訂閱的事件（步驟 4/4）",
-        "description": "在「新增事件」中輸入事件名稱並按下「提交」，即可新增訂閱的事件。要移除現有的事件，請在「事件」中取消勾選。\n\n「新增事件」留空並按下「提交」則不會再做任何變更。",
+        "description": "在「新增事件」中輸入事件名稱並按下「傳送」，即可新增訂閱的事件。要移除現有的事件，請在「事件」中取消勾選。\n\n「新增事件」留空並按下「傳送」則不會再做任何變更。",
         "data": {
           "subscribe_events": "事件",
           "add_new_event": "新增事件"
@@ -209,7 +209,7 @@
         "step": {
           "confirm": {
             "title": "{remote}：{title}",
-            "description": "{description}\n\n按下提交會在 {remote} 上執行此修復。若為重新啟動，{remote} 會立即重新啟動。"
+            "description": "{description}\n\n按下傳送會在 {remote} 上執行此修復。若為重新啟動，{remote} 會立即重新啟動。"
           }
         },
         "abort": {
