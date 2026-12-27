@@ -1257,9 +1257,10 @@ class RemoteConnection:
             self._start_refresh()  # labels changed since they were read above
             if self.registry_metadata.enabled:
                 self._metadata_changes = True
-                self._metadata_task = self._entry.async_create_background_task(
-                    self._hass, self._refresh_metadata(subscribe=True), f"{DOMAIN} metadata of {self.log_name}"
-                )
+                if self._metadata_task is None or self._metadata_task.done():
+                    self._metadata_task = self._entry.async_create_background_task(
+                        self._hass, self._refresh_metadata(subscribe=True), f"{DOMAIN} metadata of {self.log_name}"
+                    )
             _id, message = await self._subscribe(self._repairs_changed, type="subscribe_events", event_type=REPAIRS_EVENT)
             if message.get("success", True):  # before 2022.8 the remote has no repairs
                 await self._read_repairs()

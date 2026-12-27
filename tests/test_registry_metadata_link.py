@@ -55,6 +55,8 @@ async def test_opt_out_has_no_extra_registry_queries(hass, remote, config_entry)
     assert remote.received["config/entity_registry/list"] == 0
     assert remote.received["config/entity_registry/list_for_display"] == 0
     assert remote.received["config/device_registry/list"] == 0
+    await wait_for(lambda: connection_state(hass) == "connected")
+    assert config_entry.runtime_data._metadata_task is None
 
 
 @pytest.mark.parametrize("failure", ["refused", "silent"])
@@ -99,10 +101,12 @@ async def test_reconnect_refreshes_device_and_refusal_retains_link(hass, remote,
     await wait_for(lambda: dr.async_get(hass).async_get(device_id).model == "Revised")
     assert registered(hass).device_id == device_id
     reads = remote.received["config/device_registry/list"]
+    previous = config_entry.runtime_data._metadata_task
     remote.unknown_commands.add("config/device_registry/list")
     await remote.drop()
     await wait_for(lambda: remote.received["config/device_registry/list"] > reads)
-    await wait_for(lambda: config_entry.runtime_data._metadata_task.done())
+    await wait_for(lambda: config_entry.runtime_data._metadata_task is not previous)
+    await config_entry.runtime_data._metadata_task
     assert registered(hass).device_id == device_id
     assert state_of(hass, "number.garage_timer") == "0"
 
@@ -168,7 +172,10 @@ async def test_metadata_timeout_does_not_disconnect_and_can_recover(hass, remote
     await remote.set_state("number.timer", "4")
     await wait_for(lambda: state_of(hass, "number.garage_timer") == "4")
     remote.silent_commands.clear()
+    previous = config_entry.runtime_data._metadata_task
     await remote.push_event({"action": "update", "device_id": "plug"}, "device_registry_updated")
+    await wait_for(lambda: config_entry.runtime_data._metadata_task is not previous)
+    await config_entry.runtime_data._metadata_task
     await imported(hass)
     assert remote.connection_count == 1
 
@@ -178,14 +185,23 @@ async def test_local_metadata_error_does_not_discard_states(hass, remote, config
     await setup_entry(hass, config_entry)
     await imported(hass)
 
+    calls = 0
+
     def broken(*args):
+        nonlocal calls
+        calls += 1
         raise ValueError("registry update failed")
 
     monkeypatch.setattr(config_entry.runtime_data.registry_metadata, "apply", broken)
     await remote.set_state("number.timer", "5")
     await wait_for(lambda: state_of(hass, "number.garage_timer") == "5")
+    previous = config_entry.runtime_data._metadata_task
+    await previous
+    before_refresh = calls
     await remote.push_event({"action": "update", "device_id": "plug"}, "device_registry_updated")
-    await wait_for(lambda: config_entry.runtime_data._metadata_task.done())
+    await wait_for(lambda: config_entry.runtime_data._metadata_task is not previous)
+    await config_entry.runtime_data._metadata_task
+    assert calls > before_refresh
     assert remote.connection_count == 1
     assert connection_state(hass) == "connected"
 

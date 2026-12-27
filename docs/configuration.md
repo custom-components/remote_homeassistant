@@ -235,6 +235,7 @@ connection options, or list exact remote entity IDs in YAML:
 remote_homeassistant:
   instances:
   - host: 10.0.0.2
+    access_token: !secret remote_ha_access_token
     registry_metadata_entities:
     - switch.pump
     - number.timer
@@ -252,14 +253,18 @@ keeps an existing device link; a successful list showing a removed device clears
 it. New entities and remote registry changes are applied without reconnecting.
 
 Deselecting an entity restores the registry fields this option changed, including
-across reloads and restarts. Later local edits to those fields are retained.
+across reloads and restarts. Later local edits to those fields are retained,
+including through subsequent state updates and metadata refreshes.
 Local names, areas and other user customizations are not copied from the remote;
 rename entities locally through Home Assistant as usual. No device-control
 commands are issued.
 
-Selected entities are associated with this connection's config entry. Deleting
-the connection removes their entity-registry entries as well as their states,
-unlike legacy unassociated ordinary state registrations. Their Recorder history
+Selected entities are associated with this connection's config entry only after
+a successful entity-metadata read. If that first read fails, states still relay,
+but the unassociated entity-registry entries may need manual removal when the
+connection is deleted. Deleting the connection removes associated entries as
+well as their states, unlike legacy unassociated ordinary state registrations.
+Their Recorder history
 is not explicitly deleted. Deselect and save first if you want to retain the
 legacy registrations when removing the connection.
 

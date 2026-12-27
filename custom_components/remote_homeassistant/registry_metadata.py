@@ -82,6 +82,11 @@ class RegistryMetadata:
         saved = dict(options.get(BACKUP, {}))
         original = dict(saved.get("original", {}))
         applied = dict(saved.get("applied", {}))
+        # A changed local value belongs to the user, including on later refreshes.
+        fields = {
+            key: value for key, value in fields.items()
+            if key not in applied or getattr(local, key) == applied[key]
+        }
         for key, value in fields.items():
             original.setdefault(key, getattr(local, key))
             applied[key] = value
@@ -105,6 +110,8 @@ class RegistryMetadata:
                 key: value for key, value in saved["original"].items()
                 if getattr(local, key) == saved["applied"].get(key)
             }
+            if fields.get("entity_category") is not None:
+                fields["entity_category"] = EntityCategory(fields["entity_category"])
             if "device_id" in fields and fields["device_id"] is not None:
                 if dr.async_get(self.hass).async_get(fields["device_id"]) is None:
                     fields["device_id"] = None  # original device removed while mirroring

@@ -224,12 +224,16 @@ async def test_a_failed_registry_refresh_reconnects(hass, remote, config_entry, 
     """Filtered on old labels with nobody told is worse than a reconnection, which reads them again."""
     await _setup(hass, remote, config_entry, include_labels=["garage"])
 
+    read_placement = config_entry.runtime_data._read_placement
+
     async def no_answer():
+        # Fail one refresh, then let the replacement connection fully recover.
+        monkeypatch.setattr(config_entry.runtime_data, "_read_placement", read_placement)
         raise NoAnswer("did not answer")
 
     monkeypatch.setattr(config_entry.runtime_data, "_read_placement", no_answer)
     await remote.push_event({"action": "update"}, "device_registry_updated")
-    await wait_for(lambda: remote.connection_count == 2)
+    await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")
 
 
 @pytest.mark.parametrize("old_remote", [False, True], ids=["filtered on the remote", "old remote"])
