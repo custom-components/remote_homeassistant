@@ -225,6 +225,44 @@ During an outage a proxy action fails at once. Action responses (weather forecas
 - `remote_homeassistant.reload`: reads the YAML configuration again and applies it to the remotes set up from YAML. Remotes added from the UI are not changed.
 - Proxy actions: each action of the remote selected under "Remote Services" exists on the main instance as `<domain>.<service prefix><action>`, see [Proxy actions](#proxy-actions).
 
+## Copy device grouping and categories
+
+This optional feature is proposed for after 4.8, alongside the 4.9 entity-registry work.
+Select **Copy device grouping and categories for these remote entities** in the
+connection options, or list exact remote entity IDs in YAML:
+
+```yaml
+remote_homeassistant:
+  instances:
+  - host: 10.0.0.2
+    registry_metadata_entities:
+    - switch.pump
+    - number.timer
+```
+
+Only selected ordinary state entities that pass the normal inclusion/exclusion
+filters receive device grouping and configuration/diagnostic categories. Camera
+platform entities keep their existing behavior. Existing entity IDs and unique
+IDs are preserved; device identities are namespaced by remote instance.
+
+Metadata is read in the background using the remote's display entity registry
+and device registry. States continue without waiting for metadata, including
+when those reads are refused, unsupported or time out. A refused device list
+keeps an existing device link; a successful list showing a removed device clears
+it. New entities and remote registry changes are applied without reconnecting.
+
+Deselecting an entity restores the registry fields this option changed, including
+across reloads and restarts. Later local edits to those fields are retained.
+Local names, areas and other user customizations are not copied from the remote;
+rename entities locally through Home Assistant as usual. No device-control
+commands are issued.
+
+Selected entities are associated with this connection's config entry. Deleting
+the connection removes their entity-registry entries as well as their states,
+unlike legacy unassociated ordinary state registrations. Their Recorder history
+is not explicitly deleted. Deselect and save first if you want to retain the
+legacy registrations when removing the connection.
+
 ## Removal
 
 On the main instance:

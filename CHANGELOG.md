@@ -2,6 +2,15 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
+## Unreleased — after 4.8
+
+- Opt in to device grouping and configuration/diagnostic categories for selected
+  ordinary remote entities, preserving existing entity identities. Metadata
+  refreshes in the background and never holds state relay. Deselection restores
+  the previous registry fields; removing a connection removes the selected
+  entities' associated registry entries. See [configuration](docs/configuration.md#copy-device-grouping-and-categories).
+  This proposal is intended to follow the 4.9 entity-registry work, not the 4.8 release candidate.
+
 ## 4.8rc4 - A link that heals by itself, and a new token without removing the remote
 
 Only the main instance needs this version. Remote nodes on any 4.x keep working. It also has the fixes of 4.7.1.

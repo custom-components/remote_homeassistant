@@ -410,7 +410,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             self.options = {
                 key: value for key, value in self.config_entry.options.items()
-                if key in ("registry_metadata_entities", "registry_metadata_names")
+                if key == "registry_metadata_entities"
             }
             self.options.update(user_input)
             return await self.async_step_domain_entity_filters()

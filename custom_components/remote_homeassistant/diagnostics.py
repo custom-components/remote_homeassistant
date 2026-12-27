@@ -16,7 +16,7 @@ from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
 TO_REDACT = {CONF_ACCESS_TOKEN, CONF_HOST}
 # Prefixes are usually the remote's name, which is often a place or a family name.
 PREFIXES = (CONF_ENTITY_PREFIX, CONF_SERVICE_PREFIX)
-PRIVATE_OPTIONS = {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX}
+PRIVATE_OPTIONS = {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX, "registry_metadata_names"}
 TAILSCALE = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 
 

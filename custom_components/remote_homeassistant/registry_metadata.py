@@ -1,23 +1,48 @@
-"""Mirror opted-in remote registry metadata without changing entity identities."""
-from homeassistant.helpers import device_registry as dr
+"""Optional registry metadata; state delivery never waits for it."""
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
+
+from .const import DOMAIN
+
+OPTION = "registry_metadata_entities"
+BACKUP = "registry_metadata"
 
 
 class RegistryMetadata:
-    """Metadata belongs to a remote connection, never to its actuator controls."""
+    """Mirror selected fields and remember their previous values for opt-out."""
 
     def __init__(self, hass, entry):
         self.hass = hass
         self.entry = entry
-        self.selected = frozenset(entry.options.get("registry_metadata_entities", []))
-        self.names = dict(entry.options.get("registry_metadata_names", {}))
+        self.selected = frozenset(entry.options.get(OPTION, []))
         self.entities = {}
-        self.devices = {}
+        self.devices = None  # None: unread/refused; {}: successfully read, empty
         self.local_devices = {}
+        self.restore_deselected()
 
     @property
     def enabled(self):
         return bool(self.selected)
+
+    def snapshot(self, entities, devices):
+        """Replace successful snapshots only; failed reads must not erase links."""
+        if entities is not None:
+            categories = entities["entity_categories"]
+            self.entities = {}
+            for row in entities["entities"]:
+                index = row.get("ec")
+                category = (
+                    categories.get(str(index), categories.get(index))
+                    if isinstance(categories, dict)
+                    else categories[index] if isinstance(index, int) and 0 <= index < len(categories) else None
+                )
+                self.entities[row["ei"]] = {
+                    "device_id": row.get("di"),
+                    "entity_category": category,
+                }
+        # A refused device list must not clear an existing device association.
+        self.devices = devices
+        self.local_devices.clear()  # refresh device properties once per successful snapshot
 
     def device(self, remote_id):
         if not remote_id or remote_id not in self.devices:
@@ -25,10 +50,9 @@ class RegistryMetadata:
         if remote_id in self.local_devices:
             return self.local_devices[remote_id]
         source = self.devices[remote_id]
-        registry = dr.async_get(self.hass)
-        device = registry.async_get_or_create(
+        device = dr.async_get(self.hass).async_get_or_create(
             config_entry_id=self.entry.entry_id,
-            identifiers={("remote_homeassistant", f"{self.entry.unique_id}:device:{remote_id}")},
+            identifiers={(DOMAIN, f"{self.entry.unique_id}:device:{remote_id}")},
             name=source.get("name_by_user") or source.get("name"),
             manufacturer=source.get("manufacturer"),
             model=source.get("model"),
@@ -38,22 +62,52 @@ class RegistryMetadata:
         self.local_devices[remote_id] = device.id
         return device.id
 
-    def registration(self, source_id, attributes):
-        """Return registry properties only for explicitly selected entities."""
-        if source_id not in self.selected:
-            return {}
+    def apply(self, source_id, local):
+        """Update metadata only: never names, entity IDs, state values or controls."""
         source = self.entities.get(source_id)
-        if source is None:
-            return {}
+        if source_id not in self.selected or source is None:
+            return
+        # Do not attach a registration owned by a different config entry.
+        if local.config_entry_id not in (None, self.entry.entry_id):
+            return
         category = source.get("entity_category")
-        category = EntityCategory(category) if category in ("config", "diagnostic") else None
-        properties = {
-            "config_entry": self.entry,
-            "device_id": self.device(source.get("device_id")),
-            "entity_category": category,
-            "has_entity_name": False,
+        fields = {
+            "config_entry_id": self.entry.entry_id,
+            "entity_category": EntityCategory(category) if category in ("config", "diagnostic") else None,
         }
-        name = self.names.get(source_id)
-        if name:
-            attributes["friendly_name"] = name
-        return properties
+        if self.devices is not None:
+            fields["device_id"] = self.device(source.get("device_id"))
+        registry = er.async_get(self.hass)
+        options = dict(local.options.get(DOMAIN, {}))
+        saved = dict(options.get(BACKUP, {}))
+        original = dict(saved.get("original", {}))
+        applied = dict(saved.get("applied", {}))
+        for key, value in fields.items():
+            original.setdefault(key, getattr(local, key))
+            applied[key] = value
+        options[BACKUP] = {
+            "entry_id": self.entry.entry_id, "source_id": source_id,
+            "original": original, "applied": applied,
+        }
+        # Save before changing fields so reload/restart can always undo our writes.
+        registry.async_update_entity_options(local.entity_id, DOMAIN, options)
+        registry.async_update_entity(local.entity_id, **fields)
+
+    def restore_deselected(self):
+        """Undo our fields on opt-out without overwriting later local edits."""
+        registry = er.async_get(self.hass)
+        for local in list(registry.entities.values()):
+            options = dict(local.options.get(DOMAIN, {}))
+            saved = options.get(BACKUP, {})
+            if saved.get("entry_id") != self.entry.entry_id or saved.get("source_id") in self.selected:
+                continue
+            fields = {
+                key: value for key, value in saved["original"].items()
+                if getattr(local, key) == saved["applied"].get(key)
+            }
+            if "device_id" in fields and fields["device_id"] is not None:
+                if dr.async_get(self.hass).async_get(fields["device_id"]) is None:
+                    fields["device_id"] = None  # original device removed while mirroring
+            registry.async_update_entity(local.entity_id, **fields)
+            options.pop(BACKUP)
+            registry.async_update_entity_options(local.entity_id, DOMAIN, options or None)

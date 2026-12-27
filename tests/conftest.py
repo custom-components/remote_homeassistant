@@ -68,6 +68,8 @@ class FakeRemote:
         self.received: Counter[str] = Counter()  # commands, by type
         self.entity_filters: list[dict] = []  # include/exclude of each subscribe_entities
         self._entity_subscriptions: dict[web.WebSocketResponse, tuple[int, object]] = {}
+        self.silent_commands: set[str] = set()
+        self.entity_categories = {}
         self.registry_details: list[dict] = []
         self.registry_entities: list[dict] = []  # as list_for_display: ei, di, ai, lb
         self.devices: list[dict] = []  # id, area_id, labels
@@ -157,6 +159,8 @@ class FakeRemote:
         kind, msg_id = msg["type"], msg["id"]
         self.received[kind] += 1
         result = None
+        if kind in self.silent_commands:
+            return
         if kind in self.unknown_commands:
             await ws.send_json({"id": msg_id, "type": "result", "success": False,
                                 "error": {"code": "unknown_command", "message": "Unknown command."}})
@@ -177,7 +181,7 @@ class FakeRemote:
             for event_type in [t for t, i in subscriptions.items() if i == msg["subscription"]]:
                 del subscriptions[event_type]
         elif kind == "config/entity_registry/list_for_display":
-            result = {"entity_categories": {}, "entities": self.registry_entities}
+            result = {"entity_categories": self.entity_categories, "entities": self.registry_entities}
         elif kind == "config/entity_registry/list":
             result = self.registry_details
         elif kind == "config/device_registry/list":
