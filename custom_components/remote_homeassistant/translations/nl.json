@@ -83,7 +83,8 @@
           "load_components": "Component laden (indien niet geladen)",
           "service_prefix": "Voorvoegsel van acties",
           "services": "Externe acties",
-          "camera_interval": "Seconden tussen camerabeelden"
+          "camera_interval": "Seconden tussen camerabeelden",
+          "registry_metadata_entities": "Apparaatgroepering en categorieën voor deze externe entiteiten kopiëren"
         },
         "data_description": {
           "entity_prefix": "Wordt voor de entiteits-ID's gezet die van deze externe instantie worden doorgegeven, zoals garage_.",

@@ -83,7 +83,8 @@
           "load_components": "تحميل المكوّن (إن لم يكن محمّلًا)",
           "service_prefix": "بادئة الخدمة",
           "services": "الخدمات البعيدة",
-          "camera_interval": "الثواني بين صور الكاميرا"
+          "camera_interval": "الثواني بين صور الكاميرا",
+          "registry_metadata_entities": "نسخ تجميع الأجهزة وفئات الكيانات لهذه الكيانات البعيدة"
         },
         "data_description": {
           "entity_prefix": "تُضاف قبل معرّفات الكيانات المنقولة من هذه النسخة البعيدة، مثل garage_.",

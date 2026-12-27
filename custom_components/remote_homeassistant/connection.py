@@ -39,6 +39,7 @@ from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
                     CONF_FILTER, CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
                     DEFAULT_MAX_MSG_SIZE, DOMAIN, LIST_TIMEOUT, SERVICE_CALL_LIMIT)
 from .entity_filter import NOWHERE, EntityFilter, placement
+from .registry_metadata import RegistryMetadata
 from .proxy_services import ProxyServices
 from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info
 
@@ -208,6 +209,7 @@ class RemoteConnection:
         self._remove_listener = None
         self._remove_stop_listener = None
         self.proxy_services = ProxyServices(hass, config_entry, self)
+        self.registry_metadata = RegistryMetadata(hass, config_entry)
         self.cameras = {}  # remote entity_id -> RemoteCamera
         self.add_cameras = None  # set by the camera platform; None: cameras stay plain states
 
@@ -841,6 +843,7 @@ class RemoteConnection:
                 )
             return
         attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
+        metadata_properties = self.registry_metadata.registration(remote_entity_id, attr)
         raw_friendly_name = attr.get("friendly_name")
         orig_name = (
             self._prefixed_entity_friendly_name(raw_friendly_name)
@@ -856,6 +859,7 @@ class RemoteConnection:
                 unique_id=attr['unique_id'],
                 suggested_object_id=object_id,
                 original_name=orig_name,
+                **metadata_properties,
             )
 
         # Group members refer to remote IDs; local customizations already use local IDs.
@@ -1184,6 +1188,15 @@ class RemoteConnection:
                 raise
             except Exception as err:  # pylint: disable=broad-except
                 bug = err  # ours, not the remote's: the states still come
+            if self.registry_metadata.enabled:
+                devices = await self.call("config/device_registry/list", timeout=LIST_TIMEOUT)
+                entities = await self.call("config/entity_registry/list", timeout=LIST_TIMEOUT)
+                self.registry_metadata.devices = {
+                    row["id"]: row for row in devices.get("result") or []
+                } if devices.get("success", True) else {}
+                self.registry_metadata.entities = {
+                    row["entity_id"]: row for row in entities.get("result") or []
+                } if entities.get("success", True) else {}
             for event in self._subscribe_events - {EVENT_STATE_CHANGED}:
                 await self.subscribe(self._fire_event, event)
             if self._entity_filter.uses_registry:

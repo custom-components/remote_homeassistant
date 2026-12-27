@@ -83,7 +83,8 @@
           "load_components": "Load component (if not loaded)",
           "service_prefix": "Service prefix",
           "services": "Remote Services",
-          "camera_interval": "Seconds between camera images"
+          "camera_interval": "Seconds between camera images",
+          "registry_metadata_entities": "Copy device grouping and categories for these remote entities"
         },
         "data_description": {
           "entity_prefix": "Added in front of the entity IDs relayed from this remote, such as garage_.",

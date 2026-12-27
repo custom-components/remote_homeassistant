@@ -68,6 +68,7 @@ class FakeRemote:
         self.received: Counter[str] = Counter()  # commands, by type
         self.entity_filters: list[dict] = []  # include/exclude of each subscribe_entities
         self._entity_subscriptions: dict[web.WebSocketResponse, tuple[int, object]] = {}
+        self.registry_details: list[dict] = []
         self.registry_entities: list[dict] = []  # as list_for_display: ei, di, ai, lb
         self.devices: list[dict] = []  # id, area_id, labels
         self.labels: dict[str, str] = {}  # label_id -> name
@@ -177,6 +178,8 @@ class FakeRemote:
                 del subscriptions[event_type]
         elif kind == "config/entity_registry/list_for_display":
             result = {"entity_categories": {}, "entities": self.registry_entities}
+        elif kind == "config/entity_registry/list":
+            result = self.registry_details
         elif kind == "config/device_registry/list":
             result = self.devices
         elif kind == "config/label_registry/list":

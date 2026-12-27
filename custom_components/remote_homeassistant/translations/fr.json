@@ -83,7 +83,8 @@
           "load_components": "Charger le composant (s'il n'est pas chargé)",
           "service_prefix": "Préfixe des actions",
           "services": "Actions distantes",
-          "camera_interval": "Secondes entre deux images de caméra"
+          "camera_interval": "Secondes entre deux images de caméra",
+          "registry_metadata_entities": "Copier les groupes d’appareils et les catégories de ces entités distantes"
         },
         "data_description": {
           "entity_prefix": "Ajouté devant les ID des entités relayées depuis ce distant, par exemple garage_.",

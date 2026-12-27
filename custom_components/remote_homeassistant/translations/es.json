@@ -83,7 +83,8 @@
           "load_components": "Cargar componente (si no está cargado)",
           "service_prefix": "Prefijo de las acciones",
           "services": "Acciones remotas",
-          "camera_interval": "Segundos entre imágenes de cámara"
+          "camera_interval": "Segundos entre imágenes de cámara",
+          "registry_metadata_entities": "Copiar la agrupación de dispositivos y las categorías de estas entidades remotas"
         },
         "data_description": {
           "entity_prefix": "Se añade delante de los ID de las entidades retransmitidas desde este remoto, como garage_.",

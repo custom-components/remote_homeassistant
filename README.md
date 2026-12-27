@@ -89,3 +89,22 @@ See also the discussion on https://github.com/home-assistant/home-assistant/pull
 [hacsbadge]: https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/github/license/lukas-hetzenecker/home-assistant-remote.svg?style=for-the-badge
 [maintenance-shield]: https://img.shields.io/badge/maintainer-lukas--hetzenecker-blue.svg?style=for-the-badge
+
+
+### Copy device grouping and entity categories
+
+In the remote connection's options, select **Copy device grouping and categories
+for these remote entities** for the remote entity IDs to mirror. This is opt-in:
+other imports keep their current behavior. Inclusion and exclusion filters still
+apply. On each connection, the selected ordinary state entities receive the
+remote device grouping and configuration/diagnostic category. Existing local
+entity IDs and unique IDs are kept, and device identifiers are scoped to the
+remote instance. No device-control commands are issued. A remote that refuses
+registry access can still relay states.
+
+YAML connections can set `registry_metadata_entities` to a list of exact remote
+entity IDs, and optionally `registry_metadata_names` to a mapping from those IDs
+to full display names. For example, `registry_metadata_names: {number.timer:
+"Pump timer"}` preserves a full legacy display name. These settings survive
+saving the ordinary options form. Local device areas and user metadata are not
+copied over. Camera-platform entities retain their existing camera behavior.

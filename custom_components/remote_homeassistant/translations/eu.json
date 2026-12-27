@@ -83,7 +83,8 @@
           "load_components": "Kargatu osagaia (kargatuta ez badago)",
           "service_prefix": "Ekintzen aurrizkia",
           "services": "Urruneko ekintzak",
-          "camera_interval": "Kameraren irudien arteko segundoak"
+          "camera_interval": "Kameraren irudien arteko segundoak",
+          "registry_metadata_entities": "Kopiatu gailuen taldekatzea eta kategoriak urruneko entitate hauetarako"
         },
         "data_description": {
           "entity_prefix": "Urruneko instantzia honetatik birtransmititutako entitate-IDen aurrean gehitzen da, adibidez garage_.",
