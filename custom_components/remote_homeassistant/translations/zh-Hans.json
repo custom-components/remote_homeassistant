@@ -21,18 +21,18 @@
           "port": "远程实例的端口。默认为 8123，通过反向代理或隧道连接时为 443。",
           "secure": "使用 HTTPS 和 WSS。通过反向代理或隧道连接远程实例时，请开启此选项。",
           "verify_ssl": "验证远程实例的证书。仅在使用自签名证书时关闭此选项。",
-          "access_token": "在远程实例上创建的长期访问令牌（个人资料 → 安全）。",
+          "access_token": "在远程实例上创建的长期访问令牌（用户资料 → 安全）。",
           "max_message_size": "允许从远程实例接收的单条消息的最大字节数。如果大型远程实例在连接后立即断开，请增大此值。"
         }
       },
       "reauth_confirm": {
         "title": "为 {name} 设置新的访问令牌",
-        "description": "{name} 拒绝了此连接的访问令牌。请在该实例上创建长期访问令牌（个人资料 → 安全），然后粘贴到此处。实体和选项均会保留。",
+        "description": "{name} 拒绝了此连接的访问令牌。请在该实例上创建长期访问令牌（用户资料 → 安全），然后粘贴到此处。实体和选项均会保留。",
         "data": {
           "access_token": "访问令牌"
         },
         "data_description": {
-          "access_token": "在远程实例上创建的长期访问令牌（个人资料 → 安全）。"
+          "access_token": "在远程实例上创建的长期访问令牌（用户资料 → 安全）。"
         }
       },
       "reconfigure": {
@@ -51,7 +51,7 @@
           "port": "远程实例的端口。默认为 8123，通过反向代理或隧道连接时为 443。",
           "secure": "使用 HTTPS 和 WSS。通过反向代理或隧道连接远程实例时，请开启此选项。",
           "verify_ssl": "验证远程实例的证书。仅在使用自签名证书时关闭此选项。",
-          "access_token": "在远程实例上创建的长期访问令牌（个人资料 → 安全）。留空则保留当前令牌。",
+          "access_token": "在远程实例上创建的长期访问令牌（用户资料 → 安全）。留空则保留当前令牌。",
           "max_message_size": "允许从远程实例接收的单条消息的最大字节数。如果大型远程实例在连接后立即断开，请增大此值。"
         }
       }
@@ -69,7 +69,7 @@
       "already_configured": "已配置",
       "reauth_successful": "新访问令牌有效，正在重新连接。",
       "reconfigure_successful": "已保存，正在重新连接。",
-      "configured_in_yaml": "此远程实例在 configuration.yaml 中配置。请在该文件中修改配置，然后重启 Home Assistant 或调用 remote_homeassistant.reload 操作。",
+      "configured_in_yaml": "此远程实例在 configuration.yaml 中配置。请在该文件中修改配置，然后重启 Home Assistant 或调用 remote_homeassistant.reload 动作。",
       "not_supported": "远程节点无需配置。"
     }
   },
@@ -88,9 +88,9 @@
         "data_description": {
           "entity_prefix": "添加到从此远程实例转发的实体 ID 前，例如 garage_。",
           "entity_friendly_name_prefix": "添加到所转发的实体名称前。",
-          "load_components": "在本实例上加载这些集成，以便对转发的实体执行相应操作。",
-          "service_prefix": "添加到本实例可用的远程操作名称前。",
-          "services": "选择要在本实例上使用的远程操作。",
+          "load_components": "在本实例上加载这些集成，以便对转发的实体执行相应动作。",
+          "service_prefix": "添加到本实例可用的远程动作名称前。",
+          "services": "选择要在本实例上使用的远程动作。",
           "camera_interval": "向远程实例请求同一摄像头图像的最短间隔（秒）。间隔内会重复显示上一张图像，以节省按流量计费的网络（如 4G）的用量。留空时，实时画面每秒最多显示一张图像。"
         }
       },
@@ -138,14 +138,14 @@
         "data": {
           "filter": "筛选器",
           "entity_id": "实体 ID",
-          "unit_of_measurement": "计量单位",
+          "unit_of_measurement": "度量单位",
           "above": "高于",
           "below": "低于"
         },
         "data_description": {
           "filter": "取消勾选即可移除筛选器。",
           "entity_id": "应用新筛选器的实体。支持使用 *，例如 sensor.*_temperature。",
-          "unit_of_measurement": "仅对使用此计量单位的状态应用新筛选器。",
+          "unit_of_measurement": "仅对使用此度量单位的状态应用新筛选器。",
           "above": "忽略高于此值的状态。",
           "below": "忽略低于此值的状态。"
         }
