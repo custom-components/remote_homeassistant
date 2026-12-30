@@ -1347,6 +1347,8 @@ class RemoteConnection:
                     await self._split_replaced()
             except HomeAssistantError:
                 return  # the link is down: the next connection asks again
+        left, self._answered = self._answered, set()
+        self._release_held(left)  # those a filter left out for a moment
         self._list_attached()
 
     @property
@@ -1440,12 +1442,14 @@ class RemoteConnection:
 
     def _release_held(self, entity_ids=None):
         """Relay the entities (all by default) that waited for an answer of the remote's registries."""
-        held = {entity_id: self._held.pop(entity_id) for entity_id in self._held.keys() & (self._held.keys() if entity_ids is None else entity_ids)}
+        entity_ids = self._held.keys() & (self._held.keys() if entity_ids is None else entity_ids)
+        if self._placement_stale:  # some also wait for that answer
+            entity_ids &= self._placement.keys()
+        held = {entity_id: self._held.pop(entity_id) for entity_id in entity_ids}
         for entity_id, (state, attr) in held.items():
             if self._entities_subscription is not None:
                 # The remote's latest state; none if its new filter leaves the entity out
                 if (known := self._remote_states.get(entity_id)) is None:
-                    self._answered.discard(entity_id)
                     continue
                 state, attr = known[0], dict(known[1])
             try:

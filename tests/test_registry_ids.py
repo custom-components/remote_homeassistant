@@ -1476,17 +1476,76 @@ async def test_large_message_that_was_not_the_devices(hass, remote, config_entry
     await wait_for(lambda: er.async_get(hass).async_get("switch.garage_pump").device_id is not None)
 
 
-async def test_left_out_between_two_answers(hass, remote, config_entry):
-    """Then let through again: it does not wait for an answer that came already."""
-    _has(remote, switch__a="1", switch__z="z")
-    await _start(hass, config_entry, remote, "switch.garage_a")
-    link = config_entry.runtime_data
-    link._held["switch.a"], link._remote_states = ("on", {}), {"switch.z": ("on", {})}
-    link._answered.add("switch.a")
+def _hide_and_show(link, entity_id, state):
+    """What a filter refresh does when the remote hides an entity, then when it shows it again."""
+    link._remote_states.pop(entity_id, None)
     link._release_held()
-    link._remote_states["switch.a"] = ("off", {})
-    link._relay("switch.a", "off", {})
-    assert state_of(hass, "switch.garage_a") == "off"
+    link._remote_states[entity_id] = (state, {})
+    link._relay(entity_id, state, {})
+
+
+@pytest.mark.parametrize("replaced", [False, True])
+async def test_left_out_between_two_answers(hass, remote, config_entry, monkeypatch, replaced):
+    """Then let through again: relayed in the end, but not before the one that has its entry is parted from it."""
+    monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", 1)
+    _has(remote, switch__pump="1", switch__z="z")
+    await _start(hass, config_entry, remote, "switch.pump", prefix="")
+    er.async_get(hass).async_update_entity("switch.pump", new_entity_id="switch.pool")
+    await wait_for(lambda: state_of(hass, "switch.pool") == "on")
+    remote.available = False
+    await remote.drop()
+    if replaced:
+        _has(remote, switch__pump="2", switch__well="1", switch__yard="3", switch__z="z")
+        first, last = "switch.well", "switch.yard"
+    else:
+        _has(remote, switch__a="4", switch__pump="1", switch__yard="3", switch__z="z")
+        first, last = "switch.a", "switch.yard"
+    answer, asked = remote._handle, []
+
+    async def shown_again_before_the_last_answer(ws, msg):
+        if msg["type"] == "config/entity_registry/get_entries":
+            if last in msg["entity_ids"] and not asked:
+                asked.append(first in config_entry.runtime_data._source_ids)
+                _hide_and_show(config_entry.runtime_data, first, "off")
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", shown_again_before_the_last_answer)
+    remote.available = True
+    await wait_for(lambda: state_of(hass, last) == "on")
+    await _settled(hass, config_entry)
+    assert asked == [True]
+    if replaced:
+        assert (state_of(hass, "switch.pool"), state_of(hass, "switch.pump")) == ("off", "on")
+        assert hass.states.get("switch.well") is None
+    else:
+        assert (state_of(hass, "switch.a"), state_of(hass, "switch.pool")) == ("off", "on")
+
+
+async def test_hidden_while_the_link_starts_after_the_update(hass, remote, config_entry, monkeypatch):
+    """The answer about its ID comes before the one about what is hidden: it still waits for that one."""
+    monkeypatch.setattr(link_module, "REGISTRY_DELAY", 0.3)
+    _as_4_8(hass, "garage_", "switch.pump")
+    _has(remote, switch__z="z")
+    answer, seen = remote._handle, []
+    hass.bus.async_listen("state_changed", callback(
+        lambda event: seen.append((event.data["entity_id"], getattr(event.data["new_state"], "state", None)))))
+
+    async def hidden_before_the_states(ws, msg):
+        if msg["type"] == "subscribe_entities" and "switch.pump" not in remote.states:
+            _has(remote, switch__z="z", switch__pump="1")
+            remote.registry_entities = [{"ei": "switch.pump", "hb": True}]
+            await remote.push_event({"action": "create", "entity_id": "switch.pump"}, "entity_registry_updated")
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", hidden_before_the_states)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "exclude_hidden": True})
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await wait_for(lambda: state_of(hass, "switch.garage_z") == "on")
+    await wait_for(lambda: config_entry.runtime_data._placement_stale is False)
+    await _settled(hass, config_entry)
+    assert "switch.pump" in {entity_id for ids in remote.asked_about for entity_id in ([ids] if isinstance(ids, str) else ids)}
+    assert ("switch.garage_pump", "on") not in seen
 
 
 async def _start_while_the_registry_changes(hass, remote, config_entry, monkeypatch, **options):
@@ -1504,7 +1563,8 @@ async def _start_while_the_registry_changes(hass, remote, config_entry, monkeypa
 
     monkeypatch.setattr(remote, "_handle", changed_before_the_states)
     await hass.config_entries.async_setup(config_entry.entry_id)
-    await wait_for(lambda: sent and config_entry.runtime_data._placement_stale is False)
+    link = config_entry.runtime_data
+    await wait_for(lambda: link._list_received and not link._placement_stale)  # the event came before the list
     await _settled(hass, config_entry)
 
 
