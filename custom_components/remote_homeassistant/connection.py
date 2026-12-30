@@ -182,7 +182,7 @@ class RemoteConnection:
         self._origin_task = None
         self._source_ids = {}  # remote entity_id -> id of its entry in the remote's registry, as it answered
         self._source_ids_asked = False  # once per connection, for the entries that do not know theirs
-        self._metadata_asked = self._metadata_too_big = False
+        self._metadata_asked, self._metadata_too_big = False, 0  # times in a row
         self._groups = {}  # the remote's groups -> their members, as named there
         self._list_received = False  # on this connection
         self._answered = set()  # held entities the remote's registry told about
@@ -659,8 +659,10 @@ class RemoteConnection:
                 if getattr(data.data, "code", None) == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
                     _LOGGER.error(f"please consider increasing message size with `{CONF_MAX_MSG_SIZE}`")
                     if self._metadata_asked:
-                        self._metadata_too_big = True  # the next connections would close on the same answer
-                        _LOGGER.warning("%s: devices and categories are no longer copied until a reload", self.log_name)
+                        self._metadata_too_big += 1  # or another message was
+                        if self._metadata_too_big == 2:  # the next connections would close on the same answer
+                            _LOGGER.warning(
+                                "%s: devices and categories are no longer copied until a reload", self.log_name)
                 return data.data
 
             if data.type != aiohttp.WSMsgType.TEXT:
@@ -842,7 +844,7 @@ class RemoteConnection:
         if (
             self._placement_stale
             and entity_id not in self._placement
-            and entity_id not in self.ids
+            and (entity_id not in self.ids or entity_id in self._held)
         ):
             # New on the remote: its registry entry came just before, and a Never filter on its device's label or
             # area must know them before it is relayed or registered here (#424). Without a registry entry it is
@@ -937,13 +939,15 @@ class RemoteConnection:
 
         # Group members refer to remote IDs; local customizations already use local IDs.
         # Keep unexpected member values as-is: raising here would drop the link.
+        custom = self._hass.data[DATA_CUSTOMIZE].get(entity_id) if DATA_CUSTOMIZE in self._hass.data else {}
+        self._groups.pop(remote_entity_id, None)
         if domain == "group" and isinstance(attr.get(CONF_ENTITY_ID), list):
-            self._groups[remote_entity_id] = attr[CONF_ENTITY_ID]
+            if CONF_ENTITY_ID not in custom:
+                self._groups[remote_entity_id] = attr[CONF_ENTITY_ID]
             attr[CONF_ENTITY_ID] = self._members_here(attr[CONF_ENTITY_ID])
 
         # Add local customization data
-        if DATA_CUSTOMIZE in self._hass.data:
-            attr.update(self._hass.data[DATA_CUSTOMIZE].get(entity_id))
+        attr.update(custom)
 
         for attrId, value in attr.items():
             if attrId == "friendly_name":
@@ -1033,11 +1037,14 @@ class RemoteConnection:
             self._source_ids.pop(gone, None)  # asked again if it comes back: its decimals can change meanwhile
         self._groups = {}
         self.ids.set_listed(listed)
+        if self._placement_stale:  # _relay holds these. They get their entry now all the same: another can need its ID
+            self._held.update({
+                entity["entity_id"]: (entity["state"], entity["attributes"]) for entity in states
+                if entity["entity_id"] not in self._placement and entity["entity_id"] not in self.ids})
         self.ids.attach([  # all at once: one can have the ID of another
             entity["entity_id"] for entity in states
             if entity["entity_id"] in passing and not self._is_unsure(entity["entity_id"], entity["attributes"])
             and not self._came_back.get(entity["entity_id"]) and not self._is_own(entity["attributes"].get("unique_id"))
-            and not (self._placement_stale and entity["entity_id"] not in self._placement)  # _relay holds it
         ], self._source_ids)
         known = self._entities
         self._entities = set()
@@ -1082,6 +1089,8 @@ class RemoteConnection:
                     remote.relay_again()
         settled = self.ids.settled()
         for remote in remotes - {self}:  # one that is down wrote there too: not to remove when it is back, or unloaded
+            for entity_id in remote._entities & settled - self._entities:  # nothing to show there, a filter says
+                self._hass.states.async_remove(entity_id)
             remote._entities -= settled
             remote._written -= settled
 
@@ -1231,7 +1240,7 @@ class RemoteConnection:
                 await self.subscribe(self._registry_changed, "device_registry_updated")
         except _LINK_ERRORS:
             return  # read again on a registry change or the next connection
-        while self._metadata_changes and not self._metadata_too_big:
+        while self._metadata_changes and self._metadata_too_big < 2:
             self._metadata_changes = False
             await asyncio.sleep(REGISTRY_DELAY)
             try:
@@ -1250,6 +1259,8 @@ class RemoteConnection:
                 self.registry_metadata.snapshot(
                     entities, {row["id"]: row for row in devices} if devices is not None else None
                 )
+                if entities is not None and devices is not None:
+                    self._metadata_too_big = 0
                 if self._is_stopping:
                     return
                 for source_id in self.registry_metadata.selected:
@@ -1408,7 +1419,7 @@ class RemoteConnection:
                 self._source_ids[entity_id] = (entries.get(entity_id) or {}).get("id")
             self._note_precisions(entries)
 
-        done = 0
+        done, seen = 0, set(others)
         while asked := others[done:done + self._origins_per_call]:
             done += len(asked)
             if not await self._get_entries(asked, lambda entries, asked=asked: got(entries, asked)):
@@ -1416,7 +1427,8 @@ class RemoteConnection:
                     if self._source_ids.get(entity_id, before.get(entity_id)) == before.get(entity_id):
                         self._source_ids[entity_id] = NO_ANSWER
             for entity_id in asked:  # it can be a known one too, renamed: who has the name of that one now?
-                if (other := known.get(self._source_ids.get(entity_id))) is not None and other not in others:
+                if (other := known.get(self._source_ids.get(entity_id))) is not None and other not in seen:
+                    seen.add(other)
                     others.append(other)
         self._answered = set()
         for entity_id in others:
@@ -1433,6 +1445,7 @@ class RemoteConnection:
             if self._entities_subscription is not None:
                 # The remote's latest state; none if its new filter leaves the entity out
                 if (known := self._remote_states.get(entity_id)) is None:
+                    self._answered.discard(entity_id)
                     continue
                 state, attr = known[0], dict(known[1])
             try:
