@@ -1,0 +1,942 @@
+"""Which entity ID a relayed entity has, at the update to 4.9 and after: no settings, history or ID in use is lost.
+
+Registries from before 4.9 are made here by `_as_4_8`; test_upgrades.py has some that past releases really wrote.
+"""
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import CoreState
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
+
+from custom_components.remote_homeassistant import connection as link_module
+from custom_components.remote_homeassistant import registry_ids
+from custom_components.remote_homeassistant.const import DOMAIN
+
+from .conftest import (
+    REMOTE_UUID, TOKEN, FakeRemote, MockConfigEntry, connection_state, setup_entry, state_of, wait_for)
+
+OTHER_UUID = "fedcba9876543210fedcba9876543210"
+ON = {"state": "on", "attributes": {}}
+
+
+@pytest.fixture
+async def other(hass, remote):
+    """A second remote, without a prefix, and its config entry."""
+    fake = FakeRemote()
+    fake.uuid = OTHER_UUID
+    await fake.server.start_server()
+    fake.entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=OTHER_UUID, title="Workshop", options={},
+        data={"host": "127.0.0.1", "port": fake.server.port, "access_token": TOKEN, "secure": False, "verify_ssl": False})
+    yield fake
+    if hass.config_entries.async_get_entry(fake.entry.entry_id):
+        await hass.config_entries.async_unload(fake.entry.entry_id)
+    fake.available = False
+    await fake.drop()
+    await fake.server.close()  # the fixture of the first remote waits for the timers
+
+
+def _as_4_8(hass, prefix, *sources, uuid=REMOTE_UUID):
+    """The registry entries 4.8 and before make for these entities of a remote."""
+    entries = []
+    for source in sources:
+        domain, object_id = source.split(".")
+        entries.append(er.async_get(hass).async_get_or_create(
+            domain, DOMAIN, f"{uuid[:16]}_{domain}.{prefix}{object_id}", suggested_object_id=f"{prefix}{object_id}"))
+    return entries
+
+
+def _named(hass, entity_id, name):
+    er.async_get(hass).async_update_entity(entity_id, name=name)
+
+
+def _name(hass, entity_id):
+    entry = er.async_get(hass).async_get(entity_id)
+    return entry and entry.name
+
+
+def _has(remote, **sources):
+    """The entities of the remote: domain_name="id of its registry entry there", None without one."""
+    remote.states = {
+        source.replace("__", "."): {"state": "idle" if source.startswith("camera") else "on", "attributes": {}}
+        for source in sources
+    }
+    remote.registry_ids = {source.replace("__", "."): source_id for source, source_id in sources.items() if source_id}
+
+
+async def _start(hass, entry, remote, *entity_ids, prefix=None, exclude=()):
+    """Set the entry up, or reload it with another prefix, and wait for these states."""
+    if hass.config_entries.async_get_entry(entry.entry_id) is None:
+        entry.add_to_hass(hass)
+    count = remote.connection_count
+    if entry.state is ConfigEntryState.LOADED:
+        await hass.config_entries.async_unload(entry.entry_id)
+    options = {**entry.options, "exclude_entities": list(exclude)}
+    if prefix is not None:
+        options["entity_prefix"] = prefix
+    hass.config_entries.async_update_entry(entry, options=options)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await wait_for(lambda: remote.connection_count > count and _states(hass) >= set(entity_ids))
+    await _settled(hass, entry)
+    assert _states(hass) >= set(entity_ids)
+
+
+async def _settled(hass, entry):
+    """The questions to the remote's registry are answered."""
+    link = entry.runtime_data
+    await wait_for(lambda: link._states_subscribed and (link._origin_task is None or link._origin_task.done()))
+    await hass.async_block_till_done()
+
+
+def _states(hass):
+    """The relayed IDs that have a state."""
+    return {
+        state.entity_id for state in hass.states.async_all()
+        if state.state in ("on", "idle")
+    }
+
+
+def _issue(hass, entry, kind):
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"{entry.entry_id}_{kind}")
+
+
+# At the update
+
+
+async def test_a_dead_2_line_takes_the_id_in_use(hass, remote, config_entry):
+    """The user tidied the unavailable line away, and set the entity in use for the voice assistants."""
+    from homeassistant.components.homeassistant import exposed_entities
+
+    assert await async_setup_component(hass, "homeassistant", {})
+    registry = er.async_get(hass)
+    registry.async_get_or_create("switch", "demo", "x", suggested_object_id="garage_pump")
+    _as_4_8(hass, "garage_", "switch.pump")
+    registry.async_remove("switch.garage_pump")
+    registry.async_update_entity("switch.garage_pump_2", name="Pool", hidden_by=er.RegistryEntryHider.USER,
+                                 disabled_by=er.RegistryEntryDisabler.USER)
+    exposed_entities.async_expose_entity(hass, "conversation", "switch.garage_pump", False)
+
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    entry = registry.async_get("switch.garage_pump")
+    assert (entry.name, entry.hidden_by, entry.disabled_by) == ("Pool", None, None)
+    assert entry.config_entry_id == config_entry.entry_id
+    assert entry.options["conversation"]["should_expose"] is False
+    assert registry.async_get("switch.garage_pump_2") is None
+    assert not [issue for issue in ir.async_get(hass).issues.values() if issue.domain == DOMAIN]  # nothing changed
+
+
+async def test_a_rename_that_had_no_effect_is_told(hass, remote, config_entry, caplog):
+    """#363: the ID in use stays, automations have it."""
+    _as_4_8(hass, "garage_", "switch.pump")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.pool_pump")
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    assert hass.states.get("switch.pool_pump") is None
+    issue = _issue(hass, config_entry, "renames_reset")
+    assert issue.translation_placeholders == {"remote": "Garage", "entities": "- `switch.garage_pump` (`switch.pool_pump`)"}
+    assert issue.is_persistent and "`switch.pool_pump`" in caplog.text
+
+    # Ignored: not told again at the next start, but another one is
+    ir.async_ignore_issue(hass, DOMAIN, issue.issue_id, True)
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    assert _issue(hass, config_entry, "renames_reset").dismissed_version
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    _as_4_8(hass, "garage_", "switch.lamp")
+    er.async_get(hass).async_update_entity("switch.garage_lamp", new_entity_id="switch.my_lamp")
+    _has(remote, switch__pump="r1", switch__lamp="r2")
+    await _start(hass, config_entry, remote, "switch.garage_pump", "switch.garage_lamp")
+    assert _issue(hass, config_entry, "renames_reset").dismissed_version is None
+
+
+async def test_the_entry_with_the_id_in_use_keeps_its_settings(hass, remote, config_entry):
+    """Imported once without the prefix, or a remote reinstalled: a dead line has the ID in use, and what the user set."""
+    registry = er.async_get(hass)
+    (dead,) = _as_4_8(hass, "garage_", "switch.pump", uuid=OTHER_UUID)
+    (entry,) = _as_4_8(hass, "garage_", "switch.pump")
+    assert entry.entity_id == "switch.garage_pump_2"
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    used, left = registry.async_get("switch.garage_pump"), registry.async_get("switch.garage_pump_2")
+    assert (used.id, used.name, used.unique_id) == (dead.id, "Pool", entry.unique_id)
+    assert (left.id, left.unique_id, left.config_entry_id) == (entry.id, dead.unique_id, None)
+    assert hass.states.get("switch.garage_pump_2") is None
+
+
+async def test_a_camera_of_4_6(hass, remote, config_entry):
+    """4.6 wrote its state although it was disabled here."""
+    _as_4_8(hass, "Garage_", "camera.porch")
+    er.async_get(hass).async_update_entity("camera.garage_porch", disabled_by=er.RegistryEntryDisabler.USER)
+    _has(remote, camera__porch="c1")
+    await _start(hass, config_entry, remote, "camera.garage_porch", prefix="Garage_")
+
+
+async def test_a_camera_of_4_8_that_got_a_2_follows_the_prefix(hass, remote, config_entry):
+    """Home Assistant chose that ID, not the user."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create("camera", "demo", "x", suggested_object_id="garage_porch")
+    (porch,) = _as_4_8(hass, "garage_", "camera.porch")
+    config_entry.add_to_hass(hass)
+    registry.async_update_entity(porch.entity_id, config_entry_id=config_entry.entry_id)
+    _has(remote, camera__porch="c1")
+    await _start(hass, config_entry, remote, "camera.garage_porch_2")
+    await _start(hass, config_entry, remote, "camera.cellar_porch", prefix="cellar_")
+
+
+@pytest.mark.parametrize("holder", ["alive", "unknown", "gone"])
+@pytest.mark.parametrize("backwards", [False, True])
+async def test_same_id_on_two_remotes_and_a_real_2(hass, remote, config_entry, other, holder, backwards):
+    """The other remote has `temp` and `temp_2`: whatever the order, `temp_2` stays the real one."""
+    _as_4_8(hass, "", "sensor.temp")
+    _as_4_8(hass, "", "sensor.temp", "sensor.temp_2", uuid=OTHER_UUID)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={
+        "service_prefix": "garage_", "entity_prefix": "late_" if holder == "gone" else ""})
+    _has(remote, sensor__temp="a")
+    remote.available = holder != "unknown"  # Home Assistant sets both entries up
+    if remote.available:
+        await _start(hass, config_entry, remote, "sensor.late_temp" if holder == "gone" else "sensor.temp")
+    _has(other, sensor__temp="1", sensor__temp_2="2")
+    if backwards:
+        other.states = dict(reversed(other.states.items()))
+    temp = "sensor.temp_3" if holder == "alive" else "sensor.temp"
+    await _start(hass, other.entry, other, temp, "sensor.temp_2")
+    for source, entity_id in (("sensor.temp", temp), ("sensor.temp_2", "sensor.temp_2")):
+        assert other.entry.runtime_data.ids.source_at(entity_id) == source
+    issue = _issue(hass, other.entry, "ids_changed")
+    if holder == "alive":
+        assert issue.translation_placeholders["entities"] == "- `sensor.temp` → `sensor.temp_3`"
+    else:
+        assert issue is None
+
+
+async def test_the_id_given_instead_is_not_one_a_new_entity_will_have(hass, remote, config_entry, other):
+    _as_4_8(hass, "", "sensor.temp")
+    _as_4_8(hass, "", "sensor.temp", uuid=OTHER_UUID)
+    _has(remote, sensor__temp="a")
+    await _start(hass, config_entry, remote, "sensor.temp", prefix="")
+    _has(other, sensor__temp="1", sensor__temp_2="2")
+    await _start(hass, other.entry, other, "sensor.temp_2", "sensor.temp_3")
+    assert other.entry.runtime_data.ids.source_at("sensor.temp_2") == "sensor.temp_2"
+
+
+async def test_two_remotes_with_the_same_id_part_once_both_are_up(hass, remote, config_entry, other):
+    """While the one that has the ID in the registry is offline, the other one goes on as in 4.8."""
+    registry = er.async_get(hass)
+    _as_4_8(hass, "", "switch.pump")
+    _as_4_8(hass, "", "switch.pump", uuid=OTHER_UUID)
+    _named(hass, "switch.pump", "Of the garage")
+    remote.available = False
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={"service_prefix": "garage_"})
+    await hass.config_entries.async_setup(config_entry.entry_id)
+
+    _has(other, switch__pump="1")
+    await _start(hass, other.entry, other, "switch.pump")
+    assert hass.states.get("switch.pump_2") is None
+    assert other.entry.runtime_data.ids.source_at("switch.pump") == "switch.pump"
+
+    _has(remote, switch__pump="a")
+    remote.states["switch.pump"] = {"state": "off", "attributes": {}}
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "switch.pump_2") == "on" and state_of(hass, "switch.pump") == "off")
+    await other.set_state("switch.pump", "on", changed=True)
+    await wait_for(lambda: hass.states.get("switch.pump_2").attributes.get("changed"))
+    assert state_of(hass, "switch.pump") == "off"
+    assert (_name(hass, "switch.pump"), registry.async_get("switch.pump").config_entry_id) == (
+        "Of the garage", config_entry.entry_id)
+    assert _issue(hass, other.entry, "ids_changed").translation_placeholders == {
+        "remote": "Workshop", "entities": "- `switch.pump` → `switch.pump_2`"}
+
+    assert await hass.config_entries.async_remove(other.entry.entry_id)
+    assert _issue(hass, other.entry, "ids_changed") is None
+
+
+async def test_names_crossed_between_two_remotes(hass, remote, config_entry, other):
+    """An entity renamed to the ID another remote uses: each gets back the ID its state has."""
+    _as_4_8(hass, "garage_", "sensor.temp")
+    er.async_get(hass).async_update_entity("sensor.garage_temp", new_entity_id="sensor.temp")
+    _as_4_8(hass, "", "sensor.temp", uuid=OTHER_UUID)
+    _has(other, sensor__temp="1")
+    await _start(hass, other.entry, other, "sensor.temp")
+    _has(remote, sensor__temp="a")
+    await _start(hass, config_entry, remote, "sensor.garage_temp", "sensor.temp")
+    assert hass.states.get("sensor.temp_2") is None
+    assert other.entry.runtime_data.ids.source_at("sensor.temp") == "sensor.temp"
+    assert er.async_get(hass).async_get("sensor.temp").config_entry_id == other.entry.entry_id
+
+
+async def test_a_long_list_of_changes_is_cut(hass, remote, config_entry, monkeypatch, caplog):
+    monkeypatch.setattr(registry_ids, "MAX_LINES", 2)
+    for name in "abcd":
+        _as_4_8(hass, "garage_", f"switch.{name}")
+        er.async_get(hass).async_update_entity(f"switch.garage_{name}", new_entity_id=f"switch.my_{name}")
+    _has(remote, switch__a=None, switch__b=None, switch__c=None, switch__d=None)
+    await _start(hass, config_entry, remote, *(f"switch.garage_{name}" for name in "abcd"))
+    lines = _issue(hass, config_entry, "renames_reset").translation_placeholders["entities"].splitlines()
+    assert lines == ["- `switch.garage_a` (`switch.my_a`)", "- `switch.garage_b` (`switch.my_b`)", "- … (+2)"]
+    assert "switch.my_d" in caplog.text
+
+
+async def test_4_8_finds_its_entries_again(hass, remote, config_entry):
+    """Back to 4.8 after a new prefix and a rename on the remote: it computes the unique ID, and must not make new ones."""
+    _as_4_8(hass, "garage_", "switch.pump", "camera.porch")
+    _has(remote, switch__pump="r1", camera__porch="c1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    _has(remote, switch__pool="r1", camera__door="c1")
+    await _start(hass, config_entry, remote, "switch.cellar_pool", "camera.cellar_door", prefix="cellar_")
+    before = set(er.async_get(hass).entities)
+    pool, door = _as_4_8(hass, "cellar_", "switch.pool", "camera.door")
+    assert (pool.entity_id, door.entity_id) == ("switch.cellar_pool", "camera.cellar_door")
+    assert set(er.async_get(hass).entities) == before
+
+
+async def test_back_to_4_9_after_a_new_prefix_in_4_8(hass, remote, config_entry):
+    """4.8 made new entries, which the user has set since: these are kept."""
+    _as_4_8(hass, "", "light.lamp")
+    _has(remote, light__lamp="r1")
+    await _start(hass, config_entry, remote, "light.lamp", prefix="")
+    _as_4_8(hass, "cave_", "light.lamp")
+    _named(hass, "light.cave_lamp", "Lamp")
+    await _start(hass, config_entry, remote, "light.cave_lamp", prefix="cave_")
+    assert _name(hass, "light.cave_lamp") == "Lamp"
+    _has(remote, light__desk="r1")
+    await _start(hass, config_entry, remote, "light.cave_desk")
+    assert _name(hass, "light.cave_desk") == "Lamp"
+
+
+# After: the prefix
+
+
+@pytest.mark.parametrize("chosen", [False, True])
+async def test_removing_the_prefix_keeps_the_settings(hass, remote, config_entry, chosen):
+    """With the lines of an older import without a prefix, whose names are the new ones."""
+    _as_4_8(hass, "", "switch.pump")
+    _as_4_8(hass, "garage_", "switch.pump")
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    if chosen:
+        er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.my_pump")
+        await wait_for(lambda: state_of(hass, "switch.my_pump") == "on")
+    expected = "switch.my_pump" if chosen else "switch.pump"
+    await _start(hass, config_entry, remote, expected, prefix="")
+    assert _name(hass, expected) == "Pool"
+    assert _states(hass) == {expected}
+
+
+async def test_a_prefix_that_is_in_a_name(hass, remote, config_entry):
+    """`pump` becomes `garage_pump`, the ID another entity has until now."""
+    _as_4_8(hass, "", "switch.pump", "switch.garage_pump")
+    _named(hass, "switch.pump", "Well")
+    _named(hass, "switch.garage_pump", "Garage")
+    _has(remote, switch__pump="1", switch__garage_pump="2")
+    await _start(hass, config_entry, remote, "switch.pump", "switch.garage_pump", prefix="")
+    await _start(hass, config_entry, remote, "switch.garage_garage_pump", "switch.garage_pump", prefix="garage_")
+    assert (_name(hass, "switch.garage_pump"), _name(hass, "switch.garage_garage_pump")) == ("Well", "Garage")
+    await _start(hass, config_entry, remote, "switch.pump", "switch.garage_pump", prefix="")
+    assert (_name(hass, "switch.pump"), _name(hass, "switch.garage_pump")) == ("Well", "Garage")
+
+
+async def test_two_entities_exchange_their_names(hass, remote, config_entry):
+    _as_4_8(hass, "garage_", "switch.a", "switch.b")
+    _named(hass, "switch.garage_a", "First")
+    _named(hass, "switch.garage_b", "Second")
+    _has(remote, switch__a="1", switch__b="2")
+    await _start(hass, config_entry, remote, "switch.garage_a", "switch.garage_b")
+    ids = config_entry.runtime_data.ids
+    ids.release("switch.a"), ids.release("switch.b")
+    ids.attach(["switch.a", "switch.b"], {"switch.a": "2", "switch.b": "1"})
+    assert (_name(hass, "switch.garage_a"), _name(hass, "switch.garage_b")) == ("Second", "First")
+
+
+async def test_a_prefix_changed_before_the_first_connection(hass, remote, config_entry):
+    """Set up offline by 4.9, and the prefix changed meanwhile."""
+    _as_4_8(hass, "garage_", "switch.pump")
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__pump="r1")
+    remote.available = False
+    await setup_entry(hass, config_entry)
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    remote.available = True
+    await _start(hass, config_entry, remote, "switch.cellar_pump", prefix="cellar_")
+    assert _name(hass, "switch.cellar_pump") == "Pool"
+    assert _states(hass) == {"switch.cellar_pump"}
+
+
+@pytest.mark.parametrize("new", ["cellar_", ""])
+async def test_a_power_cut_after_a_new_prefix(hass, remote, config_entry, new):
+    """The new prefix was saved, the registry not yet: it is as 4.8 left it."""
+    _as_4_8(hass, "garage_", "switch.pump")
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    await _start(hass, config_entry, remote, "switch.garage_pump")  # a reload does not mean the registry is saved
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    er.async_get(hass).async_update_entity_options("switch.garage_pump", DOMAIN, None)
+    expected = f"switch.{new}pump"
+    await _start(hass, config_entry, remote, expected, prefix=new)
+    assert _name(hass, expected) == "Pool"
+    hass.data.pop(f"{DOMAIN}_noted")  # Home Assistant restarts
+    await _start(hass, config_entry, remote, expected)
+    assert "noted_prefix" not in config_entry.data  # the registry has the notes
+
+
+async def test_the_new_id_belongs_to_a_local_entity(hass, remote, config_entry, caplog):
+    er.async_get(hass).async_get_or_create("switch", "demo", "x", suggested_object_id="cellar_pump")
+    hass.states.async_set("switch.cellar_pump", "local")
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    await _start(hass, config_entry, remote, "switch.garage_pump", prefix="cellar_")
+    assert "keeps its ID" in caplog.text
+    assert state_of(hass, "switch.cellar_pump") == "local"
+
+
+async def test_a_prefix_changed_in_yaml_while_home_assistant_starts(hass, remote, config_entry):
+    """The ID of a new entity is one that waits for the end of the start to change; a camera is among those."""
+    _has(remote, switch__pump="r1", camera__porch="c1")
+    await _start(hass, config_entry, remote, "switch.garage_pump", "camera.garage_porch")
+    _named(hass, "switch.garage_pump", "Pool")
+    hass.set_state(CoreState.starting)
+    await _start(hass, config_entry, remote, "switch.garage_pump", "camera.garage_porch", prefix="")
+    await remote.set_state("light.desk", "on")
+    await wait_for(lambda: state_of(hass, "light.desk") == "on")
+    assert _states(hass) == {"switch.garage_pump", "camera.garage_porch", "light.desk"}
+    # Interrupted there, it starts over
+    await _start(hass, config_entry, remote, "switch.garage_pump", "camera.garage_porch")
+    remote.registry_ids["switch.garage_pump"] = "r2"
+    await remote.set_state("switch.garage_pump", "on")
+    await wait_for(lambda: _states(hass) == {"switch.pump", "switch.garage_pump", "camera.porch", "light.desk"})
+    assert (_name(hass, "switch.pump"), _name(hass, "switch.garage_pump")) == ("Pool", None)
+    hass.set_state(CoreState.running)
+
+
+async def test_an_entity_with_the_unique_id_of_one_that_is_gone(hass, remote, config_entry):
+    """`pump` is gone; without the prefix, `garage_pump` gets its unique ID and its ID, not its settings."""
+    _as_4_8(hass, "garage_", "switch.pump", "switch.lamp")
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__lamp="r2")
+    await _start(hass, config_entry, remote, "switch.garage_lamp")
+    _has(remote, switch__lamp="r2", switch__garage_pump="r3")
+    await _start(hass, config_entry, remote, "switch.lamp", "switch.garage_pump", prefix="")
+    assert _name(hass, "switch.garage_pump") is None
+    _has(remote, switch__lamp="r2", switch__garage_pump="r3", switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump", "switch.pump")
+    assert _name(hass, "switch.pump") == "Pool"
+
+
+# After: the remote
+
+
+@pytest.mark.parametrize("chosen", [False, True])
+@pytest.mark.parametrize("linked", [True, False])
+async def test_renamed_on_the_remote(hass, remote, config_entry, chosen, linked):
+    _as_4_8(hass, "garage_", "switch.pump")
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__pump="r1", light__desk="r2")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    if chosen:
+        er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.my_pump")
+        await wait_for(lambda: state_of(hass, "switch.my_pump") == "on")
+    expected = "switch.my_pump" if chosen else "switch.garage_well"
+    if linked:
+        remote.registry_ids = {"switch.well": "r1", "light.desk": "r2"}
+        await remote.remove_state("switch.pump")
+        await remote.set_state("switch.well", "on")
+        await wait_for(lambda: config_entry.runtime_data.ids.source_at(expected) == "switch.well")
+    else:
+        _has(remote, switch__well="r1", light__desk="r2")
+        await _start(hass, config_entry, remote, expected)
+    assert _name(hass, expected) == "Pool"
+    assert _states(hass) == {expected, "light.garage_desk"}
+    assert config_entry.runtime_data.ids.source_at(expected) == "switch.well"
+
+
+async def test_an_old_name_is_used_again(hass, remote, config_entry):
+    """`pump_2` takes the name `pump`, whose entry is still there."""
+    _as_4_8(hass, "", "switch.pump", "switch.pump_2")
+    _named(hass, "switch.pump_2", "New one")
+    _has(remote, switch__pump_2="2")
+    await _start(hass, config_entry, remote, "switch.pump_2", prefix="")
+    _has(remote, switch__pump="2")
+    await _start(hass, config_entry, remote, "switch.pump")
+    assert _name(hass, "switch.pump") == "New one"
+
+
+@pytest.mark.parametrize("domain", ["switch", "camera"])
+@pytest.mark.parametrize("linked", [True, False])
+async def test_a_device_replaced_on_the_remote(hass, remote, config_entry, domain, linked):
+    """`pump` was renamed `pump_old`, a new one took its name: automations command the same one as on the remote."""
+    _has(remote, **{f"{domain}__pump": "r1"})
+    await _start(hass, config_entry, remote, f"{domain}.garage_pump")
+    _named(hass, f"{domain}.garage_pump", "Old one")
+    if linked:
+        remote.registry_ids = {f"{domain}.pump": "r2", f"{domain}.pump_old": "r1"}
+        await remote.set_state(f"{domain}.pump_old", "idle" if domain == "camera" else "on")
+    else:
+        _has(remote, **{f"{domain}__pump": "r2", f"{domain}__pump_old": "r1"})
+        await _start(hass, config_entry, remote)
+    await wait_for(lambda: _states(hass) == {f"{domain}.garage_pump", f"{domain}.garage_pump_old"})
+    await _settled(hass, config_entry)
+    assert _name(hass, f"{domain}.garage_pump_old") == "Old one"
+    assert _name(hass, f"{domain}.garage_pump") is None
+    assert config_entry.runtime_data.ids.attached() == {f"{domain}.pump", f"{domain}.pump_old"}
+
+
+async def test_a_remote_that_does_not_tell_its_ids(hass, remote, config_entry):
+    """Renamed there, an entity is a new one here, as before: nothing waits for the answer."""
+    remote.unknown_commands = {"config/entity_registry/get_entries"}
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    await remote.remove_state("switch.pump")
+    await remote.set_state("switch.well", "on")
+    await wait_for(lambda: _states(hass) == {"switch.garage_well"})
+    await remote.set_state("switch.pump", "on")
+    await wait_for(lambda: _states(hass) == {"switch.garage_well", "switch.garage_pump"})
+
+
+@pytest.mark.parametrize("domain", ["switch", "camera"])
+@pytest.mark.parametrize("tells", [True, False])
+async def test_missing_from_the_first_list(hass, remote, config_entry, domain, tells):
+    """The remote was starting when this instance was updated: the entity comes later, with what the user set."""
+    if not tells:
+        remote.unknown_commands = {"config/entity_registry/get_entries"}
+    _as_4_8(hass, "garage_", f"{domain}.pump", "light.desk")
+    _named(hass, f"{domain}.garage_pump", "Pool")
+    _has(remote, light__desk=None)
+    await _start(hass, config_entry, remote, "light.garage_desk")
+    await remote.set_state(f"{domain}.pump", "idle" if domain == "camera" else "on")
+    await wait_for(lambda: f"{domain}.garage_pump" in _states(hass))
+    assert _name(hass, f"{domain}.garage_pump") == "Pool"
+    assert f"{domain}.garage_pump_2" not in er.async_get(hass).entities
+
+
+async def test_left_out_then_included_again(hass, remote, config_entry):
+    """Months later, with another prefix since."""
+    _as_4_8(hass, "garage_", "switch.pump", "switch.b")
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__pump="1", switch__b="2")
+    await _start(hass, config_entry, remote, "switch.garage_b", exclude=["switch.pump"])
+    await _start(hass, config_entry, remote, "switch.cellar_b", exclude=["switch.pump"], prefix="cellar_")
+    assert _states(hass) == {"switch.cellar_b"}
+    await _start(hass, config_entry, remote, "switch.cellar_b", "switch.cellar_pump")
+    assert _name(hass, "switch.cellar_pump") == "Pool"
+
+
+# After: here
+
+
+async def test_a_remote_reinstalled_and_added_again(hass, remote, config_entry):
+    """The lines it left before 4.9 have the IDs: the new entities take them back instead of `_2`."""
+    (dead,) = _as_4_8(hass, "garage_", "switch.pump", uuid=OTHER_UUID)
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    assert er.async_get(hass).async_get("switch.garage_pump").id == dead.id
+    assert "switch.garage_pump_2" not in er.async_get(hass).entities
+
+
+async def test_a_new_entity_whose_id_another_remote_has(hass, remote, config_entry, other, caplog):
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    _has(other, switch__garage_pump="1")
+    await _start(hass, other.entry, other, "switch.garage_pump", "switch.garage_pump_2")
+    assert "switch shown as switch.garage_pump_2, because switch.garage_pump belongs to another entity" in caplog.text
+    assert _issue(hass, other.entry, "ids_changed") is None  # it never had another one
+
+
+async def test_an_entry_deleted_here_comes_back(hass, remote, config_entry):
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    er.async_get(hass).async_remove("switch.garage_pump")
+    await remote.set_state("switch.pump", "off")
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
+    assert "switch.garage_pump" in er.async_get(hass).entities
+
+
+async def test_renamed_here_during_an_outage(hass, remote, config_entry):
+    """Its value from before is under the new ID too: it comes back when the filter leaves the new value out."""
+    _has(remote, switch__pump="r1")
+    remote.states["sensor.temp"] = {"state": "20", "attributes": {}}
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={
+        **config_entry.options, "filter": [{"entity_id": "sensor.temp", "above": 100.0}]})
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "unavailable")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.my_pump")
+    er.async_get(hass).async_update_entity("sensor.garage_temp", new_entity_id="sensor.my_temp")
+    await wait_for(lambda: state_of(hass, "switch.my_pump") == "unavailable")
+    remote.states["sensor.temp"]["state"] = "500"
+    remote.available = True
+    await wait_for(lambda: _states(hass) == {"switch.my_pump"})
+    assert state_of(hass, "sensor.my_temp") == "20"
+    assert hass.states.get("switch.garage_pump") is None
+
+
+async def test_groups_name_their_members_as_they_are_here(hass, remote, config_entry):
+    _has(remote, switch__pump="r1", group__all="g")
+    remote.states["group.all"]["attributes"] = {"entity_id": ["switch.pump", "switch.unknown"]}
+    await _start(hass, config_entry, remote, "switch.garage_pump", "group.garage_all")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.my_pump")
+    await hass.async_block_till_done()
+    await remote.set_state("group.all", "on", entity_id=["switch.pump", "switch.unknown"], n=1)
+    await wait_for(lambda: hass.states.get("group.garage_all").attributes.get("n"))
+    assert hass.states.get("group.garage_all").attributes["entity_id"] == ["switch.my_pump", "switch.garage_unknown"]
+
+
+async def test_a_rename_home_assistant_refuses_loses_nothing(hass, remote, config_entry, caplog):
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    with patch.object(er.EntityRegistry, "async_update_entity", autospec=True, side_effect=_refusing_renames()):
+        await _start(hass, config_entry, remote, "switch.garage_pump", prefix="cellar_")
+    assert "could not rename an entity" in caplog.text
+    await wait_for(lambda: connection_state(hass) == "connected")
+    with patch.object(er.EntityRegistry, "async_update_entity", autospec=True, side_effect=_refusing_renames()):
+        assert not config_entry.runtime_data.ids._rename("switch.pump", "switch.other")
+    assert _states(hass) == {"switch.garage_pump"}
+
+
+def _refusing_renames():
+    update = er.EntityRegistry.async_update_entity
+
+    def refuse(self, entity_id, **changes):
+        if "new_entity_id" in changes:
+            raise ValueError("no")
+        return update(self, entity_id, **changes)
+
+    return refuse
+
+
+# Rare cases
+
+
+def _no_prefix(hass, entry):
+    if hass.config_entries.async_get_entry(entry.entry_id) is None:
+        entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "entity_prefix": ""})
+
+
+async def _all_settled(hass, *entries):
+    for _ in range(3):
+        for entry in entries:
+            await _settled(hass, entry)
+
+
+async def _both(hass, *pairs):
+    """Two remotes set up, as at a start of Home Assistant, which come up in this order."""
+    for entry, fake in pairs:
+        fake.available = False
+        if hass.config_entries.async_get_entry(entry.entry_id) is None:
+            entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(pairs[0][0].entry_id)
+    await hass.async_block_till_done()
+    for entry, fake in pairs:
+        fake.available = True
+        await wait_for(lambda: fake.connections)
+        await _settled(hass, entry)
+    await _all_settled(hass, *(entry for entry, _ in pairs))
+
+
+@pytest.mark.parametrize("first", ["garage", "workshop"])
+async def test_the_second_remote_takes_the_real_2_of_the_first(hass, remote, config_entry, other, first):
+    """garage has temp and, added later, temp_2; workshop has temp, registered as temp_2 in between."""
+    _as_4_8(hass, "", "sensor.temp")
+    _as_4_8(hass, "", "sensor.temp", uuid=OTHER_UUID)  # -> sensor.temp_2
+    _as_4_8(hass, "", "sensor.temp_2")  # -> sensor.temp_2_2, state written to sensor.temp_2
+    _no_prefix(hass, config_entry)
+    _has(remote, sensor__temp="a", sensor__temp_2="b")
+    _has(other, sensor__temp="1")
+    order = [(config_entry, remote), (other.entry, other)]
+    await _both(hass, *(order if first == "garage" else order[::-1]))
+    ids = config_entry.runtime_data.ids
+    shown = {s: ids.entity_id(s) for s in ids.attached()}
+    issues = [i.translation_placeholders for e in (config_entry, other.entry) if (i := _issue(hass, e, "ids_changed"))]
+    assert shown == {"sensor.temp": "sensor.temp", "sensor.temp_2": "sensor.temp_2"}, issues  # as in 4.8
+
+
+async def test_a_name_chosen_for_the_second_remote_survives_a_prefix(hass, remote, config_entry, other):
+    """Same ID on two remotes, the user had renamed one of them; then follows the advice to add a prefix."""
+    _as_4_8(hass, "", "sensor.temp")
+    _as_4_8(hass, "", "sensor.temp", uuid=OTHER_UUID)
+    er.async_get(hass).async_update_entity("sensor.temp_2", new_entity_id="sensor.workshop_heat")
+    _no_prefix(hass, config_entry)
+    _has(remote, sensor__temp="a")
+    _has(other, sensor__temp="1")
+    await _start(hass, config_entry, remote, "sensor.temp")
+    await _start(hass, other.entry, other, "sensor.temp", "sensor.workshop_heat")
+    await _start(hass, other.entry, other, prefix="ws_")
+    assert "sensor.workshop_heat" in _states(hass)
+
+
+@pytest.mark.parametrize("holder", ["offline", "removed there"])
+async def test_a_prefix_applies_to_an_entity_not_decided(hass, remote, config_entry, other, holder):
+    """The holder of the ID is not seen: a prefix on the second remote must still part them, as in 4.8."""
+    _as_4_8(hass, "", "sensor.temp", "light.desk")
+    _as_4_8(hass, "", "sensor.temp", uuid=OTHER_UUID)
+    _no_prefix(hass, config_entry)
+    if holder == "offline":
+        remote.available = False
+        await hass.config_entries.async_setup(config_entry.entry_id)
+    else:
+        _has(remote, light__desk="a")
+        await _start(hass, config_entry, remote, "light.desk")
+    _has(other, sensor__temp="1")
+    await _start(hass, other.entry, other, "sensor.temp")
+    await _start(hass, other.entry, other, prefix="ws_")
+    assert "sensor.ws_temp" in _states(hass)
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+async def test_settings_seen_on_a_real_2(hass, remote, config_entry, backwards):
+    """temp is registered as temp_2 (its ID was taken then), a real temp_2 came later: 4.8 shows on sensor.temp_2 the
+    state of the real one, with the name set on that line."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create("sensor", "demo", "x", suggested_object_id="garage_temp")
+    _as_4_8(hass, "garage_", "sensor.temp", "sensor.temp_2")
+    registry.async_remove("sensor.garage_temp")
+    assert set(registry.entities) == {"sensor.garage_temp_2", "sensor.garage_temp_2_2"}
+    _named(hass, "sensor.garage_temp_2", "Freezer")
+    _has(remote, sensor__temp="1", sensor__temp_2="2")
+    if backwards:
+        remote.states = dict(reversed(remote.states.items()))
+    await _start(hass, config_entry, remote, "sensor.garage_temp", "sensor.garage_temp_2")
+    assert _name(hass, "sensor.garage_temp_2") == "Freezer"
+    assert _issue(hass, config_entry, "renames_reset") is None
+
+
+async def test_no_answer_once_does_not_forget_the_source_id(hass, remote, config_entry, monkeypatch):
+    """The remote is too busy at its start to answer: later renames there must still be followed."""
+    _has(remote, camera__porch="c1", light__desk="d")
+    await _start(hass, config_entry, remote, "camera.garage_porch")
+    _named(hass, "camera.garage_porch", "Mine")
+    monkeypatch.setattr(link_module, "LIST_TIMEOUT", 0.2)
+    remote.silent_commands = {"config/entity_registry/get_entries"}
+    await _start(hass, config_entry, remote, "camera.garage_porch")
+    remote.silent_commands = set()
+    monkeypatch.setattr(link_module, "LIST_TIMEOUT", 300)
+    await _start(hass, config_entry, remote, "camera.garage_porch")
+    _has(remote, camera__door="c1", light__desk="d")
+    await _start(hass, config_entry, remote, "camera.garage_door")
+    assert _name(hass, "camera.garage_door") == "Mine"
+
+
+async def test_no_answer_switch(hass, remote, config_entry, monkeypatch):
+    """Same with a plain entity that came back after the remote's restart."""
+    _has(remote, switch__pump="r1", light__desk="d")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    _named(hass, "switch.garage_pump", "Mine")
+    monkeypatch.setattr(link_module, "LIST_TIMEOUT", 0.2)
+    remote.silent_commands = {"config/entity_registry/get_entries"}
+    await remote.remove_state("switch.pump")
+    await wait_for(lambda: "switch.garage_pump" not in _states(hass))
+    await remote.set_state("switch.pump", "on")
+    await wait_for(lambda: "switch.garage_pump" in _states(hass))
+    remote.silent_commands = set()
+    monkeypatch.setattr(link_module, "LIST_TIMEOUT", 300)
+    _has(remote, switch__well="r1", light__desk="d")
+    await _start(hass, config_entry, remote, "switch.garage_well")
+    assert _name(hass, "switch.garage_well") == "Mine"
+
+
+async def test_replaced_across_two_batches(hass, remote, config_entry, monkeypatch):
+    """pump renamed pump_old, a new pump: asked in two batches (500 held at the start of both, cameras or restored)."""
+    monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", 1)
+    _has(remote, camera__pump="r1")
+    await _start(hass, config_entry, remote, "camera.garage_pump")
+    _named(hass, "camera.garage_pump", "Old one")
+    _has(remote, camera__pump="r2", camera__pump_old="r1")
+    await _start(hass, config_entry, remote, "camera.garage_pump", "camera.garage_pump_old")
+    assert _name(hass, "camera.garage_pump_old") == "Old one"
+
+
+async def test_cameras_in_a_chain_at_the_end_of_the_start(hass, remote, config_entry):
+    """Prefix set in YAML, applied while the cameras are live: porch -> garage_porch -> garage_garage_porch."""
+    _has(remote, camera__porch="1", camera__garage_porch="2")
+    await _start(hass, config_entry, remote, "camera.porch", "camera.garage_porch", prefix="")
+    _named(hass, "camera.porch", "A")
+    _named(hass, "camera.garage_porch", "B")
+    hass.set_state(CoreState.starting)
+    await _start(hass, config_entry, remote, "camera.porch", "camera.garage_porch", prefix="garage_")
+    hass.set_state(CoreState.running)
+    config_entry.runtime_data.ids.follow_late()
+    await hass.async_block_till_done()
+    await wait_for(lambda: _states(hass) == {"camera.garage_porch", "camera.garage_garage_porch"})
+    assert (_name(hass, "camera.garage_porch"), _name(hass, "camera.garage_garage_porch")) == ("A", "B")
+    cameras = config_entry.runtime_data.cameras
+    assert {s: c.entity_id for s, c in cameras.items()} == {
+        "camera.porch": "camera.garage_porch", "camera.garage_porch": "camera.garage_garage_porch"}
+
+
+async def test_deleted_entry_with_a_chosen_id_leaves_no_state(hass, remote, config_entry):
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.my_pump")
+    await wait_for(lambda: state_of(hass, "switch.my_pump") == "on")
+    er.async_get(hass).async_remove("switch.my_pump")
+    await remote.set_state("switch.pump", "off")
+    await wait_for(lambda: "off" in {s.state for s in hass.states.async_all()})
+    assert [s.entity_id for s in hass.states.async_all("switch")] in (["switch.my_pump"], ["switch.garage_pump"])
+
+
+async def test_renamed_in_4_9_while_left_out(hass, remote, config_entry):
+    """Renamed by the user under 4.9, before its remote or its filter let it through."""
+    _as_4_8(hass, "garage_", "switch.pump", "switch.b")
+    _has(remote, switch__pump="1", switch__b="2")
+    await _start(hass, config_entry, remote, "switch.garage_b", exclude=["switch.pump"])
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.pool")
+    await _start(hass, config_entry, remote, "switch.garage_b")
+    assert "switch.pool" in _states(hass)
+
+
+async def test_camera_of_4_6_whose_line_is_swapped_when_live(hass, remote, config_entry, other):
+    """4.6 cameras, IDs crossed with another remote that connects later."""
+    _as_4_8(hass, "garage_", "camera.x")
+    er.async_get(hass).async_update_entity("camera.garage_x", new_entity_id="camera.x")
+    _as_4_8(hass, "", "camera.x", uuid=OTHER_UUID)
+    _has(other, camera__x="1")
+    await _start(hass, other.entry, other)
+    _has(remote, camera__x="a")
+    await _start(hass, config_entry, remote)
+    await _all_settled(hass, config_entry, other.entry)
+    assert _states(hass) == {"camera.x", "camera.garage_x"}
+    assert other.entry.runtime_data.ids.source_at("camera.x") == "camera.x"
+
+
+async def test_a_dead_line_deleted_before_the_update_does_not_come_back(hass, remote, config_entry):
+    """The user deletes the unavailable `_2` line, then updates. Home Assistant 2026.12 restores deleted entries."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create("switch", "demo", "x", suggested_object_id="garage_pump")
+    _as_4_8(hass, "garage_", "switch.pump")
+    registry.async_remove("switch.garage_pump")
+    registry.async_remove("switch.garage_pump_2")  # what was left; the state is on switch.garage_pump
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote)
+    assert _states(hass) == {"switch.garage_pump"}
+
+
+async def test_replaced_by_a_renamed_one_while_the_link_was_down(hass, remote, config_entry):
+    """pump deleted there, pump_new renamed pump, link down; the user sets it up here; it is renamed again, link up."""
+    _has(remote, switch__pump="r1", switch__pump_new="r2")
+    await _start(hass, config_entry, remote, "switch.garage_pump", "switch.garage_pump_new")
+    _has(remote, switch__pump="r2")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    _named(hass, "switch.garage_pump", "Pool")
+    remote.registry_ids = {"switch.well": "r2"}
+    await remote.remove_state("switch.pump")
+    await remote.set_state("switch.well", "on")
+    await wait_for(lambda: _states(hass) == {"switch.garage_well"})
+    assert _name(hass, "switch.garage_well") == "Pool"
+
+
+async def test_the_message_survives_a_reload_before_the_answer(hass, remote, config_entry):
+    _as_4_8(hass, "garage_", "switch.pump")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.pool")
+    _has(remote, switch__pump="r1")
+    remote.silent_commands = {"config/entity_registry/get_entries"}
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await wait_for(lambda: "switch.garage_pump" in _states(hass))
+    remote.silent_commands = set()
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    assert _issue(hass, config_entry, "renames_reset")
+
+
+@pytest.mark.parametrize("domain", ["switch", "camera"])
+async def test_a_disabled_remote_comes_back_as_it_was(hass, remote, config_entry, domain):
+    from homeassistant.config_entries import ConfigEntryDisabler
+    _has(remote, **{f"{domain}__a": "1", f"{domain}__b": "2"})
+    await _start(hass, config_entry, remote, f"{domain}.garage_a", f"{domain}.garage_b")
+    er.async_get(hass).async_update_entity(f"{domain}.garage_a", new_entity_id=f"{domain}.my_a", name="A")
+    await hass.async_block_till_done()
+    await hass.config_entries.async_set_disabled_by(config_entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert not _states(hass)
+    await hass.config_entries.async_set_disabled_by(config_entry.entry_id, None)
+    await wait_for(lambda: _states(hass) == {f"{domain}.my_a", f"{domain}.garage_b"})
+    assert _name(hass, f"{domain}.my_a") == "A"
+    assert not [e for e in er.async_get(hass).entities.values() if e.disabled_by]
+
+
+async def test_more_than_500(hass, remote, config_entry):
+    """A new prefix, and all renamed on the remote, link down."""
+    remote.states = {f"switch.s{n}": {"state": "on", "attributes": {}} for n in range(1200)}
+    remote.registry_ids = {f"switch.s{n}": f"r{n}" for n in range(1200)}
+    await _start(hass, config_entry, remote)
+    for n in range(1200):
+        _named(hass, f"switch.garage_s{n}", f"N{n}")
+    remote.states = {f"switch.s{n + 1}": {"state": "on", "attributes": {}} for n in range(1200)}
+    remote.states |= {f"switch.t{n}": {"state": "on", "attributes": {}} for n in range(600, 1200)}
+    for n in range(600, 1200):
+        del remote.states[f"switch.s{n + 1}"]
+    remote.registry_ids = {s: "r" + (s[8:] if s[7] == "t" else s[8:]) for s in remote.states}
+    remote.registry_ids["switch.s600"] = "new"
+    remote.states.pop("switch.s600")
+    await _start(hass, config_entry, remote, prefix="cave_")
+    await wait_for(lambda: len(_states(hass)) == len(remote.states))
+    wrong = [s for s, i in remote.registry_ids.items() if s in remote.states and i[1:].isdigit()
+             and _name(hass, "switch.cave_" + s[7:]) != "N" + i[1:]]
+    assert not wrong, (len(wrong), wrong[:5])
+
+
+async def test_label_filter_and_a_rename_there(hass, remote, config_entry):
+    remote.labels = {"main": "Main"}
+    remote.registry_entities = [{"ei": "switch.pump", "lb": ["main"]}, {"ei": "switch.b", "lb": ["main"]}]
+    _has(remote, switch__pump="1", switch__b="2", switch__c="3")
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "include_labels": ["main"]})
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    _named(hass, "switch.garage_pump", "Pool")
+    # the label goes, then comes back
+    for labels in ([], ["main"]):
+        remote.registry_entities = [{"ei": "switch.pump", "lb": labels}, {"ei": "switch.b", "lb": ["main"]}]
+        await remote.push_event({"action": "update"}, "entity_registry_updated")
+        await wait_for(lambda: ("switch.garage_pump" in _states(hass)) == bool(labels))
+    assert _name(hass, "switch.garage_pump") == "Pool"
+    remote.registry_entities = [{"ei": "switch.well", "lb": ["main"]}, {"ei": "switch.b", "lb": ["main"]}]
+    remote.registry_ids = {"switch.well": "1", "switch.b": "2", "switch.c": "3"}
+    await remote.push_event({"action": "update"}, "entity_registry_updated")
+    await remote.remove_state("switch.pump")
+    await remote.set_state("switch.well", "on")
+    await wait_for(lambda: _states(hass) == {"switch.garage_b", "switch.garage_well"})
+    assert _name(hass, "switch.garage_well") == "Pool"
+
+
+@pytest.mark.parametrize("why", ["chosen", "other remote"])
+async def test_a_new_entity_does_not_take_the_state_of_a_live_one(hass, remote, config_entry, other, why):
+    """The ID a new entity would have is the one another entity of the same remote has."""
+    _has(remote, switch__pump="r1")
+    if why == "chosen":
+        await _start(hass, config_entry, remote, "switch.garage_pump")
+        er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.garage_lamp")
+        await wait_for(lambda: state_of(hass, "switch.garage_lamp") == "on")
+        remote.registry_ids["switch.lamp"] = "r2"
+        await remote.set_state("switch.lamp", "on")
+        await wait_for(lambda: "switch.garage_lamp_2" in _states(hass))
+        await _settled(hass, config_entry)
+        assert _states(hass) == {"switch.garage_lamp", "switch.garage_lamp_2"}
+        return
+    await _start(hass, config_entry, remote, "switch.pump", prefix="")
+    _has(other, switch__pump="1", switch__pump_2="2")
+    await _start(hass, other.entry, other)
+    assert _states(hass) == {"switch.pump", "switch.pump_2", "switch.pump_2_2"}
+
+async def test_actions_reach_it(hass, remote, config_entry):
+    """Consequence of the one above: the action is not sent either."""
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.garage_lamp")
+    await wait_for(lambda: state_of(hass, "switch.garage_lamp") == "on")
+    remote.registry_ids["switch.lamp"] = "r2"
+    await remote.set_state("switch.lamp", "on")
+    await wait_for(lambda: "switch.garage_lamp_2" in _states(hass))
+    hass.bus.async_fire("call_service", {"domain": "switch", "service": "turn_off",
+                                         "service_data": {"entity_id": "switch.garage_lamp"}})
+    await wait_for(lambda: remote.service_calls, timeout=1)
+    assert remote.service_calls[0]["service_data"]["entity_id"] == ["switch.pump"]

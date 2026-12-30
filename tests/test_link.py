@@ -678,7 +678,7 @@ async def test_a_local_entity_that_took_the_id_during_an_outage_keeps_its_state(
 
 
 async def test_a_relayed_entity_renamed_in_the_registry_keeps_updating_after_a_drop(hass, remote, config_entry):
-    """#435: the ID the link wrote stays relayed after a reconnect, though no registry entry has it any more."""
+    """#435: from 4.9 its state is under the new ID, and stays there after a reconnect."""
     remote.states["sensor.power"] = {"state": "100", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "sensor.garage_power") == "100")
@@ -688,7 +688,8 @@ async def test_a_relayed_entity_renamed_in_the_registry_keeps_updating_after_a_d
     await wait_for(lambda: remote.connection_count == 2)
     await wait_for(lambda: connection_state(hass) == "connected")
     await remote.set_state("sensor.power", "200")
-    await wait_for(lambda: state_of(hass, "sensor.garage_power") == "200")
+    await wait_for(lambda: state_of(hass, "sensor.my_power") == "200")
+    assert hass.states.get("sensor.garage_power") is None
 
 
 async def test_a_relayed_entity_whose_registry_entry_was_deleted_in_an_outage_is_removed(hass, remote, config_entry):

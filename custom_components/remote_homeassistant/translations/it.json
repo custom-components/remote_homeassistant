@@ -218,6 +218,14 @@
           "fix_on_remote": "Non corretta da qui: la riparazione chiede delle risposte, il token di accesso non è di un amministratore, oppure {remote} non ha risposto. Correggila lì: [Impostazioni → Riparazioni]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: alcuni ID entità sono cambiati",
+      "description": "Un'altra istanza remota usa gli stessi ID entità. Le entità di {remote} ora hanno i propri. Aggiorna le automazioni e le plance che le usano:\n\n{entities}\n\nPer evitarlo, assegna un prefisso entità a ogni istanza remota nelle sue opzioni."
+    },
+    "renames_reset": {
+      "title": "{remote}: ora è possibile rinominare le entità",
+      "description": "Avevi rinominato queste entità, ma il loro stato restava sotto l'ID precedente. Quell'ID viene mantenuto, così le tue automazioni continuano a funzionare. Puoi rinominarle di nuovo. Con un nome diverso dalla prima volta, lo storico le segue; con lo stesso, resta sotto il vecchio ID. Tra parentesi, il nome che avevi scelto:\n\n{entities}"
     }
   }
 }

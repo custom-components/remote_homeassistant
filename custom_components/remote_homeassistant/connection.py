@@ -34,12 +34,14 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.instance_id import async_get as async_get_instance_id
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
                     CONF_FILTER, CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
                     DEFAULT_MAX_MSG_SIZE, DOMAIN, LIST_TIMEOUT, SERVICE_CALL_LIMIT)
 from .entity_filter import NOWHERE, EntityFilter, placement
+from .registry_ids import NO_ANSWER, RelayedIds
 from .registry_metadata import RegistryMetadata
 from .proxy_services import ProxyServices
 from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info
@@ -173,6 +175,10 @@ class RemoteConnection:
         self._unsure = set()  # held entities whose state does not tell their origin, to ask the remote's registry
         self._came_back = {}  # remote entity_id -> what its registry answered: relayed there from this instance?
         self._origin_task = None
+        self._source_ids = {}  # remote entity_id -> id of its entry in the remote's registry, as it answered
+        self._source_ids_asked = False  # once per connection, for the entries that do not know theirs
+        self._answered = set()  # held entities the remote's registry told about
+        self._replaced = set()  # their entries may now be another entity's: renamed there, another took the name
         self._states_subscribed = False  # a registry refresh before would not know which way to resubscribe
         self._entities_subscription = None  # None: the remote sends every state_changed (before 2024.9)
         self._remote_states = {}  # entity_id -> (state, attributes) as the remote has them, to apply its changes
@@ -209,6 +215,7 @@ class RemoteConnection:
         self._entities = set()
         self._written = set()  # IDs this link wrote a state to and has not removed, kept across reconnects
         self._before_outage = {}  # entity_id -> its last state before the outage, for the threshold filters
+        self.ids = RelayedIds(hass, config_entry, self)
         self._left_to_local = set()  # local entity IDs a relayed state was not written to, logged once
         self._all_entity_names = set()
         self._pending = {}  # message id -> future of its answer
@@ -216,6 +223,7 @@ class RemoteConnection:
         self._subscriptions = {}  # message id -> handler of the events of a subscription
         self._remove_listener = None
         self._remove_stop_listener = None
+        self._remove_registry_listener = None
         self.proxy_services = ProxyServices(hass, config_entry, self)
         self.registry_metadata = RegistryMetadata(hass, config_entry)
         self._metadata_task = None
@@ -237,14 +245,6 @@ class RemoteConnection:
         self.set_connection_state(STATE_CONNECTING)
 
         self.__id = 1
-
-    def _prefixed_entity_id(self, entity_id):
-        if self._entity_prefix:
-            domain, object_id = split_entity_id(entity_id)
-            object_id = self._entity_prefix + object_id
-            entity_id = domain + "." + object_id
-            return entity_id
-        return entity_id
 
     def _prefixed_entity_friendly_name(self, entity_friendly_name):
         if (self._entity_friendly_name_prefix
@@ -344,13 +344,12 @@ class RemoteConnection:
             raise HomeAssistantError((message.get("error") or {}).get("message") or "refused by the remote")
 
     @callback
-    def _update_camera(self, remote_entity_id, entity_id, unique_id, state, attr):
+    def _update_camera(self, remote_entity_id, unique_id, state, attr):
         """Relay a remote camera as a local camera entity."""
         camera = self.cameras.get(remote_entity_id)
         if camera is None:
             from .camera import RemoteCamera  # loaded: the platform is set up before the link
 
-            self._keep_camera_id(entity_id, unique_id)
             camera = self.cameras[remote_entity_id] = RemoteCamera(self, remote_entity_id, unique_id)
             camera.async_update_from_remote(state, attr)
             self.add_cameras([camera])
@@ -366,31 +365,55 @@ class RemoteConnection:
         # a state this link wrote stays relayed, even once its registry entry is renamed or deleted
         return entity_id not in self._written and self._hass.states.get(entity_id) is not None
 
+    def all_remotes(self):
+        """The links of this instance, this one included."""
+        remotes = (getattr(entry, "runtime_data", None) for entry in self._hass.config_entries.async_entries(DOMAIN))
+        return {remote for remote in remotes if isinstance(remote, RemoteConnection)} | {self}
+
     @callback
-    def _keep_camera_id(self, entity_id, unique_id):
-        """Keep the id 4.6 wrote the camera state to, even when its registry entry says `_2`."""
-        registry = er.async_get(self._hass)
-        registered_id = registry.async_get_entity_id("camera", DOMAIN, unique_id)
-        if registered_id in (None, entity_id) or registry.async_get(registered_id).config_entry_id is not None:
-            return  # new, already right, or set up by 4.7 (where the user may have renamed it)
-        try:
-            registry.async_update_entity(registered_id, new_entity_id=entity_id)
-            return
-        except ValueError:
-            pass
-        holder = registry.async_get(entity_id)
+    def remove_state(self, entity_id):
+        """Free an ID this link wrote to, or that only has the state Home Assistant restored. Returns ours."""
         state = self._hass.states.get(entity_id)
-        if (holder is not None and holder.platform == DOMAIN and holder.config_entry_id is None
-                and (state is None or state.attributes.get("restored"))):
-            # Left by an older registration of this remote (reinstalled since: new instance ID); 4.6 wrote here.
-            registry.async_remove(entity_id)
-            with suppress(ValueError):
-                registry.async_update_entity(registered_id, new_entity_id=entity_id)
-                return
-        _LOGGER.warning(
-            "%s: camera shown as %s, because %s belongs to another entity",
-            self.log_name, self._describe(registered_id), self._describe(entity_id),
-        )
+        ours = entity_id in self._entities
+        if state is not None and (ours or entity_id in self._written or state.attributes.get("restored")):
+            self._hass.states.async_remove(entity_id)
+        self.leave_id(entity_id)
+        return state if ours else None
+
+    @callback
+    def leave_id(self, entity_id):
+        self._entities.discard(entity_id)
+        self._written.discard(entity_id)
+
+    @callback
+    def write_state(self, entity_id, state):
+        self._entities.add(entity_id)
+        self._written.add(entity_id)
+        self._hass.states.async_set(entity_id, state.state, state.attributes)
+
+    @callback
+    def move_state(self, old, new):
+        """The user renamed an entity; a camera moves its own state."""
+        if self._is_stopping or (state := self.remove_state(old)) is None:
+            return
+        if (there := self._hass.states.get(new)) is None or there.attributes.get("restored"):
+            self.write_state(new, state)
+        if (before := self._before_outage.pop(old, None)) is not None:
+            self._before_outage[new] = before
+
+    @callback
+    def _follow_late(self, _hass):
+        if not self._is_stopping:
+            self.ids.follow_late()
+
+    @callback
+    def _registry_entry_updated(self, event):
+        if (old := event.data.get("old_entity_id")) is not None:
+            entry = er.async_get(self._hass).async_get(event.data["entity_id"])
+            if entry is not None:
+                self.ids.renamed(entry.id, old)
+        elif event.data["action"] == "remove" and event.data["entity_id"] in self._entities:
+            self.ids.deleted(event.data["entity_id"])
 
     def set_connection_state(self, state):
         """Change current connection state."""
@@ -432,6 +455,10 @@ class RemoteConnection:
 
         self._remove_listener = self._hass.bus.async_listen(EVENT_CALL_SERVICE, self._forward_call)
         self._remove_stop_listener = self._hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_handler)
+        self._remove_registry_listener = self._hass.bus.async_listen(
+            er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_entry_updated)
+        # Not removed: unloaded while Home Assistant tells it has started, that would write an error to the log
+        async_at_started(self._hass, self._follow_late)
         self._task = self._entry.async_create_background_task(
             self._hass, self._run(), f"{DOMAIN} link to {self.log_name}"
         )
@@ -439,12 +466,16 @@ class RemoteConnection:
     async def async_stop(self):
         """Close the link for good: the entry is unloaded, or Home Assistant stops."""
         self._is_stopping = True
+        self.ids.report()  # what the remote's answer was still awaited for: it is not told again
         if self._remove_stop_listener is not None:
             self._remove_stop_listener()
             self._remove_stop_listener = None
         if self._remove_listener is not None:
             self._remove_listener()
             self._remove_listener = None
+        if self._remove_registry_listener is not None:
+            self._remove_registry_listener()
+            self._remove_registry_listener = None
         if self._task is not None:
             self._task.cancel()
             await asyncio.wait([self._task])  # unlike awaiting it, keeps a cancellation of the caller
@@ -741,21 +772,11 @@ class RemoteConnection:
         if isinstance(entity_ids, str):
             entity_ids = (entity_ids.lower(),)
 
-        entities = {entity_id.lower() for entity_id in self._entities}
-
-        entity_ids = entities.intersection(entity_ids)
-
+        entity_ids = {
+            source for entity_id in self._entities.intersection(entity_ids) if (source := self.ids.source_at(entity_id))
+        }
         if not entity_ids:
             return
-
-        if self._entity_prefix:
-
-            def _remove_prefix(entity_id):
-                domain, object_id = split_entity_id(entity_id)
-                object_id = object_id.replace(self._entity_prefix.lower(), "", 1)
-                return domain + "." + object_id
-
-            entity_ids = {_remove_prefix(entity_id) for entity_id in entity_ids}
 
         event_data = copy.deepcopy(event_data)
         event_data["service_data"]["entity_id"] = list(entity_ids)
@@ -800,8 +821,7 @@ class RemoteConnection:
         if (
             self._placement_stale
             and entity_id not in self._placement
-            and self._prefixed_entity_id(entity_id) not in self._written
-            and entity_id not in self.cameras
+            and entity_id not in self.ids
         ):
             # New on the remote: its registry entry came just before, and a Never filter on its device's label or
             # area must know them before it is relayed or registered here (#424). Without a registry entry it is
@@ -816,21 +836,17 @@ class RemoteConnection:
         if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
             return
 
-        if (
-            "unique_id" not in attr
-            and (attr.get("restored") or entity_id.startswith("camera."))
-            and entity_id not in self._came_back
-            and self._prefixed_entity_id(entity_id) not in self._written
-            and entity_id not in self.cameras
-        ):
-            # Relayed states carry their unique ID in every 4.x, except cameras since 4.7 and what the remote
-            # restores at its start.
+        unsure = self._is_unsure(entity_id, attr)
+        if not unsure and entity_id not in self.ids:
+            self.ids.attach([entity_id], self._source_ids)
+            # New here, or renamed on the remote: only its registry tells
+            unsure = (
+                entity_id not in self.ids and entity_id not in self._source_ids and self.ids.must_ask(entity_id)
+            )
+        if unsure:
             self._held[entity_id] = (state, attr)
             self._unsure.add(entity_id)
-            if self._origin_task is None or self._origin_task.done():
-                self._origin_task = self._entry.async_create_background_task(
-                    self._hass, self._read_origins(), f"{DOMAIN} origins of {self.log_name}"
-                )
+            self._ask_origins()
             return
 
         for f in self._filter:
@@ -859,46 +875,44 @@ class RemoteConnection:
             except ValueError:
                 pass
 
-        entity_id = self._prefixed_entity_id(entity_id)
-
-        # Add local unique id
-        domain, object_id = split_entity_id(entity_id)
+        automatic_id = self.ids.automatic_id(entity_id)
+        domain, object_id = split_entity_id(automatic_id)
+        registered = self.ids.entry(entity_id)
+        entity_id = automatic_id.lower() if registered is None else self.ids.entity_id(entity_id)
 
         # A local entity with this ID keeps its state; a camera handles its own ID.
         is_camera = domain == "camera" and self.add_cameras is not None
-        if not is_camera and entity_id not in self._entities and self._is_local_entity(entity_id):
-            if entity_id not in self._left_to_local:
-                self._left_to_local.add(entity_id)
+        if not is_camera and (entity_id is None or registered is None and self._is_local_entity(entity_id)):
+            if automatic_id not in self._left_to_local:
+                self._left_to_local.add(automatic_id)
                 _LOGGER.warning(
                     "%s: %s not relayed, because a local entity has that ID; set an entity prefix",
-                    self.log_name, self._describe(entity_id),
+                    self.log_name, self._describe(automatic_id),
                 )
             return
-        attr['unique_id'] = f"{self._entry.unique_id[:16]}_{entity_id}"
         raw_friendly_name = attr.get("friendly_name")
         orig_name = (
             self._prefixed_entity_friendly_name(raw_friendly_name)
             if raw_friendly_name
             else object_id.replace("_", " ").title()
         )
+        if registered is None:
+            registered = self.ids.register(remote_entity_id, orig_name, self._source_ids)
+            entity_id = registered.entity_id
         # A camera entity writes its own name, after customize: writing the remote's here too would make
         # the two alternate at every state change.
-        if remote_entity_id not in self.cameras:
-            registered = er.async_get(self._hass).async_get_or_create(
-                domain=domain,
-                platform='remote_homeassistant',
-                unique_id=attr['unique_id'],
-                suggested_object_id=object_id,
-                original_name=orig_name,
-            )
-            if not is_camera:
-                self._apply_metadata(remote_entity_id, registered)
+        elif remote_entity_id not in self.cameras and registered.original_name != orig_name:
+            registered = er.async_get(self._hass).async_update_entity(registered.entity_id, original_name=orig_name)
+        attr["unique_id"] = registered.unique_id
+        if not is_camera:
+            self._apply_metadata(remote_entity_id, registered)
 
         # Group members refer to remote IDs; local customizations already use local IDs.
         # Keep unexpected member values as-is: raising here would drop the link.
         if domain == "group" and isinstance(attr.get(CONF_ENTITY_ID), list):
             attr[CONF_ENTITY_ID] = [
-                self._prefixed_entity_id(member) if isinstance(member, str) and valid_entity_id(member) else member
+                self.ids.entity_id(member) or self.ids.automatic_id(member)
+                if isinstance(member, str) and valid_entity_id(member) else member
                 for member in attr[CONF_ENTITY_ID]
             ]
 
@@ -913,7 +927,7 @@ class RemoteConnection:
                 attr[attrId] = self._full_picture_url(value)
 
         if domain == "camera" and self.add_cameras is not None:
-            self._update_camera(remote_entity_id, entity_id, attr["unique_id"], state, attr)
+            self._update_camera(remote_entity_id, attr["unique_id"], state, attr)
             return
         self._entities.add(entity_id)
         self._written.add(entity_id)
@@ -923,9 +937,11 @@ class RemoteConnection:
         """The remote removed an entity."""
         self._held.pop(entity_id, None)
         self._came_back.pop(entity_id, None)
+        self._source_ids.pop(entity_id, None)
         camera = self.cameras.pop(entity_id, None)
         self._all_entity_names.discard(entity_id)  # the remote's own ID, as _relay adds it
-        entity_id = self._prefixed_entity_id(entity_id)
+        source, entity_id = entity_id, self.ids.entity_id(entity_id)
+        self.ids.release(source)
         if camera is not None:
             camera.async_remote_removed()
         elif entity_id in self._entities:  # else not ours: a filter kept it local, the ID may be a local entity's
@@ -960,14 +976,24 @@ class RemoteConnection:
 
     def _got_states(self, states):
         """All the states the remote sends, at connection or after a filter changed: relay them, drop the others."""
-        known = self._entities
-        self._entities = set()
         self._all_entity_names = set()
         listed = {entity["entity_id"] for entity in states}
-        for gone in [entity_id for entity_id in self.cameras if entity_id not in listed or not self._entity_filter(
-                entity_id, *self._placement.get(entity_id, NOWHERE))]:
+        passing = {
+            entity_id for entity_id in listed if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
+        }
+        for gone in self.cameras.keys() - passing:
             # removed on the remote during a drop, or left out since by a label or an area: no more images
             self.cameras.pop(gone).async_remote_removed()
+        for gone in self.ids.attached() - passing:
+            self.ids.release(gone)
+        self.ids.set_listed(listed)
+        self.ids.attach([  # all at once: one can have the ID of another
+            entity["entity_id"] for entity in states
+            if entity["entity_id"] in passing and not self._is_unsure(entity["entity_id"], entity["attributes"])
+            and not self._came_back.get(entity["entity_id"]) and not self._is_own(entity["attributes"].get("unique_id"))
+        ], self._source_ids)
+        known = self._entities
+        self._entities = set()
         for entity in states:
             try:
                 self._relay(entity["entity_id"], entity["state"], entity["attributes"])
@@ -976,10 +1002,7 @@ class RemoteConnection:
                 _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
         # Still listed and let through: a threshold filter that left its current value out keeps its last state,
         # the one from before the outage rather than unavailable.
-        kept = (known - self._entities) & {
-            self._prefixed_entity_id(entity_id) for entity_id in listed
-            if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
-        }
+        kept = (known - self._entities) & {self.ids.entity_id(entity_id) for entity_id in passing}
         # A local entity took the ID during the drop: its state is neither restored nor removed.
         local = {entity_id for entity_id in known - self._entities if self._is_local_entity(entity_id)}
         kept -= local
@@ -993,6 +1016,49 @@ class RemoteConnection:
             # kept as unavailable during the outage, gone from the remote (or filtered out) since
             self._written.discard(entity_id)
             self._hass.states.async_remove(entity_id)
+        if not self._source_ids_asked:
+            self._source_ids_asked = True
+            self._unsure |= self.ids.to_ask()
+        if self._unsure:
+            self._ask_origins()  # and then:
+        else:
+            self._list_attached()
+
+    def _list_attached(self):
+        """Every entity of the list has its entry: settle what depended on that, here and for the other remotes."""
+        self.ids.mark_gone(self._held)
+        changed = [remote for remote in self.all_remotes() if remote.settle_ids()]
+        for remote in {*changed, self} if changed else ():  # this one too: another one wrote to its ID until now
+            remote.relay_again()
+
+    @callback
+    def settle_ids(self):
+        """A remote is up: an ID two of them wrote to can be settled. True when an entity changed its ID."""
+        changed = self._connection is not None and self._states_subscribed and self.ids.decide()
+        self.ids.report()
+        return changed
+
+    @callback
+    def relay_again(self):
+        self._entry.async_create_background_task(
+            self._hass, self._relay_again(), f"{DOMAIN} new entity IDs of {self.log_name}"
+        )
+
+    async def _relay_again(self):
+        """Relay every state of the remote again, after some entities changed their entry."""
+        try:
+            if self._entities_subscription is None:
+                await self._read_states(on_answer=self._got_states)
+            else:
+                self._got_states(self._known_states())
+        except _LINK_ERRORS as err:  # the next connection does it
+            _LOGGER.debug("%s: could not read the states: %s", self.log_name, self._describe(err))
+
+    def _known_states(self):
+        return [
+            {"entity_id": entity_id, "state": state, "attributes": dict(attributes)}
+            for entity_id, (state, attributes) in self._remote_states.items()
+        ]
 
     def _entities_changed(self, event, first):
         """An event of subscribe_entities: {"a": added, "c": changed, "r": removed}, states in short keys.
@@ -1004,10 +1070,7 @@ class RemoteConnection:
             self._remote_states = {
                 entity_id: (short.get("s"), short.get("a") or {}) for entity_id, short in event.get("a", {}).items()
             }
-            self._got_states([
-                {"entity_id": entity_id, "state": state, "attributes": dict(attributes)}
-                for entity_id, (state, attributes) in self._remote_states.items()
-            ])
+            self._got_states(self._known_states())
             return
         for entity_id, short in event.get("a", {}).items():
             self._remote_states[entity_id] = (short.get("s"), short.get("a") or {})
@@ -1125,15 +1188,9 @@ class RemoteConnection:
                 )
                 if self._is_stopping:
                     return
-                registry = er.async_get(self._hass)
                 for source_id in self.registry_metadata.selected:
-                    local_id = self._prefixed_entity_id(source_id)
-                    if local_id not in self._entities:
-                        continue  # excluded, local, or a camera-platform entity
-                    domain, _ = split_entity_id(local_id)
-                    unique_id = f"{self._entry.unique_id[:16]}_{local_id}"
-                    if registered_id := registry.async_get_entity_id(domain, DOMAIN, unique_id):
-                        self._apply_metadata(source_id, registry.async_get(registered_id))
+                    if self.ids.entity_id(source_id) in self._entities:  # else excluded, local, or a camera-platform entity
+                        self._apply_metadata(source_id, self.ids.entry(source_id))
             except Exception:  # metadata is optional; a change that came in meanwhile is still read
                 _LOGGER.debug("%s: could not apply optional registry metadata", self.log_name, exc_info=False)
 
@@ -1176,34 +1233,98 @@ class RemoteConnection:
         """Whether a remote gave this unique ID to an entity it relays from this instance."""
         return isinstance(unique_id, str) and unique_id.startswith(self._own_unique_ids)
 
+    def _is_unsure(self, entity_id, attr):
+        """Whether only the remote's registry tells if it relays this entity from here.
+
+        Relayed states carry their unique ID in every 4.x, except cameras since 4.7 and what the remote restores
+        at its start.
+        """
+        return (
+            "unique_id" not in attr
+            and (attr.get("restored") or entity_id.startswith("camera."))
+            and entity_id not in self._came_back
+            and entity_id not in self.ids
+        )
+
+    def _ask_origins(self):
+        if self._origin_task is None or self._origin_task.done():
+            self._origin_task = self._entry.async_create_background_task(
+                self._hass, self._read_origins(), f"{DOMAIN} origins of {self.log_name}"
+            )
+
     async def _read_origins(self):
-        """Ask the remote's registry which held entities it relays from this instance, and relay the others."""
+        """Ask the remote's registry what the states do not tell, and relay the entities held for it.
+
+        Which ones it relays from this instance, and which one each is, even renamed.
+        """
         await asyncio.sleep(0)  # the first states come as one list: ask once for all of them
         while self._unsure:
-            asked = sorted(self._unsure)[:ORIGINS_PER_CALL]
+            asked = sorted(self._unsure, key=lambda entity_id: (entity_id not in self._held, entity_id))[:ORIGINS_PER_CALL]
             self._unsure.difference_update(asked)
             try:
                 # Applied in the order of the messages: the entity can be replaced right after
-                message = await self.call(
-                    "config/entity_registry/get_entries", timeout=LIST_TIMEOUT, entity_ids=asked,
-                    on_answer=lambda entries, asked=asked: self._got_origins(asked, entries),
-                )
-                if message.get("success", True):
-                    continue
-            except NoAnswer:
-                pass
+                answered = await self._get_entries(asked, lambda entries, asked=asked: self._got_origins(asked, entries))
+                if not answered:  # refused by an old Home Assistant, or no answer: all relayed, as before
+                    asked, self._unsure = {*asked, *self._unsure}, set()
+                    self._got_origins(asked, None)
+                if self._replaced and not self._unsure & self._held.keys():
+                    await self._split_replaced()
             except HomeAssistantError:
                 return  # the link is down: the next connection asks again
-            self._got_origins(asked, {})  # refused by an old Home Assistant, or no answer: relayed, as before
+        self._list_attached()
+
+    async def _get_entries(self, entity_ids, on_answer):
+        """The remote's registry entries of these entities. False when it does not answer."""
+        try:
+            message = await self.call("config/entity_registry/get_entries", timeout=LIST_TIMEOUT,
+                                      entity_ids=entity_ids, on_answer=on_answer)
+        except NoAnswer:
+            return False
+        return message.get("success", True)
 
     def _got_origins(self, asked, entries):
-        for entity_id in self._held.keys() & asked:
-            self._came_back[entity_id] = self._is_own((entries.get(entity_id) or {}).get("unique_id"))
-        self._release_held(asked)
+        known, before = self.ids.by_source_id(), self.ids.source_ids()
+        for entity_id in asked:
+            found = (entries or {}).get(entity_id) or {}
+            source_id = self._source_ids[entity_id] = NO_ANSWER if entries is None else found.get("id")
+            if entity_id in self._held:
+                self._came_back[entity_id] = self._is_own(found.get("unique_id"))
+                self._answered.add(entity_id)
+            other = known.get(source_id, entity_id)
+            if other is None and entity_id not in self._held and before.get(entity_id):
+                self._replaced.add(entity_id)  # it was one now missing from the list: renamed during the outage
+            elif other not in (None, entity_id):
+                self._replaced.add(other)
+            elif entries is not None:
+                self.ids.set_source_id(entity_id, source_id)
+        more = self._unsure & self._held.keys()
+        ready = [
+            entity_id for entity_id in self._answered & self._held.keys()
+            if known.get(source_id := self._source_ids.get(entity_id)) in (None, entity_id)
+            # Another one had this name: where is it now? A later answer can tell, and that one has the entry
+            and not (more and before.get(entity_id) not in (None, source_id))
+        ]
+        self._answered.difference_update(ready)
+        self.ids.attach([entity_id for entity_id in ready if not self._came_back.get(entity_id)], self._source_ids)
+        self._release_held(ready)
+
+    async def _split_replaced(self):
+        """An entity was renamed on the remote, and another one now has its name: each gets its own entry."""
+        others, self._replaced = sorted(self._replaced), set()
+
+        def got(entries):
+            for entity_id in others:
+                self._source_ids[entity_id] = (entries.get(entity_id) or {}).get("id")
+
+        for entity_id in others if await self._get_entries(others, got) else ():
+            if (camera := self.cameras.pop(entity_id, None)) is not None and camera.hass is not None:
+                await camera.async_remove()
+            self.ids.release(entity_id)
+        await self._relay_again()
 
     def _release_held(self, entity_ids=None):
         """Relay the entities (all by default) that waited for an answer of the remote's registries."""
-        held = {entity_id: self._held.pop(entity_id) for entity_id in self._held.keys() & (entity_ids or self._held.keys())}
+        held = {entity_id: self._held.pop(entity_id) for entity_id in self._held.keys() & (self._held.keys() if entity_ids is None else entity_ids)}
         for entity_id, (state, attr) in held.items():
             if self._entities_subscription is not None:
                 # The remote's latest state; none if its new filter leaves the entity out
@@ -1294,6 +1415,7 @@ class RemoteConnection:
         self._entities_subscription = None
         self._states_subscribed = self._registry_changes = self._placement_stale = False
         self._held, self._unsure, self._came_back = {}, set(), {}  # read again with every state below
+        self._source_ids, self._source_ids_asked, self._replaced, self._answered = {}, False, set(), set()
         self._own_unique_ids = f"{(await async_get_instance_id(self._hass))[:16]}_"
         bug = None
         try:

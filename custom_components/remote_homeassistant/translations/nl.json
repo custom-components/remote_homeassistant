@@ -218,6 +218,14 @@
           "fix_on_remote": "Niet van hieruit opgelost: de reparatie vraagt om antwoorden, het toegangstoken is niet van een beheerder, of {remote} antwoordde niet. Los het daar op: [Instellingen → Reparaties]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: sommige entiteits-ID's zijn gewijzigd",
+      "description": "Een andere externe instantie gebruikt dezelfde entiteits-ID's. De entiteiten van {remote} hebben nu hun eigen ID's. Werk de automatiseringen en dashboards bij die ze gebruiken:\n\n{entities}\n\nGeef elke externe instantie in de opties een entiteitsvoorvoegsel om dit te voorkomen."
+    },
+    "renames_reset": {
+      "title": "{remote}: entiteiten hernoemen werkt nu",
+      "description": "Je had deze entiteiten hernoemd, maar hun status bleef onder het vorige ID staan. Dat ID blijft behouden, zodat je automatiseringen blijven werken. Je kunt ze opnieuw hernoemen. Met een andere naam dan de eerste keer gaat de geschiedenis mee; met dezelfde naam blijft die onder het oude ID. Tussen haakjes de naam die je had gekozen:\n\n{entities}"
     }
   }
 }

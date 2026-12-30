@@ -92,13 +92,29 @@ flowchart LR
   B -->|"left out"| X["Not relayed"]
   B -->|"kept"| F{"Filters<br/>above / below"}
   F -->|"outlier"| X
-  F -->|"kept"| P["Prefixes added<br/>switch.garage_pump<br/>Garage Pump"]
-  P --> L["State on the main instance<br/>in the entity registry"]
+  F -->|"kept"| P["Its entry in the entity registry<br/>switch.garage_pump<br/>Garage Pump"]
+  P --> L["State on the main instance<br/>under the ID of that entry"]
 ```
 
 From Home Assistant 2024.9 on the remote, the Only / Never step runs on the remote: what is left out never crosses the link. The above / below filters always run on the main instance.
 
 When two instances relay each other, the remote also sends the main instance's own entities back: they are recognised by their unique ID, which holds the main instance's ID, and left out (from 4.9). A third instance relayed by the remote has another ID, and is relayed. Each step is explained in [Choosing what is relayed](filtering.md).
+
+## The ID of a relayed entity
+
+From 4.9, each relayed entity has an entry in the entity registry, listed under its remote, and its state is written under the ID of that entry. A new one gets the prefix and the entity ID it has on the remote. Then:
+
+| What changes | The entity here |
+|---|---|
+| You rename it here | Keeps that ID from then on, whatever changes below |
+| The entity prefix | Takes the new prefix, unless you renamed it here |
+| Its entity ID on the remote | Takes the new one, unless you renamed it here |
+| It is removed on the remote, or left out by a filter | Its entry stays, and has its settings if it comes back |
+| The remote is removed | Its entry is removed, with its settings. Use [Reconfigure](configuration.md#change-the-address-or-the-token) to change the address or the token |
+
+Name, icon, area, labels and history follow each time. Two limits come from Home Assistant: the history does not move to an ID that already has one, and an ID used by another entity is not taken: the entity then keeps the one it has, and the log says so. An entity renamed on the remote is recognised by its entry in the remote's registry: without a unique ID there, it is a new entity here.
+
+When two remotes have the same entity ID, the second one gets another, such as `sensor.temperature_2`. An entity prefix for each remote avoids it.
 
 ## The path of an action
 
@@ -109,7 +125,7 @@ sequenceDiagram
   participant R as Remote instance
   A->>M: switch.turn_on on switch.garage_pump
   Note over M: the action must exist here, see Missing components
-  M->>M: keeps the entities of this remote, removes the prefix
+  M->>M: keeps the entities of this remote, finds their ID there
   M->>R: call_service switch.turn_on on switch.pump
   R-->>M: done, or refused: the refusal is written to the log
   R-->>M: new state of switch.pump
@@ -150,10 +166,10 @@ An automation that should react to an outage can watch the connection sensor, or
 | What | How |
 |---|---|
 | Remote node | Only registers the discovery page. Everything else is Home Assistant's own websocket and HTTP API |
-| Websocket commands used | `auth`, `subscribe_events`, `subscribe_entities` (remote 2024.9+), `get_states` (older remote), `get_services`, `call_service`, `config/entity_registry/list_for_display` and `config/device_registry/list` (labels and areas), `config/entity_registry/get_entries` (where a camera or a state restored at the remote's start comes from), `config/label_registry/list` (label filters), `unsubscribe_events`; the options form also sends `get_states`, `config/label_registry/list` and `config/area_registry/list` |
+| Websocket commands used | `auth`, `subscribe_events`, `subscribe_entities` (remote 2024.9+), `get_states` (older remote), `get_services`, `call_service`, `config/entity_registry/list_for_display` and `config/device_registry/list` (labels and areas), `config/entity_registry/get_entries` (which entity each one is once renamed, and where a camera or a state restored at the remote's start comes from), `config/label_registry/list` (label filters), `unsubscribe_events`; the options form also sends `get_states`, `config/label_registry/list` and `config/area_registry/list` |
 | Discovery page | Answers `uuid` (the remote's instance ID, which survives restarts and address changes), `location_name`, `ha_version`, `installation_type` and, from 4.7, `integration_version`. Read when a remote is added (title, and the same remote cannot be added twice), when the YAML is reloaded (to find its entry), and before each connection (right instance, token still valid, versions for the diagnostics). It needs a valid token. A remote node on an older version simply leaves the newer fields out |
 | HTTP requests | `GET /api/remote_homeassistant/discovery` before each connection, `GET /api/camera_proxy/<camera>` for images, both with the token |
-| Relayed entities | Written as states, with an entity registry entry so they can be renamed. Unique ID: first 16 characters of the remote's instance ID, then the entity ID. Cameras are real camera entities |
+| Relayed entities | Written as states, under the ID of their entity registry entry. Unique ID: first 16 characters of the remote's instance ID, then prefix and entity ID on the remote, rewritten when one of them changes. The entry's options hold the rest: entity ID and registry ID on the remote, and the ID given here. Cameras are real camera entities |
 | Other events | Fired on the main instance's event bus with their data and context, marked as coming from a remote |
 | Label and area changes | Registries read again 2 seconds after the last change, then the subscription is renewed. A new entity waits for that read before it is relayed |
 | Timers | Ping every 30 s (no answer in 15 s: link closed), retry every 10 s, 30 s for the discovery page, the connection and each command, 300 s for the full lists |

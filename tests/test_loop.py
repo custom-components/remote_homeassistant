@@ -55,7 +55,7 @@ async def test_own_entities_do_not_come_back(hass, any_remote, config_entry):
     await remote.drop()
     await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")
     assert _relayed(hass) == {"switch.pump"}
-    assert remote.received[GET_ENTRIES] == 0  # the states said it all: nothing more crosses the link
+    assert set(remote.asked_about) == {"switch.pump"}  # their states said it all
 
 
 async def test_a_chain_keeps_working(hass, any_remote, config_entry):
@@ -130,7 +130,7 @@ async def test_removed_while_its_origin_is_asked(hass, remote, config_entry):
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
     await remote.drop()  # the question is asked again on the next connection, for what is left
     await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")
-    assert remote.received[GET_ENTRIES] == 1
+    assert remote.asked_about == ["camera.porch", "switch.pump", "switch.pump"]  # not the camera again
     assert _relayed(hass) == {"switch.pump"}
 
 
@@ -155,7 +155,8 @@ async def test_excluded_cameras_are_not_asked_about(hass, remote, config_entry):
     hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "exclude_domains": ["camera"]})
     await setup_entry(hass, config_entry)
     await wait_for(lambda: connection_state(hass) == "connected" and state_of(hass, "switch.garage_pump") == "on")
-    assert remote.received[GET_ENTRIES] == 0
+    await wait_for(lambda: remote.asked_about)
+    assert set(remote.asked_about) == {"switch.pump"}
 
 
 async def test_copies_registered_before_are_left_alone(hass, remote, config_entry):
@@ -168,7 +169,8 @@ async def test_copies_registered_before_are_left_alone(hass, remote, config_entr
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
-    assert registry.async_get("switch.garage_home_gate") == copy
+    kept = registry.async_get("switch.garage_home_gate")
+    assert (kept.id, kept.unique_id, kept.config_entry_id) == (copy.id, copy.unique_id, None)
     assert state_of(hass, "switch.garage_home_gate") is None
 
 

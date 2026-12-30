@@ -12,8 +12,9 @@ from homeassistant.helpers import entity_registry as er
 from . import STATE_CONNECTED, describe_error
 from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
                     CONF_SERVICE_PREFIX, DOMAIN, REMOTE_ID)
+from .registry_ids import GIVEN, GONE, NOTED_PREFIX, SOURCE, WAS
 
-TO_REDACT = {CONF_ACCESS_TOKEN, CONF_HOST}
+TO_REDACT = {CONF_ACCESS_TOKEN, CONF_HOST, NOTED_PREFIX}
 # Prefixes are usually the remote's name, which is often a place or a family name.
 PREFIXES = (CONF_ENTITY_PREFIX, CONF_SERVICE_PREFIX)
 PRIVATE_OPTIONS = {*PREFIXES, CONF_ENTITY_FRIENDLY_NAME_PREFIX, "registry_metadata_names"}
@@ -91,6 +92,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         for item in er.async_get(hass).entities.values()
         if item.platform == DOMAIN and item.unique_id.startswith(prefix)
     ]
+    own = [(item, item.options.get(DOMAIN) or {}) for item in registered]
     # A camera disabled in the registry, or refused by Home Assistant, is never added: no state, entity_id maybe None.
     relayed = {*remote._entities, *(camera.entity_id for camera in remote.cameras.values() if camera.hass is not None)}
     info = remote.remote_info or {}
@@ -125,8 +127,12 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "registered_under_another_id": sorted(
                 f"{item.unique_id[len(prefix):]} -> {item.entity_id}"
                 for item in registered
-                if item.entity_id != item.unique_id[len(prefix):]
+                if item.entity_id != item.unique_id[len(prefix):].lower()
             ),
+            # Two remotes used the same ID: the one this entity had before 4.9
+            "changed_by_4_9": sorted(f"{options[WAS]} -> {item.entity_id}" for item, options in own if WAS in options),
+            # Its state is written under another ID, until the remote that has this one in the registry connects
+            "not_settled": sorted(item.entity_id for item, options in own if SOURCE in options and not {GIVEN, GONE} & {*options}),
             "disabled": sorted(item.entity_id for item in registered if item.disabled_by),
         },
         "proxy_services": [f"{domain}.{service}" for domain, service in remote.proxy_services.registered_services],

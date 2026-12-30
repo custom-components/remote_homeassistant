@@ -31,6 +31,7 @@ from .entity_filter import is_pattern
 from .connection import (  # noqa: F401  re-exported: sensor, diagnostics, config flow, tests
     DATA_CUSTOMIZE, STATE_AUTH_INVALID, STATE_AUTH_REQUIRED, STATE_CONNECTED, STATE_CONNECTING,
     STATE_DISCONNECTED, STATE_INIT, STATE_RECONNECTING, RemoteConnection, describe_error)
+from .registry_ids import delete_issues, note_sources
 from .rest_api import async_get_discovery_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -214,6 +215,8 @@ async def async_setup(hass: HomeAssistant.core.HomeAssistant, config: ConfigType
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Set up Remote Home-Assistant from a config entry."""
+    if entry.unique_id != REMOTE_ID:
+        note_sources(hass, entry)
     _async_import_options_from_yaml(hass, entry)
     if entry.unique_id == REMOTE_ID:
         hass.async_create_task(setup_remote_instance(hass))
@@ -256,6 +259,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         return False
     await remote.async_stop()
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry):
+    """Forget what was said about its entities."""
+    delete_issues(hass, entry)
 
 
 @callback

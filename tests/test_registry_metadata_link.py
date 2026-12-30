@@ -87,7 +87,7 @@ async def test_deselection_undoes_metadata_after_reload(hass, remote, config_ent
     await hass.config_entries.async_reload(config_entry.entry_id)
     await wait_for(lambda: state_of(hass, before.entity_id) == "0" and registered(hass).device_id is None)
     after = registered(hass)
-    assert (after.id, after.unique_id, after.config_entry_id) == (before.id, before.unique_id, None)
+    assert (after.id, after.unique_id, after.config_entry_id) == (before.id, before.unique_id, config_entry.entry_id)
     assert after.entity_category is None
 
 

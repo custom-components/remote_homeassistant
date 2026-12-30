@@ -218,6 +218,14 @@
           "fix_on_remote": "Nicht von hier behoben: Die Reparatur braucht Antworten, das Zugriffstoken gehört keinem Administrator, oder {remote} hat nicht geantwortet. Behebe sie dort: [Einstellungen → Reparaturen]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: Einige Entitäts-IDs haben sich geändert",
+      "description": "Eine andere entfernte Instanz verwendet dieselben Entitäts-IDs. Die Entitäten von {remote} haben jetzt eigene. Passe die Automatisierungen und Dashboards an, die sie verwenden:\n\n{entities}\n\nUm das zu vermeiden, gib jeder entfernten Instanz in ihren Optionen ein Entitätspräfix."
+    },
+    "renames_reset": {
+      "title": "{remote}: Entitäten umbenennen funktioniert jetzt",
+      "description": "Du hattest diese Entitäten umbenannt, aber ihr Zustand blieb unter der vorherigen ID. Diese ID bleibt, damit deine Automatisierungen weiter funktionieren. Du kannst sie erneut umbenennen. Mit einem anderen Namen als beim ersten Mal wird der Verlauf übernommen, mit demselben bleibt er unter der alten ID. In Klammern der Name, den du gewählt hattest:\n\n{entities}"
     }
   }
 }

@@ -5,6 +5,11 @@ import pytest
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+try:
+    from pytest_homeassistant.common import async_mock_service
+except ImportError:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
 from custom_components.remote_homeassistant import DATA_CUSTOMIZE
 from custom_components.remote_homeassistant.const import DOMAIN
 
@@ -271,15 +276,21 @@ async def test_upgrade_keeps_the_entity_ids_users_have(hass, remote, config_entr
     assert state_of(hass, "switch.garage_pump") == "on"
 
 
-@pytest.mark.xfail(strict=True, reason="#363, fixed by #404: states ignore the id set in the registry", raises=TimeoutError)
 async def test_entity_renamed_by_the_user_gets_its_state(hass, remote, config_entry):
-    registry = er.async_get(hass)
-    registry.async_get_or_create("switch", DOMAIN, f"{UNIQUE_PREFIX}_switch.garage_pump", suggested_object_id="garage_pump")
-    registry.async_update_entity("switch.garage_pump", new_entity_id="switch.pool_pump")
-
+    """#363"""
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
-    await wait_for(lambda: state_of(hass, "switch.pool_pump") == "on", timeout=2)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.pool_pump")
+    await wait_for(lambda: state_of(hass, "switch.pool_pump") == "on")
+    assert hass.states.get("switch.garage_pump") is None
+
+    await remote.set_state("switch.pump", "off")
+    await wait_for(lambda: state_of(hass, "switch.pool_pump") == "off")
+    async_mock_service(hass, "switch", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.pool_pump"}, blocking=True)
+    await wait_for(lambda: remote.service_calls)
+    assert remote.service_calls[0]["service_data"]["entity_id"] == ["switch.pump"]
 
 
 async def test_connection_sensor_is_named_after_the_remote(hass, remote, config_entry):

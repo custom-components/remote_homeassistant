@@ -218,6 +218,14 @@
           "fix_on_remote": "Nie naprawiono stąd: naprawa wymaga odpowiedzi, token dostępu nie należy do administratora lub {remote} nie odpowiedział. Napraw ją tam: [Ustawienia → Naprawy]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: zmieniły się niektóre identyfikatory encji",
+      "description": "Inna zdalna instancja używa tych samych identyfikatorów encji. Encje z {remote} mają teraz własne. Zaktualizuj automatyzacje i pulpity, które ich używają:\n\n{entities}\n\nAby tego uniknąć, nadaj każdej zdalnej instancji prefiks encji w jej opcjach."
+    },
+    "renames_reset": {
+      "title": "{remote}: zmiana nazw encji już działa",
+      "description": "Zmieniono nazwy tych encji, ale ich stan pozostawał pod poprzednim identyfikatorem. Ten identyfikator zostaje zachowany, aby automatyzacje nadal działały. Można ponownie zmienić nazwy. Przy innej nazwie niż za pierwszym razem historia zostanie przeniesiona, przy tej samej pozostanie pod starym identyfikatorem. W nawiasach wcześniej wybrana nazwa:\n\n{entities}"
     }
   }
 }
