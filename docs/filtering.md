@@ -1,6 +1,6 @@
 # Choosing what is relayed
 
-By default, every entity of the remote is relayed. The first setting is also asked when you add the remote (from 4.9). Three settings narrow it down, each a step of the options (Settings → Devices & services → Remote Home-Assistant → Configure):
+By default, every entity of the remote is relayed. Three settings narrow it down, each a step of the options (Settings → Devices & services → Remote Home-Assistant → Configure). From 4.9, Only and Never are also asked when you add the remote:
 
 | Step | Setting | Decides |
 |---|---|---|
