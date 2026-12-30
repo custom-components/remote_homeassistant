@@ -27,7 +27,8 @@ class ConnectivitySensor(BinarySensorEntity):
         self._remote = config_entry.runtime_data
         self._signal = f"remote_homeassistant_{config_entry.unique_id}"
         self._attr_unique_id = f"{config_entry.unique_id}_connectivity"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, f"remote_{config_entry.unique_id}")})
+        self._attr_device_info = DeviceInfo(  # named here too: its entity ID has the name, whichever platform comes first
+            identifiers={(DOMAIN, f"remote_{config_entry.unique_id}")}, name=config_entry.title)
 
     @property
     def is_on(self):
