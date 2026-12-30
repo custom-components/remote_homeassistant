@@ -134,6 +134,8 @@ stays disconnected rather than mix up two instances.
 limit (16 MB by default, 4 MB in old versions).
 
 **Fix:** with a remote on 2024.9 or later, relay less (Only, Never). Otherwise, in YAML, set `max_message_size: 33554432` (32 MB). With the UI, ⋮ next to the remote → Reconfigure, and
+
+If the log also says `devices and categories are no longer copied until a reload`, the answer that was too large is the one for "Copy device grouping and categories": the link stays up without that copy.
 enter a larger value: entities and options are kept.
 
 ## The link is unstable

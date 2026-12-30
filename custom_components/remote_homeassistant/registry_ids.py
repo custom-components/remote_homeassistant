@@ -170,6 +170,10 @@ class RelayedIds:
             return self.attached()
         return self.without_source_id()
 
+    def settled(self):
+        """The IDs that only these entities write to."""
+        return {entry.entity_id for source in self._entries if (entry := self.entry(source)) and GIVEN in _options(entry)}
+
     def without_source_id(self):
         return {source for source in self._entries if (entry := self.entry(source)) and SOURCE_ID not in _options(entry)}
 
@@ -252,7 +256,7 @@ class RelayedIds:
             options = _options(entry)
             index = gone if GONE in options else live
             index["id", options.get(SOURCE_ID)] = index["source", options.get(SOURCE)] = entry
-            index["key", entry.unique_id] = entry
+            index["key" if SOURCE in options else "old key", entry.unique_id] = entry
         found = {}
 
         def look(index, kind, value):
@@ -276,6 +280,7 @@ class RelayedIds:
         for index in (live, gone):
             look(index, "key", self._unique_id)
             look(index, "source", str)
+            look(index, "old key", self._unique_id)  # no source: the line of an older prefix, without the settings of now
         for source, entry in found.items():
             self._entries[source] = entry.id
             self._removed.discard(source)
@@ -340,10 +345,11 @@ class RelayedIds:
         elif holder is None or not _is_relayed(holder):  # a local entity: not relayed, except a camera, under its ID
             if entry.domain == "camera":
                 self._give(entry)
-        elif (owner := self._owner(holder)) and GIVEN in _options(holder):
+        elif GIVEN in _options(holder) and (
+                (owner := self._owner(holder)) or self._is_mine(holder) and not self._is_left_over(holder)):
             if last:
                 self._yield_id(source, entry, used, reserved)
-        elif owner or self._is_left_over(holder):  # it is not where the state of that one was
+        elif (owner := self._owner(holder)) or self._is_left_over(holder):  # it is not where the state of that one was
             self._swap(source, entry, holder, owner)
             self._give(self.entry(source), **self._chosen(entry.entity_id, used))
         elif last and entry.domain == "camera":  # not a plain state: it cannot write under the ID of another entry
