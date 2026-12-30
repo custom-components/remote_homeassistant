@@ -28,6 +28,7 @@ from scenario import Instance, _all, wait_until  # noqa: E402
 
 IMAGE = "ghcr.io/home-assistant/home-assistant:2024.12.5"
 NETWORK = "registries"
+LABEL = "remote_homeassistant.registries"  # on what this script creates: it removes nothing else
 REMOTES = {"workshop": "", "garage": "garage_", "cellar": "Cellar_"}  # host name -> prefix on the main instance
 SECRETS = ("access_token", "entity_picture", "user_id")  # state attributes; the picture of a camera holds a token
 
@@ -89,7 +90,7 @@ def start(name: str, release: str, configuration: str) -> str:
                                  cwd=FOLDER.parents[1])
         subprocess.run(["tar", "-x", "-C", folder], check=True, input=archive.stdout)
         (Path(folder) / "configuration.yaml").write_text(configuration, encoding="utf-8")
-        run("docker", "create", "--name", name, "--network", NETWORK, "-p", "127.0.0.1::8123", IMAGE)
+        run("docker", "create", "--label", LABEL, "--name", name, "--network", NETWORK, "-p", "127.0.0.1::8123", IMAGE)
         run("docker", "cp", f"{folder}/.", f"{name}:/config")
     run("docker", "start", name)
     return url(name)
@@ -214,15 +215,16 @@ async def generate(session: aiohttp.ClientSession, release: str, remotes: dict[s
     (FOLDER / f"{release}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def clean(names: list[str]) -> None:
-    for command in (["docker", "rm", "-f", *names], ["docker", "network", "rm", NETWORK]):
-        subprocess.run(command, check=False, capture_output=True)
+def clean() -> None:
+    if containers := run("docker", "ps", "-aq", "--filter", f"label={LABEL}").split():
+        run("docker", "rm", "-f", *containers)
+    if networks := run("docker", "network", "ls", "-q", "--filter", f"label={LABEL}").split():
+        run("docker", "network", "rm", *networks)
 
 
 async def main(releases: list[str]) -> None:
-    names = [*REMOTES, *(f"registries-{release}" for release in releases)]
-    clean(names)
-    run("docker", "network", "create", NETWORK)
+    clean()  # what an interrupted run left
+    run("docker", "network", "create", "--label", LABEL, NETWORK)
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as session:
             remotes = {host: Instance(session, host, start(host, releases[-1], REMOTE.format(name=host.title())))
@@ -231,7 +233,7 @@ async def main(releases: list[str]) -> None:
             await wait_until("remotes running", lambda: _all(*(remote.running() for remote in remotes.values())))
             await asyncio.gather(*(generate(session, release, remotes) for release in releases))
     finally:
-        clean(names)
+        clean()
 
 
 if __name__ == "__main__":

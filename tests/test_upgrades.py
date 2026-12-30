@@ -71,34 +71,37 @@ async def upgraded(hass, hass_storage, socket_enabled, saved):
     await hass.async_block_till_done()
 
     remotes, entries = [], []
-    for stored in saved["storage"]["core.config_entries"]["data"]["entries"]:
-        remote = FakeRemote()
-        remote.uuid, remote.states = stored["unique_id"], saved["remotes"][stored["unique_id"]]
-        await remote.server.start_server()
-        remotes.append(remote)
-        entries.append(MockConfigEntry(
-            domain=DOMAIN, options=stored["options"], version=stored["version"], minor_version=stored["minor_version"],
-            data={**stored["data"], "host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN},
-            **{key: stored[key] for key in ("entry_id", "unique_id", "title", "source")},
+    try:
+        for stored in saved["storage"]["core.config_entries"]["data"]["entries"]:
+            remote = FakeRemote()
+            remote.uuid, remote.states = stored["unique_id"], saved["remotes"][stored["unique_id"]]
+            await remote.server.start_server()
+            remotes.append(remote)
+            entries.append(MockConfigEntry(
+                domain=DOMAIN, options=stored["options"], version=stored["version"], minor_version=stored["minor_version"],
+                data={**stored["data"], "host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN},
+                **{key: stored[key] for key in ("entry_id", "unique_id", "title", "source")},
+            ))
+            entries[-1].add_to_hass(hass)
+        assert await async_setup_component(hass, DOMAIN, {})  # sets every entry up, as at a start
+        # The cameras can come after the rest
+        await wait_for(lambda: all(
+            state_of(hass, f"group.{_prefix(entry)}room".lower()) == "off"
+            and state_of(hass, f"camera.{_prefix(entry)}yard".lower()) == "idle"
+            for entry in entries
         ))
-        entries[-1].add_to_hass(hass)
-    assert await async_setup_component(hass, DOMAIN, {})  # sets every entry up, as at a start
-    # The cameras can come after the rest
-    await wait_for(lambda: all(
-        state_of(hass, f"group.{_prefix(entry)}room".lower()) == "off"
-        and state_of(hass, f"camera.{_prefix(entry)}yard".lower()) == "idle"
-        for entry in entries
-    ))
-    for minutes in (1, 2):  # Home Assistant cleans the devices after 10 s, then ends the timer that spaces the cleanups
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=minutes))
-        await hass.async_block_till_done()
-    yield before
-    for entry in entries:
-        await hass.config_entries.async_unload(entry.entry_id)
-    for remote in remotes:
-        await remote.drop()
-        await remote.server.close()
-    await _heartbeat_timers_done()
+        for minutes in (1, 2):  # Home Assistant cleans the devices after 10 s, then ends the timer that spaces the cleanups
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=minutes))
+            await hass.async_block_till_done()
+        yield before
+    finally:
+        for entry in entries:
+            await hass.config_entries.async_unload(entry.entry_id)
+        for remote in remotes:
+            remote.available = False
+            await remote.drop()
+            await remote.server.close()
+        await _heartbeat_timers_done()
 
 
 def _prefix(entry) -> str:
