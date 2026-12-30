@@ -165,7 +165,7 @@ class RemoteConnection:
         self._max_msg_size = config_entry.data.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
 
         self._entity_filter = EntityFilter(config_entry.options)
-        self._placement = {}  # entity_id -> (labels, area) on the remote, read when a filter uses them
+        self._placement = {}  # entity_id -> what the remote's registry tells of it, read when a filter uses it
         self._registry_task = None
         self._registry_changes = False  # a registry event not read yet
         self._placement_stale = False  # a registry event whose labels and areas are not applied yet
@@ -842,7 +842,7 @@ class RemoteConnection:
         if self._came_back.get(entity_id) or self._is_own(attr.get("unique_id")):
             return  # this instance's own entity: relayed again, each side would copy the other's copies for ever
 
-        if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
+        if not self._entity_filter(entity_id, self._placement.get(entity_id, NOWHERE)):
             return
 
         unsure = self._is_unsure(entity_id, attr)
@@ -988,7 +988,7 @@ class RemoteConnection:
         self._all_entity_names = set()
         listed = {entity["entity_id"] for entity in states}
         passing = {
-            entity_id for entity_id in listed if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
+            entity_id for entity_id in listed if self._entity_filter(entity_id, self._placement.get(entity_id, NOWHERE))
         }
         for gone in self.cameras.keys() - passing:
             # removed on the remote during a drop, or left out since by a label or an area: no more images
@@ -1133,11 +1133,11 @@ class RemoteConnection:
         return states["result"]
 
     async def _read_placement(self):
-        """Labels and area of the remote entities, for the filters that use them."""
+        """What the registries of the remote tell of its entities, for the filters that use it."""
         entities = await self.call("config/entity_registry/list_for_display", timeout=LIST_TIMEOUT)
         devices = await self.call("config/device_registry/list", timeout=LIST_TIMEOUT)
         if not (entities.get("success", True) and devices.get("success", True)):
-            self._registry_missing("labels and areas", "label and area")
+            self._registry_missing("labels, areas and integrations", "label, area, integration and hidden")
             return {}
         uses_labels = self._entity_filter.include.labels or self._entity_filter.exclude.labels
         if uses_labels and not (await self.call("config/label_registry/list", timeout=LIST_TIMEOUT)).get("success", True):

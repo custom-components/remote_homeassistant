@@ -13,7 +13,7 @@ The main instance shows the entities of one or more remote instances as its own,
 
 - States, attributes and cameras of the remote, under a prefix you choose.
 - Actions on these entities are sent to the remote.
-- You choose what is relayed: by domain, label, area, entity or pattern.
+- You choose what is relayed: by domain, integration, label, area, entity or pattern.
 - The link heals by itself; during an outage the entities stay, `unavailable`.
 
 ## What is relayed
@@ -43,7 +43,7 @@ The remote only answers a small discovery page. The main instance does the rest 
 - **Remote instance:** any Home Assistant from 0.111, with this integration set up as a remote node. Some features need a more recent remote; an older one keeps working without them:
   - filtering on the remote, so that it sends only what passes the filter: 2024.9;
   - filters by label: 2024.4;
-  - filters by area: 2023.3.
+  - filters by area or integration, hidden entities left out: 2023.3.
 - **Versions of the integration:** the remote node only serves a discovery page, unchanged since 4.0 apart from the version number added in 4.7. Main and remote can be updated in any order; a remote you cannot reach can stay on its version.
 
 ## Installation
@@ -62,7 +62,7 @@ Details, YAML and every option: [Configuration](docs/configuration.md).
 |---|---|
 | [How it works](docs/how-it-works.md) | The link, a connection step by step, the path of a state and of an action, outages. With diagrams |
 | [Configuration](docs/configuration.md) | Setup on both instances, options, changing the address or the token, a dedicated user, YAML, proxy actions, removal |
-| [Choosing what is relayed](docs/filtering.md) | Only and Never (domains, labels, areas, patterns), filters above / below, subscribed events, data usage on a metered link |
+| [Choosing what is relayed](docs/filtering.md) | Only and Never (domains, integrations, labels, areas, patterns, hidden entities), filters above / below, subscribed events, data usage on a metered link |
 | [Troubleshooting](docs/troubleshooting.md) | The common problems and their fixes, and what to attach to a bug report |
 
 ## Troubleshooting

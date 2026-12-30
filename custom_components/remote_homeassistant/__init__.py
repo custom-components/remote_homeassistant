@@ -47,6 +47,8 @@ CONF_FILTER = "filter"
 CONF_MAX_MSG_SIZE = "max_message_size"
 CONF_LABELS = "labels"
 CONF_AREAS = "areas"
+CONF_INTEGRATIONS = "integrations"
+CONF_HIDDEN = "hidden"
 
 
 DEFAULT_ENTITY_PREFIX = ""
@@ -70,8 +72,10 @@ FILTER_SCHEMA = vol.Schema(
         vol.Optional(CONF_DOMAINS, default=[]): vol.All(cv.ensure_list, [cv.string]),
         vol.Optional(CONF_LABELS, default=[]): vol.All(cv.ensure_list, [cv.string]),  # label IDs of the remote
         vol.Optional(CONF_AREAS, default=[]): vol.All(cv.ensure_list, [cv.string]),  # area IDs of the remote
+        vol.Optional(CONF_INTEGRATIONS, default=[]): vol.All(cv.ensure_list, [cv.string]),  # such as mqtt
     }
 )
+EXCLUDE_SCHEMA = FILTER_SCHEMA.extend({vol.Optional(CONF_HIDDEN, default=False): cv.boolean})
 
 INSTANCES_SCHEMA = vol.Schema(
     {
@@ -81,7 +85,7 @@ INSTANCES_SCHEMA = vol.Schema(
         vol.Optional(CONF_VERIFY_SSL, default=True): cv.boolean,
         vol.Required(CONF_ACCESS_TOKEN): cv.string,
         vol.Optional(CONF_MAX_MSG_SIZE, default=DEFAULT_MAX_MSG_SIZE): vol.Coerce(int),
-        vol.Optional(CONF_EXCLUDE, default={}): FILTER_SCHEMA,
+        vol.Optional(CONF_EXCLUDE, default={}): EXCLUDE_SCHEMA,
         vol.Optional(CONF_INCLUDE, default={}): FILTER_SCHEMA,
         vol.Optional(CONF_FILTER, default=[]): vol.All(
             cv.ensure_list,

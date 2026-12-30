@@ -23,6 +23,9 @@ CONF_INCLUDE_LABELS = "include_labels"
 CONF_EXCLUDE_LABELS = "exclude_labels"
 CONF_INCLUDE_AREAS = "include_areas"
 CONF_EXCLUDE_AREAS = "exclude_areas"
+CONF_INCLUDE_INTEGRATIONS = "include_integrations"
+CONF_EXCLUDE_INTEGRATIONS = "exclude_integrations"
+CONF_EXCLUDE_HIDDEN = "exclude_hidden"
 
 CONF_MAIN = "main"  # translation keys of the first screen (selector.instance_type)
 CONF_REMOTE = "remote"

@@ -42,12 +42,14 @@
             "description": "仅转发此处列出的实体。留空则转发全部实体。",
             "data": {
               "include_domains": "域",
+              "include_integrations": "集成",
               "include_labels": "标签",
               "include_areas": "区域",
               "include_entities": "实体和匹配模式"
             },
             "data_description": {
               "include_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "include_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
               "include_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "include_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
               "include_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
@@ -58,15 +60,19 @@
             "description": "即使“仅转发”中包含此处列出的实体，也不会转发这些实体。",
             "data": {
               "exclude_domains": "域",
+              "exclude_integrations": "集成",
               "exclude_labels": "标签",
               "exclude_areas": "区域",
-              "exclude_entities": "实体和匹配模式"
+              "exclude_entities": "实体和匹配模式",
+              "exclude_hidden": "隐藏的实体"
             },
             "data_description": {
               "exclude_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "exclude_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
               "exclude_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "exclude_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
-              "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
+              "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。",
+              "exclude_hidden": "在远程实例中被隐藏的实体。"
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "仅转发此处列出的实体。留空则转发全部实体。",
             "data": {
               "include_domains": "域",
+              "include_integrations": "集成",
               "include_labels": "标签",
               "include_areas": "区域",
               "include_entities": "实体和匹配模式"
             },
             "data_description": {
               "include_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "include_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
               "include_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "include_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
               "include_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
@@ -167,15 +175,19 @@
             "description": "即使“仅转发”中包含此处列出的实体，也不会转发这些实体。",
             "data": {
               "exclude_domains": "域",
+              "exclude_integrations": "集成",
               "exclude_labels": "标签",
               "exclude_areas": "区域",
-              "exclude_entities": "实体和匹配模式"
+              "exclude_entities": "实体和匹配模式",
+              "exclude_hidden": "隐藏的实体"
             },
             "data_description": {
               "exclude_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "exclude_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
               "exclude_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "exclude_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
-              "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
+              "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。",
+              "exclude_hidden": "在远程实例中被隐藏的实体。"
             }
           }
         }

@@ -42,12 +42,14 @@
             "description": "Geef alleen door wat hier staat. Leeg: alles.",
             "data": {
               "include_domains": "Domeinen",
+              "include_integrations": "Integraties",
               "include_labels": "Labels",
               "include_areas": "Ruimtes",
               "include_entities": "Entiteiten en patronen"
             },
             "data_description": {
               "include_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "include_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
               "include_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "include_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
               "include_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
@@ -58,15 +60,19 @@
             "description": "Geef nooit door wat hier staat, ook als Alleen het noemt.",
             "data": {
               "exclude_domains": "Domeinen",
+              "exclude_integrations": "Integraties",
               "exclude_labels": "Labels",
               "exclude_areas": "Ruimtes",
-              "exclude_entities": "Entiteiten en patronen"
+              "exclude_entities": "Entiteiten en patronen",
+              "exclude_hidden": "Verborgen entiteiten"
             },
             "data_description": {
               "exclude_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "exclude_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
               "exclude_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "exclude_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
-              "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
+              "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery.",
+              "exclude_hidden": "Entiteiten die op de externe instantie verborgen zijn."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "Geef alleen door wat hier staat. Leeg: alles.",
             "data": {
               "include_domains": "Domeinen",
+              "include_integrations": "Integraties",
               "include_labels": "Labels",
               "include_areas": "Ruimtes",
               "include_entities": "Entiteiten en patronen"
             },
             "data_description": {
               "include_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "include_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
               "include_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "include_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
               "include_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
@@ -167,15 +175,19 @@
             "description": "Geef nooit door wat hier staat, ook als Alleen het noemt.",
             "data": {
               "exclude_domains": "Domeinen",
+              "exclude_integrations": "Integraties",
               "exclude_labels": "Labels",
               "exclude_areas": "Ruimtes",
-              "exclude_entities": "Entiteiten en patronen"
+              "exclude_entities": "Entiteiten en patronen",
+              "exclude_hidden": "Verborgen entiteiten"
             },
             "data_description": {
               "exclude_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
+              "exclude_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
               "exclude_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "exclude_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
-              "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
+              "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery.",
+              "exclude_hidden": "Entiteiten die op de externe instantie verborgen zijn."
             }
           }
         }

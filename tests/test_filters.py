@@ -11,7 +11,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.remote_homeassistant import INSTANCES_SCHEMA, async_yaml_to_config_entry
 from custom_components.remote_homeassistant.connection import NoAnswer
-from custom_components.remote_homeassistant.entity_filter import EntityFilter, placement
+from custom_components.remote_homeassistant.entity_filter import EntityFilter, Placed, placement
 
 from .conftest import connection_state, setup_entry, state_of, wait_for
 
@@ -26,10 +26,10 @@ STATES = {
 }
 # switch.pump: labelled through its device, light.cellar: in the cellar through its device
 REGISTRY = [
-    {"ei": "sensor.desk_battery", "lb": ["garage"]},
-    {"ei": "sensor.temp", "ai": "cellar"},
-    {"ei": "switch.pump", "di": "pump"},
-    {"ei": "light.cellar", "di": "lamp"},
+    {"ei": "sensor.desk_battery", "pl": "mqtt", "lb": ["garage"]},
+    {"ei": "sensor.temp", "pl": "zha", "ai": "cellar"},
+    {"ei": "switch.pump", "pl": "mqtt", "di": "pump", "hb": True},
+    {"ei": "light.cellar", "pl": "switch_as_x", "di": "lamp"},
 ]
 DEVICES = [
     {"id": "pump", "area_id": None, "labels": ["garage"]},
@@ -73,6 +73,12 @@ async def _setup(hass, remote, config_entry, old_remote=False, **options):
         ({"include_domains": ["sensor"], "exclude_labels": ["garage"]}, {"sensor.hall_battery", "sensor.temp"}),
         ({"include_labels": ["garage"], "include_entities": ["light.cellar"], "exclude_domains": ["switch"]},
          {"sensor.desk_battery", "light.cellar"}),
+        ({"include_integrations": ["mqtt"]}, {"sensor.desk_battery", "switch.pump"}),  # (#347)
+        ({"exclude_integrations": [" MQTT", "zha"]}, {"sensor.hall_battery", "light.cellar"}),
+        ({"exclude_hidden": True}, set(STATES) - {"switch.pump"}),  # (#219)
+        ({"include_integrations": ["mqtt"], "exclude_hidden": True}, {"sensor.desk_battery"}),
+        ({"include_entities": ["switch.pump", "light.cellar"], "exclude_hidden": True}, {"light.cellar"}),
+        ({"exclude_hidden": False}, set(STATES)),
     ],
 )
 async def test_what_is_relayed(hass, remote, config_entry, old_remote, options, expected):
@@ -164,6 +170,20 @@ async def test_a_new_entity_without_registry_entry_is_relayed_after_the_registri
     assert not config_entry.runtime_data._held
 
 
+@pytest.mark.parametrize("old_remote", [False, True], ids=["filtered on the remote", "old remote"])
+async def test_an_entity_hidden_or_added_on_the_remote_applies_without_reload(hass, remote, config_entry, old_remote):
+    await _setup(hass, remote, config_entry, old_remote, include_integrations=["mqtt"], exclude_hidden=True)
+    await wait_for(lambda: _relayed(hass) == {"sensor.desk_battery"})
+
+    remote.registry_entities[0]["hb"] = True  # hidden
+    del remote.registry_entities[2]["hb"]  # shown again
+    remote.registry_entities.append({"ei": "switch.fan", "pl": "mqtt"})  # a new device
+    await remote.push_event({"action": "create", "entity_id": "switch.fan"}, "entity_registry_updated")
+    await remote.set_state("switch.fan", "on")
+    await wait_for(lambda: _relayed(hass) == {"switch.pump", "switch.fan"})
+    assert remote.connection_count == 1
+
+
 async def test_a_newer_state_wins_over_a_held_one(hass, remote, config_entry):
     """Placed while the registries are read, a newer state is relayed at once: the held one must not come back."""
     await _setup(hass, remote, config_entry, old_remote=True, exclude_labels=["garage"])
@@ -171,7 +191,7 @@ async def test_a_newer_state_wins_over_a_held_one(hass, remote, config_entry):
     link._placement_stale = True
     link._relay("sensor.new", "5", {})
     assert state_of(hass, "sensor.garage_new") is None  # held
-    link._placement["sensor.new"] = (frozenset(), None)
+    link._placement["sensor.new"] = Placed()
     link._relay("sensor.new", "6", {})
     link._release_held()
     await wait_for(lambda: state_of(hass, "sensor.garage_new") == "6")
@@ -217,7 +237,7 @@ async def test_a_remote_that_does_not_tell_its_labels(hass, remote, config_entry
     remote.unknown_commands = {"config/entity_registry/list_for_display"}
     await _setup(hass, remote, config_entry, include_domains=["switch"], include_labels=["garage"])
     await wait_for(lambda: _relayed(hass) == {"switch.pump"})  # the domain still works
-    assert "the label and area filters match nothing" in caplog.text
+    assert "the label, area, integration and hidden filters match nothing" in caplog.text
 
 
 async def test_a_failed_registry_refresh_reconnects(hass, remote, config_entry, monkeypatch):
@@ -357,15 +377,15 @@ def test_filter_rules():
     assert entity_filter("sensor.desk_battery")
     assert not entity_filter("sensor.desk_battery_level")  # a pattern matches the whole ID
     assert not entity_filter("sensor.temp")
-    assert entity_filter("sensor.temp", frozenset({"garage"}), None)
-    assert not entity_filter("light.desk", frozenset(), "cellar")
+    assert entity_filter("sensor.temp", Placed(labels=frozenset({"garage"})))
+    assert not entity_filter("light.desk", Placed(area="cellar"))
     assert EntityFilter({})("anything.at_all")
     assert entity_filter.uses_registry and not EntityFilter({"include_entities": ["a.*"]}).uses_registry
 
 
 def test_placement_of_entities_without_device_or_registry_entry():
     assert placement([{"ei": "a.b"}, {"ei": "c.d", "di": "gone", "lb": ["x"]}], []) == {
-        "a.b": (frozenset(), None), "c.d": (frozenset({"x"}), None),
+        "a.b": Placed(), "c.d": Placed(labels=frozenset({"x"})),
     }
 
 
@@ -398,14 +418,17 @@ def test_yaml_patterns(value, expected):
     assert _yaml("include", value) == expected
 
 
-def test_yaml_labels_and_areas_become_options():
+def test_yaml_registry_filters_become_options():
     conf = INSTANCES_SCHEMA({
         "host": "remote.example", "access_token": "token",
-        "include": {"labels": "garage"}, "exclude": {"areas": ["cellar"], "entities": "sensor.*_battery"},
+        "include": {"labels": "garage", "integrations": "mqtt"},
+        "exclude": {"areas": ["cellar"], "entities": "sensor.*_battery", "hidden": True},
     })
     _, options = async_yaml_to_config_entry(conf)
     assert options["include_labels"] == ["garage"]
     assert options["exclude_areas"] == ["cellar"]
+    assert options["include_integrations"] == ["mqtt"]
+    assert options["exclude_hidden"] is True
     assert options["exclude_entities"] == ["sensor.*_battery"]
 
 

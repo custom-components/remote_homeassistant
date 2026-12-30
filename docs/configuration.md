@@ -70,7 +70,7 @@ Settings → Devices & services → Remote Home-Assistant → **Configure**. Fou
 | 1 | Load component | Integrations to load here so that the actions of relayed entities exist (see [Missing components](#missing-components)) |
 | 1 | Service prefix, Remote Services | [Proxy actions](#proxy-actions) |
 | 1 | Seconds between camera images | Each camera asks the remote for one image at most this often; meanwhile the last image is shown again. Empty: one per second in a live view. See [Data usage](filtering.md#data-usage-on-a-metered-link) |
-| 2 | Only / Never | What is relayed, by domain, label, area, entity or pattern. Only empty: everything. Never wins over Only. See [Choosing what is relayed](filtering.md#only-and-never) |
+| 2 | Only / Never | What is relayed, by domain, integration, label, area, entity or pattern, hidden entities or not. Only empty: everything. Never wins over Only. See [Choosing what is relayed](filtering.md#only-and-never) |
 | 3 | Filters | Ignore numeric states above or below a value, for entities matching a pattern (`sensor.*_power`) and a unit. See [filters](filtering.md#ignore-outliers-filters-above--below) |
 | 4 | Subscribed events | Event types of the remote fired here as well. See [subscribed events](filtering.md#subscribed-events) |
 
@@ -173,8 +173,8 @@ remote_homeassistant:
 | `max_message_size` | int | 16777216 | Largest message accepted from the remote, in bytes |
 | `entity_prefix` | string | | Prefix of the relayed entity IDs |
 | `entity_friendly_name_prefix` | string | | Prefix of the relayed names |
-| `include` | mapping | everything | Only: `domains`, `entities` (IDs or patterns), `labels` (label IDs, remote 2024.4+), `areas` (area IDs) |
-| `exclude` | mapping | nothing | Never, same keys. Wins over `include` |
+| `include` | mapping | everything | Only: `domains`, `entities` (IDs or patterns), `labels` (label IDs, remote 2024.4+), `areas` (area IDs), `integrations` (such as `mqtt`) |
+| `exclude` | mapping | nothing | Never, same keys, and `hidden: true` for the entities hidden on the remote. Wins over `include` |
 | `filter` | list | | Each item: `entity_id` (pattern), `unit_of_measurement`, `above`, `below`. See [filters](filtering.md#ignore-outliers-filters-above--below) |
 | `subscribe_events` | list | | Other event types of the remote fired on the main instance. State changes always come through |
 | `load_components` | list | | Integrations to load on the main instance, see [Missing components](#missing-components) |

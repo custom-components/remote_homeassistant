@@ -39,11 +39,14 @@ from .const import (
     CONF_EXCLUDE_AREAS,
     CONF_EXCLUDE_DOMAINS,
     CONF_EXCLUDE_ENTITIES,
+    CONF_EXCLUDE_HIDDEN,
+    CONF_EXCLUDE_INTEGRATIONS,
     CONF_EXCLUDE_LABELS,
     CONF_FILTER,
     CONF_INCLUDE_AREAS,
     CONF_INCLUDE_DOMAINS,
     CONF_INCLUDE_ENTITIES,
+    CONF_INCLUDE_INTEGRATIONS,
     CONF_INCLUDE_LABELS,
     CONF_LOAD_COMPONENTS,
     CONF_MAIN,
@@ -111,16 +114,24 @@ def _names(message, key):
 
 # What the forms ask the remote, to offer a choice.
 STATES, LABELS, AREAS = "get_states", "config/label_registry/list", "config/area_registry/list"
+ENTITIES = "config/entity_registry/list_for_display"
 PREFIXES = (CONF_ENTITY_PREFIX, CONF_ENTITY_FRIENDLY_NAME_PREFIX)
 
-# The two parts of the filter form, and the options each one holds.
+# The two parts of the filter form, and the lists each one holds. Never also has the hidden entities.
 FILTER_SECTIONS = {
-    "include": (CONF_INCLUDE_DOMAINS, CONF_INCLUDE_LABELS, CONF_INCLUDE_AREAS, CONF_INCLUDE_ENTITIES),
-    "exclude": (CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_LABELS, CONF_EXCLUDE_AREAS, CONF_EXCLUDE_ENTITIES),
+    "include": (CONF_INCLUDE_DOMAINS, CONF_INCLUDE_INTEGRATIONS, CONF_INCLUDE_LABELS, CONF_INCLUDE_AREAS,
+                CONF_INCLUDE_ENTITIES),
+    "exclude": (CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_INTEGRATIONS, CONF_EXCLUDE_LABELS, CONF_EXCLUDE_AREAS,
+                CONF_EXCLUDE_ENTITIES),
 }
 
 
-def _filter_schema(values, names, labels, areas):
+def _integrations(message):
+    """The integrations that have entities in the registry the remote sent; none when it refused."""
+    return sorted({item["pl"] for item in message["result"]["entities"]}) if message.get("success", True) else []
+
+
+def _filter_schema(values, names, labels, areas, integrations):
     """The Only and Never parts of a form, filled with values. names: the entity IDs to choose from."""
     entities = sorted(names)
     domains = sorted({entity_id.split(".")[0] for entity_id in entities if not is_pattern(entity_id)})
@@ -129,12 +140,14 @@ def _filter_schema(values, names, labels, areas):
         return vol.Optional(key, default=values.get(key) or vol.UNDEFINED), selector
 
     schema = {}
-    for part, (domains_key, labels_key, areas_key, entities_key) in FILTER_SECTIONS.items():
-        fields = [field(domains_key, _multi_select(domains))]
+    for part, (domains_key, integrations_key, labels_key, areas_key, entities_key) in FILTER_SECTIONS.items():
+        fields = [field(domains_key, _multi_select(domains)), field(integrations_key, _multi_select(integrations))]
         for key, choices in ((labels_key, labels), (areas_key, areas)):
             if choices is not None or values.get(key):  # an old remote has no label: no field, unless set in YAML
                 fields.append(field(key, _pick(choices or {}, values.get(key) or [])))
         fields.append(field(entities_key, _multi_select(entities)))
+        if part == "exclude":
+            fields.append((vol.Optional(CONF_EXCLUDE_HIDDEN, default=bool(values.get(CONF_EXCLUDE_HIDDEN))), bool))
         schema[vol.Required(part)] = section(vol.Schema(dict(fields)), {"collapsed": False})
     return schema
 
@@ -295,12 +308,13 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(title=self._title, data=self._data, options=values)
 
         if self._choices is None:
-            answers = await async_ask(self.hass, self._data, (LABELS, AREAS, STATES))  # the longest answer last
+            answers = await async_ask(self.hass, self._data, (LABELS, AREAS, ENTITIES, STATES))  # the longest last
             refused = {"success": False}
             self._choices = (
                 {state["entity_id"] for state in answers.get(STATES, refused).get("result") or []},
                 _names(answers.get(LABELS, refused), "label_id"),
                 _names(answers.get(AREAS, refused), "area_id"),
+                _integrations(answers.get(ENTITIES, refused)),
             )
         return self.async_show_form(
             step_id="relay",
@@ -550,10 +564,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 return await self.async_step_general_filters()
 
         _, entities = await self._domains_and_entities()
-        _, labels, areas = await self._remote_choices()
+        _, *others = await self._remote_choices()
         return self.async_show_form(
             step_id="domain_entity_filters",
-            data_schema=vol.Schema(_filter_schema(values, entities, labels, areas)),
+            data_schema=vol.Schema(_filter_schema(values, entities, *others)),
             errors=errors,
         )
 
@@ -644,14 +658,14 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         return self.config_entry.options.get(conf) or vol.UNDEFINED
 
     async def _remote_choices(self):
-        """Entity IDs, labels and areas of the remote, read once per form.
+        """Entity IDs, labels, areas and integrations of the remote, read once per form.
 
         The link only gets the states that pass the filter: the entities are asked for here.
-        Offline: the entities seen so far, and no label nor area.
+        Offline: the entities seen so far, and nothing else.
         """
         if self._choices is None:
             remote = self.config_entry.runtime_data
-            names, labels, areas = set(remote._all_entity_names), None, None
+            names, labels, areas, integrations = set(remote._all_entity_names), None, None, []
             try:  # apart: a large remote over a slow link must not cost the label and area fields
                 names = {state["entity_id"] for state in await remote._read_states()}
             except HomeAssistantError as err:
@@ -659,14 +673,15 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             try:
                 labels = _names(await remote.call(LABELS), "label_id")
                 areas = _names(await remote.call(AREAS), "area_id")
+                integrations = _integrations(await remote.call(ENTITIES))
             except HomeAssistantError as err:
                 _LOGGER.debug("%s: the form lists what it knows: %s", remote.log_name, err)
-            self._choices = names, labels, areas
+            self._choices = names, labels, areas, integrations
         return self._choices
 
     async def _domains_and_entities(self):
         """Return all entities and domains exposed by remote instance."""
-        names, _, _ = await self._remote_choices()
+        names, *_ = await self._remote_choices()
 
         # Include entities we have in the config explicitly, otherwise they will be
         # pre-selected and not possible to remove if they are no longer present on

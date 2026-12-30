@@ -92,19 +92,20 @@ async def test_prefix_and_filters_apply_from_the_first_entity(hass, remote):
     remote.states = {entity_id: {"state": "on", "attributes": {"friendly_name": "Remote name"}}
                      for entity_id in ("switch.pump", "light.desk", "sensor.door_battery")}
     remote.labels, remote.areas = {"private": "Private"}, {"attic": "Attic"}
+    remote.registry_entities = [{"ei": "switch.pump", "pl": "mqtt"}]
     seen = set()
     hass.bus.async_listen("state_changed", lambda event: seen.add(event.data["entity_id"]))
 
     result = await _relay_form(hass, remote)
     assert _filter_choices(result, "include") == {
-        "include_domains": ["light", "sensor", "switch"], "include_labels": ["private"], "include_areas": ["attic"],
+        "include_domains": ["light", "sensor", "switch"], "include_integrations": ["mqtt"], "include_labels": ["private"], "include_areas": ["attic"],
         "include_entities": ["light.desk", "sensor.door_battery", "switch.pump"]}
     answer = {"entity_prefix": "garage_", "entity_friendly_name_prefix": "Garage ",
               "include": {"include_domains": ["switch"], "include_entities": [" sensor.*_BATTERY"]}, "exclude": {}}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], answer)
     assert result["result"].options == {
         "entity_prefix": "garage_", "entity_friendly_name_prefix": "Garage ",
-        "include_domains": ["switch"], "include_entities": ["sensor.*_battery"]}
+        "include_domains": ["switch"], "include_entities": ["sensor.*_battery"], "exclude_hidden": False}
 
     await wait_for(lambda: hass.states.get("switch.garage_pump") and hass.states.get("sensor.garage_door_battery"))
     await hass.async_block_till_done()
@@ -144,14 +145,14 @@ async def test_a_remote_is_added_even_when_its_entities_cannot_be_listed(hass, r
     result = await hass.config_entries.flow.async_configure(result["flow_id"], details)
     assert result["step_id"] == "relay"
     fields = _filter_choices(result, "include")
-    assert set(fields) == {"include_domains", "include_entities"} | {
+    assert set(fields) == {"include_domains", "include_integrations", "include_entities"} | {
         "old remote": {"include_areas"}, "too big": {"include_areas", "include_labels"}}.get(trouble, set())
     assert fields["include_entities"] == (["switch.pump"] if trouble == "old remote" else [])
 
     remote.websocket_token, remote.silent_commands = TOKEN, set()
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"include": {"include_domains": ["switch"]}, "exclude": {}})
-    assert result["result"].options == {"include_domains": ["switch"]}
+    assert result["result"].options == {"include_domains": ["switch"], "exclude_hidden": False}
 
 
 async def test_a_remote_added_again_with_its_prefix_finds_its_settings(hass, remote):

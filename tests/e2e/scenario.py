@@ -212,6 +212,20 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
         await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.pump", "labels": []})
         await wait_until("the label moved, without a reload", lambda: _all(
             _is(main.state("input_boolean.heater"), "off"), _is(main.state("input_boolean.pump"), None)), 60)
+
+        # 7. By integration (#347), without what is hidden on the remote (#219), applied without a reload as well.
+        flow = await main.post("/api/config/config_entries/options/flow", {"handler": entry_id})
+        flow = await main.post(f"/api/config/config_entries/options/flow/{flow['flow_id']}", {"service_prefix": "remote_"})
+        assert "input_boolean" in str(flow["data_schema"][0]["schema"][1]), flow  # offered under Only, Integrations
+        for answer in ({"include": {"include_integrations": ["input_boolean"]}, "exclude": {"exclude_hidden": True}}, {}, {}):
+            result = await main.post(f"/api/config/config_entries/options/flow/{flow['flow_id']}", answer)
+        assert result["type"] == "create_entry", result
+        await wait_until("only the entities of the integration relayed", lambda: _all(
+            _is(main.state("input_boolean.pump"), "on"), _is(main.state("input_boolean.heater"), "off"),
+            _is(main.state("camera.porch"), None)), 60)
+        await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.heater", "hidden_by": "user"})
+        await wait_until("the hidden entity gone, without a reload", lambda: _all(
+            _is(main.state("input_boolean.heater"), None), _is(main.state("input_boolean.pump"), "on")), 60)
         log("all checks passed")
 
 
