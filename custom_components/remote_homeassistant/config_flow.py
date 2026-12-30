@@ -407,13 +407,21 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         if getattr(self.config_entry, "runtime_data", None) is None:  # disabled, or its setup failed
             return self.async_abort(reason="not_loaded")
 
+        values = self.config_entry.options
+        errors = {}
         if user_input is not None:
-            self.options = {
-                key: value for key, value in self.config_entry.options.items()
-                if key == "registry_metadata_entities"
-            }
-            self.options.update(user_input)
-            return await self.async_step_domain_entity_filters()
+            values = user_input
+            if selected := values.get("registry_metadata_entities"):
+                selected = values["registry_metadata_entities"] = [value.strip().lower() for value in selected]
+                if not all(valid_entity_id(value) for value in selected):
+                    errors["registry_metadata_entities"] = "entity_id_only"
+            if not errors:
+                self.options = {
+                    key: value for key, value in self.config_entry.options.items()
+                    if key == "registry_metadata_entities"
+                }
+                self.options.update(values)
+                return await self.async_step_domain_entity_filters()
 
         domains, entities = await self._domains_and_entities()
         domains = set(
@@ -429,45 +437,42 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_ENTITY_PREFIX,
                         description={
-                            "suggested_value": self.config_entry.options.get(
-                                CONF_ENTITY_PREFIX
-                            )
+                            "suggested_value": values.get(CONF_ENTITY_PREFIX)
                         },
                     ): str,
                     vol.Optional(
                         CONF_ENTITY_FRIENDLY_NAME_PREFIX,
                         description={
-                            "suggested_value": self.config_entry.options.get(
-                                CONF_ENTITY_FRIENDLY_NAME_PREFIX
-                            )
+                            "suggested_value": values.get(CONF_ENTITY_FRIENDLY_NAME_PREFIX)
                         },
                     ): str,
                     vol.Optional(
                         CONF_LOAD_COMPONENTS,
-                        default=self._default(CONF_LOAD_COMPONENTS),
+                        default=values.get(CONF_LOAD_COMPONENTS) or vol.UNDEFINED,
                     ): _multi_select(sorted(domains)),
                     vol.Required(
                         CONF_SERVICE_PREFIX,
-                        default=self.config_entry.options.get(CONF_SERVICE_PREFIX)
+                        default=values.get(CONF_SERVICE_PREFIX)
                         or slugify(self.config_entry.title),
                     ): str,
                     vol.Optional(
                         CONF_SERVICES,
-                        default=self._default(CONF_SERVICES),
+                        default=values.get(CONF_SERVICES) or vol.UNDEFINED,
                     ): _multi_select(remote.proxy_services.services),
                     vol.Optional(
                         "registry_metadata_entities",
-                        default=self._default("registry_metadata_entities"),
-                    ): _multi_select(entities),
+                        default=values.get("registry_metadata_entities") or vol.UNDEFINED,
+                    ): _multi_select(entity_id for entity_id in entities if not is_pattern(entity_id)),
                     vol.Optional(
                         CONF_CAMERA_INTERVAL,
-                        description={"suggested_value": self.config_entry.options.get(CONF_CAMERA_INTERVAL)},
+                        description={"suggested_value": values.get(CONF_CAMERA_INTERVAL)},
                     ): NumberSelector(
                         NumberSelectorConfig(min=0, max=3600, step=1, unit_of_measurement="s",
                                              mode=NumberSelectorMode.BOX)
                     ),
                 }
             ),
+            errors=errors,
         )
 
     async def async_step_domain_entity_filters(self, user_input=None):

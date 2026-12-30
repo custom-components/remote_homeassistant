@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Chaque entité doit être un identifiant, comme sensor.temperature, ou un motif, comme sensor.*_battery."
+      "invalid_entity": "Chaque entité doit être un identifiant, comme sensor.temperature, ou un motif, comme sensor.*_battery.",
+      "entity_id_only": "Uniquement des identifiants d'entité, comme sensor.temperature : les motifs comme sensor.*_battery ne fonctionnent pas ici."
     },
     "abort": {
       "not_supported": "Aucune option de configuration n'est prise en charge pour un nœud distant",

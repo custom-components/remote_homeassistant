@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Elke entiteit moet een entiteit-ID zijn, zoals sensor.temperature, of een patroon, zoals sensor.*_battery."
+      "invalid_entity": "Elke entiteit moet een entiteit-ID zijn, zoals sensor.temperature, of een patroon, zoals sensor.*_battery.",
+      "entity_id_only": "Alleen entiteit-ID's, zoals sensor.temperature: patronen zoals sensor.*_battery werken hier niet."
     },
     "abort": {
       "not_supported": "Een extern knooppunt ondersteunt geen configuratieopties",

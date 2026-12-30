@@ -6,7 +6,7 @@ What changes in each version, as Home Assistant shows it when updating. Older ve
 
 ### New
 
-- **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had; removing the remote also removes the selected entities from the entity registry. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
+- **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had; removing the remote also removes the selected entities from the entity registry. It takes entity IDs only, not patterns such as `sensor.*_battery`. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
 
 ### Thanks
 

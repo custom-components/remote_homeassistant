@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Každá entita musí byť ID entity, napríklad sensor.temperature, alebo vzor, napríklad sensor.*_battery."
+      "invalid_entity": "Každá entita musí byť ID entity, napríklad sensor.temperature, alebo vzor, napríklad sensor.*_battery.",
+      "entity_id_only": "Iba ID entít, napríklad sensor.temperature: vzory ako sensor.*_battery tu nefungujú."
     },
     "abort": {
       "not_supported": "Pre vzdialený uzol nie sú podporované žiadne možnosti konfigurácie",

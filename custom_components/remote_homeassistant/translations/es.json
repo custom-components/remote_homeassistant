@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Cada entidad debe ser un ID de entidad, como sensor.temperature, o un patrón, como sensor.*_battery."
+      "invalid_entity": "Cada entidad debe ser un ID de entidad, como sensor.temperature, o un patrón, como sensor.*_battery.",
+      "entity_id_only": "Solo ID de entidad, como sensor.temperature: los patrones como sensor.*_battery no funcionan aquí."
     },
     "abort": {
       "not_supported": "Un nodo remoto no admite opciones de configuración",

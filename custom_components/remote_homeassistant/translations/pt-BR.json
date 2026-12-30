@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Cada entidade deve ser um ID de entidade, como sensor.temperature, ou um padrão, como sensor.*_battery."
+      "invalid_entity": "Cada entidade deve ser um ID de entidade, como sensor.temperature, ou um padrão, como sensor.*_battery.",
+      "entity_id_only": "Somente IDs de entidade, como sensor.temperature: padrões como sensor.*_battery não funcionam aqui."
     },
     "abort": {
       "not_supported": "Nenhuma opção de configuração é suportada para um nó remoto",

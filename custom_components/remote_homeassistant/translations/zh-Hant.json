@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "每個實體都必須是實體 ID（例如 sensor.temperature）或比對模式（例如 sensor.*_battery）。"
+      "invalid_entity": "每個實體都必須是實體 ID（例如 sensor.temperature）或比對模式（例如 sensor.*_battery）。",
+      "entity_id_only": "只能填寫實體 ID（例如 sensor.temperature）：比對模式（例如 sensor.*_battery）在此處無效。"
     },
     "abort": {
       "not_supported": "遠端節點不支援任何設定選項",
