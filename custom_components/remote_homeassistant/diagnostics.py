@@ -65,7 +65,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
     if entry.unique_id == REMOTE_ID:
         return {"role": "remote node"}
 
-    prefixes = sorted({p for key in PREFIXES if (p := entry.options.get(key))}, key=len, reverse=True)
+    used = (*map(entry.options.get, PREFIXES), entry.data.get(NOTED_PREFIX))  # the one from before a change too
+    prefixes = sorted({prefix for prefix in used if prefix}, key=len, reverse=True)
     diagnostics = {
         "role": "main",
         "source": entry.source,

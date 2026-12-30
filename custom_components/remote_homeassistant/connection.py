@@ -397,8 +397,10 @@ class RemoteConnection:
         if self._is_stopping:
             return
         for entity_id in self._entities:  # the groups it is in
-            group = self._hass.states.get(entity_id)
-            if group is not None and old in (members := group.attributes.get("entity_id") or ()) and isinstance(members, (list, tuple)):
+            if not entity_id.startswith("group.") or (group := self._hass.states.get(entity_id)) is None:
+                continue
+            members = group.attributes.get("entity_id")
+            if isinstance(members, (list, tuple)) and old in members:
                 self._hass.states.async_set(entity_id, group.state, {
                     **group.attributes, "entity_id": [new if member == old else member for member in members]})
         if (state := self.remove_state(old)) is None:

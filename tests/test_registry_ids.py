@@ -1014,9 +1014,13 @@ async def test_the_groups_follow_a_rename(hass, remote, config_entry):
 
     _has(remote, switch__pump="r1", switch__lamp="r2")
     remote.states["group.all"] = {"state": "on", "attributes": {"entity_id": ["switch.pump", "switch.lamp"]}}
-    await _start(hass, config_entry, remote, "group.garage_all")
+    remote.states["group.odd"] = {"state": "on", "attributes": {"entity_id": 42}}
+    remote.states["sensor.reference"] = {"state": "on", "attributes": {"entity_id": ["switch.garage_pump"]}}
+    await _start(hass, config_entry, remote, "group.garage_all", "group.garage_odd", "sensor.garage_reference")
     er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.my_pump")
     await wait_for(lambda: members() == ["switch.my_pump", "switch.garage_lamp"])
+    await wait_for(lambda: state_of(hass, "switch.my_pump") == "on")
+    assert hass.states.get("sensor.garage_reference").attributes["entity_id"] == ["switch.garage_pump"]  # as on the remote
     # A prefix applied at the end of the start
     hass.set_state(CoreState.starting)
     await _start(hass, config_entry, remote, "switch.garage_lamp", prefix="cellar_")
@@ -1029,7 +1033,7 @@ async def test_the_groups_follow_a_rename(hass, remote, config_entry):
 async def test_the_diagnostics_do_not_tell_a_former_prefix(hass, remote, config_entry, other):
     from custom_components.remote_homeassistant.diagnostics import async_get_config_entry_diagnostics
     _as_4_8(hass, "family_", "sensor.temp")
-    _as_4_8(hass, "family_", "sensor.temp", uuid=OTHER_UUID)
+    _as_4_8(hass, "family_", "sensor.temp", "sensor.removed", uuid=OTHER_UUID)
     _has(remote, sensor__temp="a")
     _has(other, sensor__temp="1")
     await _start(hass, config_entry, remote, "sensor.family_temp", prefix="family_")
