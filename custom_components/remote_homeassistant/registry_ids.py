@@ -60,15 +60,16 @@ def note_sources(hass, config_entry):
     """
     registry = er.async_get(hass)
     prefix, data = config_entry.options.get(CONF_ENTITY_PREFIX, ""), dict(config_entry.data)
-    prefixes = sorted({prefix, data.pop(NOTED_PREFIX, prefix)}, key=len, reverse=True)
+    entries, used = _entries_of(registry, config_entry), data.pop(NOTED_PREFIX, prefix)
+    if any(SOURCE in _options(entry) for entry in entries):
+        used = prefix  # the registry was saved with the notes: what has none is newer, from a return to 4.8
     noted = hass.data.setdefault(f"{DOMAIN}_noted", set())  # since Home Assistant started: maybe not saved yet
-    for entry in _entries_of(registry, config_entry):
+    for entry in entries:
         if SOURCE in _options(entry) or GONE in _options(entry):
             continue
         noted.add(config_entry.entry_id)
         domain, _, object_id = entry.unique_id[17:].partition(".")
-        used = next((one for one in prefixes if object_id.startswith(one)), None)
-        if used is None:
+        if not object_id.startswith(used):
             _save(registry, entry, **{GONE: True})
         else:
             _save(registry, entry, **{SOURCE: f"{domain}.{object_id[len(used):]}"})
@@ -264,6 +265,7 @@ class RelayedIds:
         # Each rule for all of them before the next: the result does not depend on their order.
         for index in (live, gone):
             look(index, "id", source_ids.get)
+        for index in (live, gone):
             look(index, "key", self._unique_id)
             look(index, "source", str)
         for source, entry in found.items():
@@ -392,9 +394,10 @@ class RelayedIds:
     # After: an automatic ID follows the prefix and the name on the remote, a chosen one stays
 
     def follow_late(self):
-        """Home Assistant has started: before, 2024.12 would not move the history."""
+        """Home Assistant has started: before, 2024.12 would not move the history. True when some had to wait."""
         late, self._late = self._late, set()
         self._follow([source for source in late if source in self], now=True)
+        return bool(late)
 
     def _follow(self, sources, now=False):
         now = now or self._hass.state is CoreState.running

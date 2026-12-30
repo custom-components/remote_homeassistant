@@ -31,7 +31,7 @@ from .entity_filter import is_pattern
 from .connection import (  # noqa: F401  re-exported: sensor, diagnostics, config flow, tests
     DATA_CUSTOMIZE, STATE_AUTH_INVALID, STATE_AUTH_REQUIRED, STATE_CONNECTED, STATE_CONNECTING,
     STATE_DISCONNECTED, STATE_INIT, STATE_RECONNECTING, RemoteConnection, describe_error)
-from .registry_ids import delete_issues, note_sources
+from .registry_ids import NOTED_PREFIX, delete_issues, note_sources
 from .rest_api import async_get_discovery_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -166,6 +166,8 @@ async def _async_update_config_entry_if_from_yaml(hass, entries_by_id, conf, pos
         entry = entries_by_id.get(info["uuid"])
         if entry:
             data, options = async_yaml_to_config_entry(conf)
+            if NOTED_PREFIX in entry.data:
+                data[NOTED_PREFIX] = entry.data[NOTED_PREFIX]
             hass.config_entries.async_update_entry(entry, data=data, options=options)
 
 

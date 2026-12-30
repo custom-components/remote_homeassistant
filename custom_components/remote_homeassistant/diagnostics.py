@@ -129,8 +129,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
                 for item in registered
                 if item.entity_id != item.unique_id[len(prefix):].lower()
             ),
-            # Two remotes used the same ID: the one this entity had before 4.9
-            "changed_by_4_9": sorted(f"{options[WAS]} -> {item.entity_id}" for item, options in own if WAS in options),
+            # Two remotes used the same ID. Not the one from before: it can have a prefix that is no longer known here
+            "changed_by_4_9": sorted(item.entity_id for item, options in own if WAS in options),
             # Its state is written under another ID, until the remote that has this one in the registry connects
             "not_settled": sorted(item.entity_id for item, options in own if SOURCE in options and not {GIVEN, GONE} & {*options}),
             "disabled": sorted(item.entity_id for item in registered if item.disabled_by),

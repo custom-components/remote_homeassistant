@@ -394,7 +394,14 @@ class RemoteConnection:
     @callback
     def move_state(self, old, new):
         """The user renamed an entity; a camera moves its own state."""
-        if self._is_stopping or (state := self.remove_state(old)) is None:
+        if self._is_stopping:
+            return
+        for entity_id in self._entities:  # the groups it is in
+            group = self._hass.states.get(entity_id)
+            if group is not None and old in (members := group.attributes.get("entity_id") or ()) and isinstance(members, (list, tuple)):
+                self._hass.states.async_set(entity_id, group.state, {
+                    **group.attributes, "entity_id": [new if member == old else member for member in members]})
+        if (state := self.remove_state(old)) is None:
             return
         if (there := self._hass.states.get(new)) is None or there.attributes.get("restored"):
             self.write_state(new, state)
@@ -403,8 +410,8 @@ class RemoteConnection:
 
     @callback
     def _follow_late(self, _hass):
-        if not self._is_stopping:
-            self.ids.follow_late()
+        if not self._is_stopping and self.ids.follow_late() and self._connection is not None and self._states_subscribed:
+            self.relay_again()  # the groups they are in
 
     @callback
     def _registry_entry_updated(self, event):
@@ -1310,13 +1317,17 @@ class RemoteConnection:
 
     async def _split_replaced(self):
         """An entity was renamed on the remote, and another one now has its name: each gets its own entry."""
-        others, self._replaced = sorted(self._replaced), set()
+        others, self._replaced, before = sorted(self._replaced), set(), self.ids.source_ids()
 
         def got(entries):
             for entity_id in others:
                 self._source_ids[entity_id] = (entries.get(entity_id) or {}).get("id")
 
-        for entity_id in others if await self._get_entries(others, got) else ():
+        if not await self._get_entries(others, got):
+            for entity_id in others:  # at least, it is not the one it was
+                if self._source_ids.get(entity_id, before.get(entity_id)) == before.get(entity_id):
+                    self._source_ids[entity_id] = NO_ANSWER
+        for entity_id in others:
             if (camera := self.cameras.pop(entity_id, None)) is not None and camera.hass is not None:
                 await camera.async_remove()
             self.ids.release(entity_id)

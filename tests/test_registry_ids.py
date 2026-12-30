@@ -940,3 +940,100 @@ async def test_actions_reach_it(hass, remote, config_entry):
                                          "service_data": {"entity_id": "switch.garage_lamp"}})
     await wait_for(lambda: remote.service_calls, timeout=1)
     assert remote.service_calls[0]["service_data"]["entity_id"] == ["switch.pump"]
+
+
+async def test_a_power_cut_after_a_prefix_that_some_names_had(hass, remote, config_entry):
+    """Without a prefix until now: `garage_pump` is not `pump` with the new one."""
+    _as_4_8(hass, "", "switch.garage_pump")
+    _named(hass, "switch.garage_pump", "Pool")
+    _has(remote, switch__garage_pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump", prefix="")
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    er.async_get(hass).async_update_entity_options("switch.garage_pump", DOMAIN, None)
+    await _start(hass, config_entry, remote, "switch.garage_garage_pump", prefix="garage_")
+    assert _name(hass, "switch.garage_garage_pump") == "Pool"
+
+
+async def test_a_new_prefix_in_yaml_keeps_the_noted_one(hass, remote, config_entry):
+    """The data of the entry is replaced by the one of the YAML section."""
+    from custom_components.remote_homeassistant import _async_update_config_entry_if_from_yaml
+    _as_4_8(hass, "garage_", "switch.pump")
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    yaml = {key: value for key, value in config_entry.data.items() if key != "noted_prefix"}
+    await _async_update_config_entry_if_from_yaml(
+        hass, {config_entry.unique_id: config_entry}, {**yaml, "entity_prefix": "cellar_"}, 1)
+    await wait_for(lambda: _states(hass) == {"switch.cellar_pump"})
+    assert config_entry.data["noted_prefix"] == "garage_"
+
+
+async def test_back_with_the_name_of_another_one_that_is_gone(hass, remote, config_entry):
+    """`a` was left out for long, `b` is removed, then `a` comes back as `b`: its id tells which one it is."""
+    _has(remote, switch__a="r1", switch__b="r2", light__desk="d")
+    await _start(hass, config_entry, remote, "switch.garage_a", "switch.garage_b")
+    _named(hass, "switch.garage_a", "A")
+    _named(hass, "switch.garage_b", "B")
+    _has(remote, switch__b="r2", light__desk="d")
+    await _start(hass, config_entry, remote, "switch.garage_b")
+    await remote.remove_state("switch.b")
+    await wait_for(lambda: _states(hass) == {"light.garage_desk"})
+    remote.registry_ids["switch.b"] = "r1"
+    await remote.set_state("switch.b", "on")
+    await wait_for(lambda: "switch.garage_b" in _states(hass))
+    assert _name(hass, "switch.garage_b") == "A"
+
+
+async def test_a_device_replaced_and_no_second_answer(hass, remote, config_entry, monkeypatch):
+    """The remote told where the old one is, not what the new one is: it is not the old one."""
+    monkeypatch.setattr(link_module, "LIST_TIMEOUT", 0.2)
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    _named(hass, "switch.garage_pump", "Old one")
+    remote.registry_ids = {"switch.pump": "r2", "switch.pump_old": "r1"}
+    handle = remote._handle
+
+    async def once(ws, msg):
+        await handle(ws, msg)
+        if msg["type"] == "config/entity_registry/get_entries":
+            remote.silent_commands = {msg["type"]}
+
+    monkeypatch.setattr(remote, "_handle", once)
+    await remote.set_state("switch.pump_old", "on")
+    await wait_for(lambda: _states(hass) == {"switch.garage_pump", "switch.garage_pump_old"})
+    await _settled(hass, config_entry)
+    assert (_name(hass, "switch.garage_pump_old"), _name(hass, "switch.garage_pump")) == ("Old one", None)
+    remote.silent_commands = set()
+    monkeypatch.setattr(remote, "_handle", handle)
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    assert config_entry.runtime_data.ids.by_source_id() == {"r1": "switch.pump_old", "r2": "switch.pump"}
+
+
+async def test_the_groups_follow_a_rename(hass, remote, config_entry):
+    def members():
+        return hass.states.get("group.garage_all").attributes["entity_id"]
+
+    _has(remote, switch__pump="r1", switch__lamp="r2")
+    remote.states["group.all"] = {"state": "on", "attributes": {"entity_id": ["switch.pump", "switch.lamp"]}}
+    await _start(hass, config_entry, remote, "group.garage_all")
+    er.async_get(hass).async_update_entity("switch.garage_pump", new_entity_id="switch.my_pump")
+    await wait_for(lambda: members() == ["switch.my_pump", "switch.garage_lamp"])
+    # A prefix applied at the end of the start
+    hass.set_state(CoreState.starting)
+    await _start(hass, config_entry, remote, "switch.garage_lamp", prefix="cellar_")
+    hass.set_state(CoreState.running)
+    config_entry.runtime_data._follow_late(hass)
+    await wait_for(lambda: hass.states.get("group.cellar_all")
+                   and hass.states.get("group.cellar_all").attributes["entity_id"] == ["switch.my_pump", "switch.cellar_lamp"])
+
+
+async def test_the_diagnostics_do_not_tell_a_former_prefix(hass, remote, config_entry, other):
+    from custom_components.remote_homeassistant.diagnostics import async_get_config_entry_diagnostics
+    _as_4_8(hass, "family_", "sensor.temp")
+    _as_4_8(hass, "family_", "sensor.temp", uuid=OTHER_UUID)
+    _has(remote, sensor__temp="a")
+    _has(other, sensor__temp="1")
+    await _start(hass, config_entry, remote, "sensor.family_temp", prefix="family_")
+    await _start(hass, other.entry, other, "sensor.family_temp_2", prefix="family_")
+    await _start(hass, other.entry, other, "sensor.site_temp", prefix="site_")
+    diagnostics = await async_get_config_entry_diagnostics(hass, other.entry)
+    assert "changed_by_4_9" in str(diagnostics) and "family" not in str(diagnostics)
