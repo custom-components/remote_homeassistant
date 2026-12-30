@@ -49,7 +49,7 @@
             },
             "data_description": {
               "include_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
-              "include_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
+              "include_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha. Behalve die zonder unieke ID.",
               "include_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "include_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
               "include_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
@@ -68,7 +68,7 @@
             },
             "data_description": {
               "exclude_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
-              "exclude_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
+              "exclude_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha. Behalve die zonder unieke ID.",
               "exclude_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "exclude_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
               "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery.",
@@ -164,7 +164,7 @@
             },
             "data_description": {
               "include_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
-              "include_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
+              "include_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha. Behalve die zonder unieke ID.",
               "include_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "include_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
               "include_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery."
@@ -183,7 +183,7 @@
             },
             "data_description": {
               "exclude_domains": "Alle entiteiten van deze domeinen, zoals light of sensor.",
-              "exclude_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha.",
+              "exclude_integrations": "Alle entiteiten van deze integraties van de externe instantie, zoals mqtt of zha. Behalve die zonder unieke ID.",
               "exclude_labels": "Labels van de externe instantie, op de entiteit of op haar apparaat.",
               "exclude_areas": "Ruimtes van de externe instantie: die van de entiteit, anders die van haar apparaat.",
               "exclude_entities": "Entiteit-ID's, of patronen met * en ?, zoals sensor.*_battery.",

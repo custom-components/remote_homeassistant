@@ -49,7 +49,7 @@
             },
             "data_description": {
               "include_domains": "Every entity of these domains, such as light or sensor.",
-              "include_integrations": "Every entity of these integrations of the remote, such as mqtt or zha.",
+              "include_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "include_labels": "Labels of the remote, set on the entity or on its device.",
               "include_areas": "Areas of the remote: the entity's, else its device's.",
               "include_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
@@ -68,7 +68,7 @@
             },
             "data_description": {
               "exclude_domains": "Every entity of these domains, such as light or sensor.",
-              "exclude_integrations": "Every entity of these integrations of the remote, such as mqtt or zha.",
+              "exclude_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "exclude_labels": "Labels of the remote, set on the entity or on its device.",
               "exclude_areas": "Areas of the remote: the entity's, else its device's.",
               "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery.",
@@ -164,7 +164,7 @@
             },
             "data_description": {
               "include_domains": "Every entity of these domains, such as light or sensor.",
-              "include_integrations": "Every entity of these integrations of the remote, such as mqtt or zha.",
+              "include_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "include_labels": "Labels of the remote, set on the entity or on its device.",
               "include_areas": "Areas of the remote: the entity's, else its device's.",
               "include_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
@@ -183,7 +183,7 @@
             },
             "data_description": {
               "exclude_domains": "Every entity of these domains, such as light or sensor.",
-              "exclude_integrations": "Every entity of these integrations of the remote, such as mqtt or zha.",
+              "exclude_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "exclude_labels": "Labels of the remote, set on the entity or on its device.",
               "exclude_areas": "Areas of the remote: the entity's, else its device's.",
               "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery.",

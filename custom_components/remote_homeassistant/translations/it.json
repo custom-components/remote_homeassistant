@@ -49,7 +49,7 @@
             },
             "data_description": {
               "include_domains": "Tutte le entità di questi domini, come light o sensor.",
-              "include_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha.",
+              "include_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha. Tranne quelle senza un ID univoco.",
               "include_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
               "include_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
               "include_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery."
@@ -68,7 +68,7 @@
             },
             "data_description": {
               "exclude_domains": "Tutte le entità di questi domini, come light o sensor.",
-              "exclude_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha.",
+              "exclude_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha. Tranne quelle senza un ID univoco.",
               "exclude_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
               "exclude_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
               "exclude_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery.",
@@ -164,7 +164,7 @@
             },
             "data_description": {
               "include_domains": "Tutte le entità di questi domini, come light o sensor.",
-              "include_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha.",
+              "include_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha. Tranne quelle senza un ID univoco.",
               "include_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
               "include_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
               "include_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery."
@@ -183,7 +183,7 @@
             },
             "data_description": {
               "exclude_domains": "Tutte le entità di questi domini, come light o sensor.",
-              "exclude_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha.",
+              "exclude_integrations": "Tutte le entità di queste integrazioni del remoto, come mqtt o zha. Tranne quelle senza un ID univoco.",
               "exclude_labels": "Etichette del remoto, sull'entità o sul suo dispositivo.",
               "exclude_areas": "Aree del remoto: quella dell'entità, altrimenti quella del suo dispositivo.",
               "exclude_entities": "ID di entità, o modelli con * e ?, come sensor.*_battery.",

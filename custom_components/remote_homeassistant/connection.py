@@ -1136,20 +1136,21 @@ class RemoteConnection:
         """What the registries of the remote tell of its entities, for the filters that use it."""
         entities = await self.call("config/entity_registry/list_for_display", timeout=LIST_TIMEOUT)
         devices = await self.call("config/device_registry/list", timeout=LIST_TIMEOUT)
-        if not (entities.get("success", True) and devices.get("success", True)):
-            self._registry_missing("labels, areas and integrations", "label, area, integration and hidden")
-            return {}
         uses_labels = self._entity_filter.include.labels or self._entity_filter.exclude.labels
+        if not (entities.get("success", True) and devices.get("success", True)):
+            self._registry_missing(
+                "labels, areas and integrations", "label, area, integration and hidden", "2024.4" if uses_labels else "2023.3")
+            return {}
         if uses_labels and not (await self.call("config/label_registry/list", timeout=LIST_TIMEOUT)).get("success", True):
-            self._registry_missing("labels", "label")  # 2023.3 to 2024.3: the registries answer, without labels
+            self._registry_missing("labels", "label", "2024.4")  # 2023.3 to 2024.3: the registries answer, without labels
         return placement(entities["result"]["entities"], devices["result"])
 
-    def _registry_missing(self, what, filters):
+    def _registry_missing(self, what, filters, version):
         """Once per entry: it is read again at each connection and at each registry change."""
         log = _LOGGER.debug if self._registry_warned else _LOGGER.warning
         self._registry_warned = True
-        log("%s does not tell the %s of its entities (it needs Home Assistant 2024.4 or later): the %s filters "
-            "match nothing", self.log_name, what, filters)
+        log("%s does not tell the %s of its entities (it needs Home Assistant %s or later): the %s filters "
+            "match nothing", self.log_name, what, version, filters)
 
     def _registry_changed(self, message):
         """A label, area or device changed on the remote: read the registries again."""

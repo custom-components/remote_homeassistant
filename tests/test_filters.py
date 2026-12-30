@@ -233,11 +233,14 @@ async def test_without_label_or_area_filter_the_registries_are_not_read(hass, re
     assert remote.received["subscribe_events"] == 1  # the repairs; state_changed comes through subscribe_entities
 
 
-async def test_a_remote_that_does_not_tell_its_labels(hass, remote, config_entry, caplog):
+@pytest.mark.parametrize(
+    ("options", "version"), [({"include_labels": ["garage"]}, "2024.4"), ({"include_integrations": ["mqtt"]}, "2023.3")])
+async def test_a_remote_that_does_not_tell_its_registry(hass, remote, config_entry, caplog, options, version):
     remote.unknown_commands = {"config/entity_registry/list_for_display"}
-    await _setup(hass, remote, config_entry, include_domains=["switch"], include_labels=["garage"])
+    await _setup(hass, remote, config_entry, include_domains=["switch"], **options)
     await wait_for(lambda: _relayed(hass) == {"switch.pump"})  # the domain still works
     assert "the label, area, integration and hidden filters match nothing" in caplog.text
+    assert f"it needs Home Assistant {version} or later" in caplog.text
 
 
 async def test_a_failed_registry_refresh_reconnects(hass, remote, config_entry, monkeypatch):

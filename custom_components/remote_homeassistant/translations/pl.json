@@ -49,7 +49,7 @@
             },
             "data_description": {
               "include_domains": "Wszystkie encje tych domen, np. light lub sensor.",
-              "include_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha.",
+              "include_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha. Z wyjątkiem tych bez unikalnego identyfikatora.",
               "include_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
               "include_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
               "include_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
@@ -68,7 +68,7 @@
             },
             "data_description": {
               "exclude_domains": "Wszystkie encje tych domen, np. light lub sensor.",
-              "exclude_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha.",
+              "exclude_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha. Z wyjątkiem tych bez unikalnego identyfikatora.",
               "exclude_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
               "exclude_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
               "exclude_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery.",
@@ -164,7 +164,7 @@
             },
             "data_description": {
               "include_domains": "Wszystkie encje tych domen, np. light lub sensor.",
-              "include_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha.",
+              "include_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha. Z wyjątkiem tych bez unikalnego identyfikatora.",
               "include_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
               "include_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
               "include_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
@@ -183,7 +183,7 @@
             },
             "data_description": {
               "exclude_domains": "Wszystkie encje tych domen, np. light lub sensor.",
-              "exclude_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha.",
+              "exclude_integrations": "Wszystkie encje tych integracji instancji zdalnej, na przykład mqtt lub zha. Z wyjątkiem tych bez unikalnego identyfikatora.",
               "exclude_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
               "exclude_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
               "exclude_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery.",

@@ -49,7 +49,7 @@
             },
             "data_description": {
               "include_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
-              "include_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
+              "include_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。没有唯一 ID 的实体除外。",
               "include_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "include_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
               "include_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
@@ -68,7 +68,7 @@
             },
             "data_description": {
               "exclude_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
-              "exclude_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
+              "exclude_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。没有唯一 ID 的实体除外。",
               "exclude_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "exclude_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
               "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。",
@@ -164,7 +164,7 @@
             },
             "data_description": {
               "include_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
-              "include_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
+              "include_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。没有唯一 ID 的实体除外。",
               "include_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "include_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
               "include_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
@@ -183,7 +183,7 @@
             },
             "data_description": {
               "exclude_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
-              "exclude_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。",
+              "exclude_integrations": "远程实例中这些集成的所有实体，例如 mqtt 或 zha。没有唯一 ID 的实体除外。",
               "exclude_labels": "在远程实例的实体或其所属设备上设置的标签。",
               "exclude_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
               "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。",

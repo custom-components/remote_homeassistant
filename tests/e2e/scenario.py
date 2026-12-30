@@ -222,7 +222,7 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
         assert result["type"] == "create_entry", result
         await wait_until("only the entities of the integration relayed", lambda: _all(
             _is(main.state("input_boolean.pump"), "on"), _is(main.state("input_boolean.heater"), "off"),
-            _is(main.state("camera.porch"), None)), 60)
+            _is(main.state("camera.porch"), "unavailable")), 60)  # a camera left out keeps its line
         await remote.ws({"type": "config/entity_registry/update", "entity_id": "input_boolean.heater", "hidden_by": "user"})
         await wait_until("the hidden entity gone, without a reload", lambda: _all(
             _is(main.state("input_boolean.heater"), None), _is(main.state("input_boolean.pump"), "on")), 60)
