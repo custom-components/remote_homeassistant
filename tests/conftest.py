@@ -72,6 +72,7 @@ class FakeRemote:
         self.entity_categories = {}
         self.registry_details: list[dict] = []
         self.registry_entities: list[dict] = []  # as list_for_display: ei, di, ai, lb
+        self.registry_unique_ids: dict[str, str] = {}  # entity_id -> unique ID, as get_entries tells it
         self.devices: list[dict] = []  # id, area_id, labels
         self.labels: dict[str, str] = {}  # label_id -> name
         self.areas: dict[str, str] = {}  # area_id -> name
@@ -184,6 +185,9 @@ class FakeRemote:
             result = {"entity_categories": self.entity_categories, "entities": self.registry_entities}
         elif kind == "config/entity_registry/list":
             result = self.registry_details
+        elif kind == "config/entity_registry/get_entries":
+            ids = self.registry_unique_ids
+            result = {e: {"entity_id": e, "unique_id": ids[e]} if e in ids else None for e in msg["entity_ids"]}
         elif kind == "config/device_registry/list":
             result = self.devices
         elif kind == "config/label_registry/list":

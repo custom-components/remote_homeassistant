@@ -10,6 +10,11 @@ input_boolean:
   heater:  # left out by the label filter of step 6
     name: Heater
 
+camera:
+  - platform: ffmpeg  # never opened: only its state is relayed
+    name: Porch
+    input: /dev/null
+
 logger:
   default: warning
   logs:

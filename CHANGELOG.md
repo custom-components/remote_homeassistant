@@ -8,6 +8,10 @@ What changes in each version, as Home Assistant shows it when updating. Older ve
 
 - **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had; removing the remote also removes the selected entities from the entity registry. It takes entity IDs only, not patterns such as `sensor.*_battery`. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
 
+### Fixes
+
+- **Two instances that relay each other no longer multiply their entities.** Each one leaves out its own entities when they come back from the other, cameras included, instead of copying them again and again with one more prefix (#294). An instance relayed through another one still works. The main instance alone needs this version, whatever 4.x the other one runs. Copies made before stay in the entity registry, `unavailable`: remove them in Settings → Entities.
+
 ### Thanks
 
 - @Wheemer for the devices and categories (#459).
