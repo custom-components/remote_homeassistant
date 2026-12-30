@@ -83,7 +83,8 @@
           "load_components": "Załaduj komponent (jeśli nie jest załadowany)",
           "service_prefix": "Prefiks akcji",
           "services": "Akcje zdalne",
-          "camera_interval": "Sekundy między obrazami z kamery"
+          "camera_interval": "Sekundy między obrazami z kamery",
+          "registry_metadata_entities": "Kopiuj grupowanie urządzeń i kategorie tych zdalnych encji"
         },
         "data_description": {
           "entity_prefix": "Dodawany przed identyfikatorami encji przekazywanych z tej instancji zdalnej, na przykład garage_.",

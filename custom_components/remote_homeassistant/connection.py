@@ -39,6 +39,7 @@ from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
                     CONF_FILTER, CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
                     DEFAULT_MAX_MSG_SIZE, DOMAIN, LIST_TIMEOUT, SERVICE_CALL_LIMIT)
 from .entity_filter import NOWHERE, EntityFilter, placement
+from .registry_metadata import RegistryMetadata
 from .proxy_services import ProxyServices
 from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info
 
@@ -59,6 +60,7 @@ RETRY_DELAY = 10
 HEARTBEAT = 30
 CALL_TIMEOUT = 30  # an answer to a command
 _LINK_ERRORS = (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError)  # the remote's, not a bug
+METADATA_TIMEOUT = 10
 REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
 REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
 
@@ -208,6 +210,9 @@ class RemoteConnection:
         self._remove_listener = None
         self._remove_stop_listener = None
         self.proxy_services = ProxyServices(hass, config_entry, self)
+        self.registry_metadata = RegistryMetadata(hass, config_entry)
+        self._metadata_task = None
+        self._metadata_changes = False
         self.cameras = {}  # remote entity_id -> RemoteCamera
         self.add_cameras = None  # set by the camera platform; None: cameras stay plain states
 
@@ -532,9 +537,11 @@ class RemoteConnection:
             init = self._entry.async_create_background_task(self._hass, self._init(), f"{DOMAIN} states of {self.log_name}")
             return await self._receive(connection)
         finally:
-            for task in (init, self._registry_task):
-                if task is not None:
-                    task.cancel()
+            tasks = [task for task in (init, self._registry_task, self._metadata_task) if task is not None]
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
             was_connected = self._connection is not None
             self._connection = None
             self._subscriptions = {}
@@ -850,13 +857,15 @@ class RemoteConnection:
         # A camera entity writes its own name, after customize: writing the remote's here too would make
         # the two alternate at every state change.
         if remote_entity_id not in self.cameras:
-            er.async_get(self._hass).async_get_or_create(
+            registered = er.async_get(self._hass).async_get_or_create(
                 domain=domain,
                 platform='remote_homeassistant',
                 unique_id=attr['unique_id'],
                 suggested_object_id=object_id,
                 original_name=orig_name,
             )
+            if not is_camera:
+                self._apply_metadata(remote_entity_id, registered)
 
         # Group members refer to remote IDs; local customizations already use local IDs.
         # Keep unexpected member values as-is: raising here would drop the link.
@@ -1045,8 +1054,59 @@ class RemoteConnection:
     def _registry_changed(self, message):
         """A label, area or device changed on the remote: read the registries again."""
         if message["type"] == "event":
-            self._registry_changes = self._placement_stale = True
-            self._start_refresh()
+            if self._entity_filter.uses_registry:
+                self._registry_changes = self._placement_stale = True
+                self._start_refresh()
+            if self.registry_metadata.enabled:
+                self._metadata_changes = True
+                if self._metadata_task is None or self._metadata_task.done():
+                    self._metadata_task = self._entry.async_create_background_task(
+                        self._hass, self._refresh_metadata(), f"{DOMAIN} metadata of {self.log_name}"
+                    )
+
+    def _apply_metadata(self, source_id, registered):
+        try:
+            self.registry_metadata.apply(source_id, registered)
+        except Exception:  # optional metadata errors must not discard the incoming state
+            _LOGGER.debug("%s: could not update optional registry metadata", self.log_name)
+
+    async def _refresh_metadata(self, subscribe=False):
+        """Optional background work: a refused or silent registry never costs the link."""
+        try:
+            if subscribe and not self._entity_filter.uses_registry:
+                for event in ("entity_registry_updated", "device_registry_updated"):
+                    await self.subscribe(self._registry_changed, event)
+            while self._metadata_changes:
+                self._metadata_changes = False
+                await asyncio.sleep(REGISTRY_DELAY)
+                # Limit optional work independently of the large state-list timeout.
+                results = await asyncio.gather(
+                    self.call("config/entity_registry/list_for_display", timeout=METADATA_TIMEOUT),
+                    self.call("config/device_registry/list", timeout=METADATA_TIMEOUT),
+                    return_exceptions=True,
+                )
+                entities, devices = (
+                    reply.get("result") if isinstance(reply, dict) and reply.get("success", True) else None
+                    for reply in results
+                )
+                self.registry_metadata.snapshot(
+                    entities, {row["id"]: row for row in devices} if devices is not None else None
+                )
+                if self._is_stopping:
+                    return
+                registry = er.async_get(self._hass)
+                for source_id in self.registry_metadata.selected:
+                    local_id = self._prefixed_entity_id(source_id)
+                    if local_id not in self._entities:
+                        continue  # excluded, local, or a camera-platform entity
+                    domain, _ = split_entity_id(local_id)
+                    unique_id = f"{self._entry.unique_id[:16]}_{local_id}"
+                    if registered_id := registry.async_get_entity_id(domain, DOMAIN, unique_id):
+                        self._apply_metadata(source_id, registry.async_get(registered_id))
+        except _LINK_ERRORS:
+            return  # read again on a registry change or the next connection
+        except Exception:  # metadata is optional, including on unexpected remote payloads
+            _LOGGER.debug("%s: could not apply optional registry metadata", self.log_name, exc_info=False)
 
     def _start_refresh(self):
         if self._registry_changes and self._states_subscribed and (
@@ -1195,6 +1255,12 @@ class RemoteConnection:
                 await self._read_states(on_answer=self._got_states)
             self._states_subscribed = True
             self._start_refresh()  # labels changed since they were read above
+            if self.registry_metadata.enabled:
+                self._metadata_changes = True
+                if self._metadata_task is None or self._metadata_task.done():
+                    self._metadata_task = self._entry.async_create_background_task(
+                        self._hass, self._refresh_metadata(subscribe=True), f"{DOMAIN} metadata of {self.log_name}"
+                    )
             _id, message = await self._subscribe(self._repairs_changed, type="subscribe_events", event_type=REPAIRS_EVENT)
             if message.get("success", True):  # before 2022.8 the remote has no repairs
                 await self._read_repairs()

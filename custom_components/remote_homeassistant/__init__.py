@@ -103,6 +103,7 @@ INSTANCES_SCHEMA = vol.Schema(
         vol.Optional(CONF_LOAD_COMPONENTS): cv.ensure_list,
         vol.Required(CONF_SERVICE_PREFIX, default="remote_"): cv.string,
         vol.Optional(CONF_SERVICES): cv.ensure_list,
+        vol.Optional("registry_metadata_entities"): cv.entity_ids,
         vol.Optional(CONF_CAMERA_INTERVAL): vol.All(vol.Coerce(float), vol.Range(min=0, max=3600)),  # as in the options form
     }
 )
@@ -139,6 +140,7 @@ def async_yaml_to_config_entry(instance_conf):
         CONF_SERVICE_PREFIX,
         CONF_SERVICES,
         CONF_CAMERA_INTERVAL,
+        "registry_metadata_entities",
     ]:
         if option in conf:
             options[option] = conf.pop(option)

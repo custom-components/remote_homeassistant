@@ -28,7 +28,8 @@ The main instance shows the entities of one or more remote instances as its own,
 | Other events | Only those listed under ["Subscribed events"](docs/filtering.md#subscribed-events) |
 | Actions without an entity (`hdmi_cec.volume`, a script) | Only through a [proxy action](docs/configuration.md#proxy-actions) |
 | Action responses (weather forecasts, to-do items, calendar events) | Not relayed |
-| Devices, areas, labels, history recorded during an outage | Not relayed; areas and labels of the remote can choose what is relayed |
+| Device grouping and configuration/diagnostic categories | Optional, for [selected ordinary entities](docs/configuration.md#copy-device-grouping-and-categories); local entity IDs are kept |
+| Areas, labels, history recorded during an outage | Not relayed; areas and labels of the remote can choose what is relayed |
 
 During an outage, actions are not kept for later: an action called while the link is down is written to the log and dropped.
 

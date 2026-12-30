@@ -83,7 +83,8 @@
           "load_components": "Načítať komponent (ak nie je načítaný)",
           "service_prefix": "Predpona služby",
           "services": "Vzdialené služby",
-          "camera_interval": "Sekundy medzi obrázkami kamery"
+          "camera_interval": "Sekundy medzi obrázkami kamery",
+          "registry_metadata_entities": "Kopírovať zoskupenie zariadení a kategórie týchto vzdialených entít"
         },
         "data_description": {
           "entity_prefix": "Pridáva sa pred ID entít prenášaných z tejto vzdialenej inštancie, napríklad garage_.",

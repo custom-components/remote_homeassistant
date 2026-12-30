@@ -83,7 +83,8 @@
           "load_components": "Komponente laden (wenn nicht geladen)",
           "service_prefix": "Servicepräfix",
           "services": "Remote Services",
-          "camera_interval": "Sekunden zwischen Kamerabildern"
+          "camera_interval": "Sekunden zwischen Kamerabildern",
+          "registry_metadata_entities": "Gerätegruppierung und Kategorien für diese entfernten Entitäten übernehmen"
         },
         "data_description": {
           "entity_prefix": "Wird den Entitäts-IDs vorangestellt, die von dieser Gegenstelle weitergegeben werden, z. B. garage_.",

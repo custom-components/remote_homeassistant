@@ -83,7 +83,8 @@
           "load_components": "Carica componente (se non caricato)",
           "service_prefix": "Prefisso delle azioni",
           "services": "Azioni remote",
-          "camera_interval": "Secondi tra le immagini della telecamera"
+          "camera_interval": "Secondi tra le immagini della telecamera",
+          "registry_metadata_entities": "Copia raggruppamento dei dispositivi e categorie per queste entità remote"
         },
         "data_description": {
           "entity_prefix": "Aggiunto davanti agli ID delle entità inoltrate da questo remoto, ad esempio garage_.",

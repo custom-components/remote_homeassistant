@@ -83,7 +83,8 @@
           "load_components": "Bileşeni yükle (yüklü değilse)",
           "service_prefix": "Hizmet ön eki",
           "services": "Uzak Hizmetler",
-          "camera_interval": "Kamera görüntüleri arasındaki süre (saniye)"
+          "camera_interval": "Kamera görüntüleri arasındaki süre (saniye)",
+          "registry_metadata_entities": "Bu uzak varlıklar için cihaz gruplandırmasını ve kategorileri kopyala"
         },
         "data_description": {
           "entity_prefix": "Bu uzak örnekten aktarılan varlık kimliklerinin başına eklenir (örneğin garage_).",

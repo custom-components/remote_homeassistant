@@ -408,10 +408,14 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_abort(reason="not_loaded")
 
         if user_input is not None:
-            self.options = user_input.copy()
+            self.options = {
+                key: value for key, value in self.config_entry.options.items()
+                if key == "registry_metadata_entities"
+            }
+            self.options.update(user_input)
             return await self.async_step_domain_entity_filters()
 
-        domains, _ = await self._domains_and_entities()
+        domains, entities = await self._domains_and_entities()
         domains = set(
             domains + self.config_entry.options.get(CONF_LOAD_COMPONENTS, [])
         )
@@ -451,6 +455,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_SERVICES,
                         default=self._default(CONF_SERVICES),
                     ): _multi_select(remote.proxy_services.services),
+                    vol.Optional(
+                        "registry_metadata_entities",
+                        default=self._default("registry_metadata_entities"),
+                    ): _multi_select(entities),
                     vol.Optional(
                         CONF_CAMERA_INTERVAL,
                         description={"suggested_value": self.config_entry.options.get(CONF_CAMERA_INTERVAL)},

@@ -321,3 +321,19 @@ async def test_seconds_between_camera_images(hass, remote, config_entry):
     field = next(key for key in result["data_schema"].schema if key.schema == "camera_interval")
     assert field.description == {"suggested_value": 30}
     hass.config_entries.options.async_abort(result["flow_id"])
+
+
+async def test_metadata_settings_survive_ordinary_options_save(hass, remote, config_entry):
+    await _connected(hass, remote, config_entry,
+        registry_metadata_entities=["light.desk"])
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "entity_prefix": "garage_", "service_prefix": "garage_"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"include": {}, "exclude": {}})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert config_entry.options["registry_metadata_entities"] == ["light.desk"]
+    assert "registry_metadata_names" not in config_entry.options
+    await wait_for(lambda: remote.connection_count == 2)
+    await wait_for(lambda: config_entry.state is config_entries.ConfigEntryState.LOADED)

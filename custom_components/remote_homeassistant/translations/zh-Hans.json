@@ -83,7 +83,8 @@
           "load_components": "加载尚未加载的组件",
           "service_prefix": "服务前缀",
           "services": "远程服务",
-          "camera_interval": "摄像头图像间隔（秒）"
+          "camera_interval": "摄像头图像间隔（秒）",
+          "registry_metadata_entities": "复制这些远程实体的设备分组和类别"
         },
         "data_description": {
           "entity_prefix": "添加到从此远程实例转发的实体 ID 前，例如 garage_。",

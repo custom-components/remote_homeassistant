@@ -83,7 +83,8 @@
           "load_components": "載入元件（若尚未載入）",
           "service_prefix": "服務前綴",
           "services": "遠端服務",
-          "camera_interval": "攝影機影像間隔秒數"
+          "camera_interval": "攝影機影像間隔秒數",
+          "registry_metadata_entities": "複製這些遠端實體的裝置分組與類別"
         },
         "data_description": {
           "entity_prefix": "加在由此遠端轉送的實體 ID 前面，例如 garage_。",
