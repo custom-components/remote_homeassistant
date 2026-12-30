@@ -197,6 +197,8 @@ async def test_the_form_lists_what_the_remote_has_even_when_filtered(hass, remot
     """#410: the remote only sends the states that pass the filter; the form must still offer the others."""
     remote.labels = {"garage": "Garage", "private": "Private"}
     remote.areas = {"cellar": "Cellar"}
+    remote.registry_entities = [{"ei": "light.desk", "pl": "mqtt"}, {"ei": "switch.pump", "pl": "demo"},
+                                {"ei": "switch.fan", "pl": "mqtt"}]
     await _connected(hass, remote, config_entry, include_domains=["switch"], include_entities=["sensor.*_battery"])
     assert remote.entity_filters[-1] == {
         "include": {"domains": ["switch"], "entities": [], "entity_globs": ["sensor.*_battery"]}
@@ -204,8 +206,10 @@ async def test_the_form_lists_what_the_remote_has_even_when_filtered(hass, remot
 
     result = await _to_step(hass, config_entry, "domain_entity_filters")
     include, exclude = _fields(result, "include"), _fields(result, "exclude")
-    assert list(include) == ["include_domains", "include_labels", "include_areas", "include_entities"]
-    assert list(exclude) == ["exclude_domains", "exclude_labels", "exclude_areas", "exclude_entities"]
+    assert list(include) == ["include_domains", "include_integrations", "include_labels", "include_areas", "include_entities"]
+    assert list(exclude) == [
+        "exclude_domains", "exclude_integrations", "exclude_labels", "exclude_areas", "exclude_entities", "exclude_hidden"]
+    assert _choices(exclude["exclude_integrations"]) == ["demo", "mqtt"]
     assert "light.desk" in _choices(include["include_entities"])  # not relayed, still offered
     assert "sensor.*_battery" in _choices(include["include_entities"])
     assert _choices(include["include_domains"]) == ["light", "switch"]  # a pattern is no domain
@@ -253,7 +257,7 @@ async def test_a_remote_without_labels_shows_no_label_field(hass, remote, config
     remote.unknown_commands = {"subscribe_entities", "config/label_registry/list"}
     await _connected(hass, remote, config_entry)
     result = await _to_step(hass, config_entry, "domain_entity_filters")
-    assert list(_fields(result, "include")) == ["include_domains", "include_areas", "include_entities"]
+    assert list(_fields(result, "include")) == ["include_domains", "include_integrations", "include_areas", "include_entities"]
 
 
 async def test_the_form_of_an_offline_remote_lists_what_it_knows(hass, remote, config_entry):
@@ -283,7 +287,7 @@ async def test_the_filter_form_as_the_browser_gets_it(hass, remote, config_entry
     include = next(field for field in form["data_schema"] if field["name"] == "include")
     assert include["type"] == "expandable"
     assert [field["name"] for field in include["schema"]] == [
-        "include_domains", "include_labels", "include_areas", "include_entities",
+        "include_domains", "include_integrations", "include_labels", "include_areas", "include_entities",
     ]
     response = await client.post(f"{url}/{flow_id}", json={"include": {"include_labels": ["garage"]}, "exclude": {}})
     assert (await response.json())["step_id"] == "general_filters"

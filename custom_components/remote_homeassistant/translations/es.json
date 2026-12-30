@@ -42,12 +42,14 @@
             "description": "Retransmitir solo lo que aparece aquí. Vacío: todo.",
             "data": {
               "include_domains": "Dominios",
+              "include_integrations": "Integraciones",
               "include_labels": "Etiquetas",
               "include_areas": "Áreas",
               "include_entities": "Entidades y patrones"
             },
             "data_description": {
               "include_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "include_integrations": "Todas las entidades de estas integraciones del remoto, como mqtt o zha. Salvo las que no tienen un ID único.",
               "include_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
               "include_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
               "include_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
@@ -58,15 +60,19 @@
             "description": "No retransmitir nunca lo que aparece aquí, aunque Solo lo incluya.",
             "data": {
               "exclude_domains": "Dominios",
+              "exclude_integrations": "Integraciones",
               "exclude_labels": "Etiquetas",
               "exclude_areas": "Áreas",
-              "exclude_entities": "Entidades y patrones"
+              "exclude_entities": "Entidades y patrones",
+              "exclude_hidden": "Entidades ocultas"
             },
             "data_description": {
               "exclude_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "exclude_integrations": "Todas las entidades de estas integraciones del remoto, como mqtt o zha. Salvo las que no tienen un ID único.",
               "exclude_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
               "exclude_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
-              "exclude_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
+              "exclude_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery.",
+              "exclude_hidden": "Entidades ocultas en el remoto."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "Retransmitir solo lo que aparece aquí. Vacío: todo.",
             "data": {
               "include_domains": "Dominios",
+              "include_integrations": "Integraciones",
               "include_labels": "Etiquetas",
               "include_areas": "Áreas",
               "include_entities": "Entidades y patrones"
             },
             "data_description": {
               "include_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "include_integrations": "Todas las entidades de estas integraciones del remoto, como mqtt o zha. Salvo las que no tienen un ID único.",
               "include_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
               "include_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
               "include_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
@@ -167,15 +175,19 @@
             "description": "No retransmitir nunca lo que aparece aquí, aunque Solo lo incluya.",
             "data": {
               "exclude_domains": "Dominios",
+              "exclude_integrations": "Integraciones",
               "exclude_labels": "Etiquetas",
               "exclude_areas": "Áreas",
-              "exclude_entities": "Entidades y patrones"
+              "exclude_entities": "Entidades y patrones",
+              "exclude_hidden": "Entidades ocultas"
             },
             "data_description": {
               "exclude_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "exclude_integrations": "Todas las entidades de estas integraciones del remoto, como mqtt o zha. Salvo las que no tienen un ID único.",
               "exclude_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
               "exclude_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
-              "exclude_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
+              "exclude_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery.",
+              "exclude_hidden": "Entidades ocultas en el remoto."
             }
           }
         }

@@ -42,12 +42,14 @@
             "description": "Nur weitergeben, was hier aufgeführt ist. Leer: alles.",
             "data": {
               "include_domains": "Domains",
+              "include_integrations": "Integrationen",
               "include_labels": "Labels",
               "include_areas": "Bereiche",
               "include_entities": "Entitäten und Muster"
             },
             "data_description": {
               "include_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "include_integrations": "Alle Entitäten dieser Integrationen der Gegenstelle, z. B. mqtt oder zha. Nicht die ohne eindeutige ID.",
               "include_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
               "include_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
               "include_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
@@ -58,15 +60,19 @@
             "description": "Nie weitergeben, was hier aufgeführt ist, auch wenn Nur es aufführt.",
             "data": {
               "exclude_domains": "Domains",
+              "exclude_integrations": "Integrationen",
               "exclude_labels": "Labels",
               "exclude_areas": "Bereiche",
-              "exclude_entities": "Entitäten und Muster"
+              "exclude_entities": "Entitäten und Muster",
+              "exclude_hidden": "Versteckte Entitäten"
             },
             "data_description": {
               "exclude_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "exclude_integrations": "Alle Entitäten dieser Integrationen der Gegenstelle, z. B. mqtt oder zha. Nicht die ohne eindeutige ID.",
               "exclude_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
               "exclude_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
-              "exclude_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
+              "exclude_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery.",
+              "exclude_hidden": "Entitäten, die auf der Gegenstelle versteckt sind."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "Nur weitergeben, was hier aufgeführt ist. Leer: alles.",
             "data": {
               "include_domains": "Domains",
+              "include_integrations": "Integrationen",
               "include_labels": "Labels",
               "include_areas": "Bereiche",
               "include_entities": "Entitäten und Muster"
             },
             "data_description": {
               "include_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "include_integrations": "Alle Entitäten dieser Integrationen der Gegenstelle, z. B. mqtt oder zha. Nicht die ohne eindeutige ID.",
               "include_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
               "include_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
               "include_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
@@ -167,15 +175,19 @@
             "description": "Nie weitergeben, was hier aufgeführt ist, auch wenn Nur es aufführt.",
             "data": {
               "exclude_domains": "Domains",
+              "exclude_integrations": "Integrationen",
               "exclude_labels": "Labels",
               "exclude_areas": "Bereiche",
-              "exclude_entities": "Entitäten und Muster"
+              "exclude_entities": "Entitäten und Muster",
+              "exclude_hidden": "Versteckte Entitäten"
             },
             "data_description": {
               "exclude_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "exclude_integrations": "Alle Entitäten dieser Integrationen der Gegenstelle, z. B. mqtt oder zha. Nicht die ohne eindeutige ID.",
               "exclude_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
               "exclude_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
-              "exclude_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
+              "exclude_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery.",
+              "exclude_hidden": "Entitäten, die auf der Gegenstelle versteckt sind."
             }
           }
         }

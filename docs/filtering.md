@@ -33,11 +33,15 @@ An entity is "listed" when any one of these matches it:
 | Field | Matches | Example |
 |---|---|---|
 | Domains | Every entity of the domain | `light` |
+| Integrations | Every entity of an integration of the remote, by its domain (from 4.9) | `mqtt` |
 | Entities and patterns | An entity ID, or a pattern where `*` stands for any text and `?` for one character. A pattern also matches entities added later | `sensor.*_battery` |
 | Labels | A label of the remote, set on the entity or on its device | `Private` |
 | Areas | An area of the remote: the entity's, else its device's | `Garage` |
+| Hidden entities (Never only) | Every entity hidden on the remote (from 4.9), such as the switch behind a light made with "Show as" | |
 
-Labels need Home Assistant 2024.4 or later on the remote: with an older one, label filters match nothing, and the log says so once. A label or an area added or removed on the remote applies within seconds, without a reload.
+Labels need Home Assistant 2024.4 or later on the remote: with an older one, label filters match nothing, and the log says so once. A label or an area added or removed, a new entity, an entity hidden on the remote: each applies within seconds, without a reload.
+
+Integrations and hidden entities come from the entity registry of the remote: an entity without a unique ID there is not in it, and matches neither.
 
 ### Examples
 
@@ -46,6 +50,7 @@ Labels need Home Assistant 2024.4 or later on the remote: with an older one, lab
 | Everything except a few | (empty) | `light.attic`, label `Private` |
 | Only a few | domain `climate`, `sensor.*_temperature` | (empty) |
 | Only the lights, except the garage | domain `light` | area `Garage` |
+| Everything both instances do not already have from the same MQTT broker | (empty) | integration `mqtt` |
 | Every battery level, except the phones | `sensor.*_battery` | `sensor.*_phone_battery` |
 
 ### Where the filter runs
@@ -64,7 +69,7 @@ The diagnostics say which with `filtered_by_remote`, and count what the remote s
 <details>
 <summary>How the filter is sent to the remote</summary>
 
-Home Assistant's own filter knows domains, entity IDs and patterns, not labels nor areas. So the main instance reads the remote's entity and device registries, and sends the labels and areas as the list of entities that have them. When a label or an area changes on the remote, the registries are read again 2 seconds after the last change and the subscription is renewed. An entity that appears on the remote in the meantime waits for that read before it is relayed, so one under a Never label or area never shows on the main instance.
+Home Assistant's own filter knows domains, entity IDs and patterns, not labels, areas, integrations nor hidden entities. So the main instance reads the remote's entity and device registries, and sends them as the list of entities they match. When something changes in these registries, the registries are read again 2 seconds after the last change and the subscription is renewed. An entity that appears on the remote in the meantime waits for that read before it is relayed, so one that Never matches never shows on the main instance.
 
 When both Only and Never are set, only Only goes to the remote; Never is then applied on the main instance. The remote never sends less than what is relayed.
 
@@ -137,6 +142,9 @@ remote_homeassistant:
     exclude:                 # Never
       areas:
       - garage               # area IDs of the remote
+      integrations:
+      - mqtt
+      hidden: true           # entities hidden on the remote
       entities:
       - light.attic
     filter:

@@ -42,12 +42,14 @@
             "description": "Prenášať iba to, čo je uvedené tu. Prázdne: všetko.",
             "data": {
               "include_domains": "Domény",
+              "include_integrations": "Integrácie",
               "include_labels": "Štítky",
               "include_areas": "Oblasti",
               "include_entities": "Entity a vzory"
             },
             "data_description": {
               "include_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "include_integrations": "Všetky entity týchto integrácií vzdialenej inštancie, napríklad mqtt alebo zha. Okrem tých bez jedinečného ID.",
               "include_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
               "include_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
               "include_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
@@ -58,15 +60,19 @@
             "description": "Nikdy neprenášať to, čo je uvedené tu, aj keď to uvádza Iba.",
             "data": {
               "exclude_domains": "Domény",
+              "exclude_integrations": "Integrácie",
               "exclude_labels": "Štítky",
               "exclude_areas": "Oblasti",
-              "exclude_entities": "Entity a vzory"
+              "exclude_entities": "Entity a vzory",
+              "exclude_hidden": "Skryté entity"
             },
             "data_description": {
               "exclude_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "exclude_integrations": "Všetky entity týchto integrácií vzdialenej inštancie, napríklad mqtt alebo zha. Okrem tých bez jedinečného ID.",
               "exclude_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
               "exclude_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
-              "exclude_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
+              "exclude_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery.",
+              "exclude_hidden": "Entity skryté vo vzdialenej inštancii."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "Prenášať iba to, čo je uvedené tu. Prázdne: všetko.",
             "data": {
               "include_domains": "Domény",
+              "include_integrations": "Integrácie",
               "include_labels": "Štítky",
               "include_areas": "Oblasti",
               "include_entities": "Entity a vzory"
             },
             "data_description": {
               "include_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "include_integrations": "Všetky entity týchto integrácií vzdialenej inštancie, napríklad mqtt alebo zha. Okrem tých bez jedinečného ID.",
               "include_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
               "include_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
               "include_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
@@ -167,15 +175,19 @@
             "description": "Nikdy neprenášať to, čo je uvedené tu, aj keď to uvádza Iba.",
             "data": {
               "exclude_domains": "Domény",
+              "exclude_integrations": "Integrácie",
               "exclude_labels": "Štítky",
               "exclude_areas": "Oblasti",
-              "exclude_entities": "Entity a vzory"
+              "exclude_entities": "Entity a vzory",
+              "exclude_hidden": "Skryté entity"
             },
             "data_description": {
               "exclude_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "exclude_integrations": "Všetky entity týchto integrácií vzdialenej inštancie, napríklad mqtt alebo zha. Okrem tých bez jedinečného ID.",
               "exclude_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
               "exclude_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
-              "exclude_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
+              "exclude_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery.",
+              "exclude_hidden": "Entity skryté vo vzdialenej inštancii."
             }
           }
         }

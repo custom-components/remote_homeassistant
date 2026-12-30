@@ -165,7 +165,7 @@ class RemoteConnection:
         self._max_msg_size = config_entry.data.get(CONF_MAX_MSG_SIZE, DEFAULT_MAX_MSG_SIZE)
 
         self._entity_filter = EntityFilter(config_entry.options)
-        self._placement = {}  # entity_id -> (labels, area) on the remote, read when a filter uses them
+        self._placement = {}  # entity_id -> what the remote's registry tells of it, read when a filter uses it
         self._registry_task = None
         self._registry_changes = False  # a registry event not read yet
         self._placement_stale = False  # a registry event whose labels and areas are not applied yet
@@ -842,7 +842,7 @@ class RemoteConnection:
         if self._came_back.get(entity_id) or self._is_own(attr.get("unique_id")):
             return  # this instance's own entity: relayed again, each side would copy the other's copies for ever
 
-        if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
+        if not self._entity_filter(entity_id, self._placement.get(entity_id, NOWHERE)):
             return
 
         unsure = self._is_unsure(entity_id, attr)
@@ -988,7 +988,7 @@ class RemoteConnection:
         self._all_entity_names = set()
         listed = {entity["entity_id"] for entity in states}
         passing = {
-            entity_id for entity_id in listed if self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE))
+            entity_id for entity_id in listed if self._entity_filter(entity_id, self._placement.get(entity_id, NOWHERE))
         }
         for gone in self.cameras.keys() - passing:
             # removed on the remote during a drop, or left out since by a label or an area: no more images
@@ -1133,23 +1133,24 @@ class RemoteConnection:
         return states["result"]
 
     async def _read_placement(self):
-        """Labels and area of the remote entities, for the filters that use them."""
+        """What the registries of the remote tell of its entities, for the filters that use it."""
         entities = await self.call("config/entity_registry/list_for_display", timeout=LIST_TIMEOUT)
         devices = await self.call("config/device_registry/list", timeout=LIST_TIMEOUT)
-        if not (entities.get("success", True) and devices.get("success", True)):
-            self._registry_missing("labels and areas", "label and area")
-            return {}
         uses_labels = self._entity_filter.include.labels or self._entity_filter.exclude.labels
+        if not (entities.get("success", True) and devices.get("success", True)):
+            self._registry_missing(
+                "labels, areas and integrations", "label, area, integration and hidden", "2024.4" if uses_labels else "2023.3")
+            return {}
         if uses_labels and not (await self.call("config/label_registry/list", timeout=LIST_TIMEOUT)).get("success", True):
-            self._registry_missing("labels", "label")  # 2023.3 to 2024.3: the registries answer, without labels
+            self._registry_missing("labels", "label", "2024.4")  # 2023.3 to 2024.3: the registries answer, without labels
         return placement(entities["result"]["entities"], devices["result"])
 
-    def _registry_missing(self, what, filters):
+    def _registry_missing(self, what, filters, version):
         """Once per entry: it is read again at each connection and at each registry change."""
         log = _LOGGER.debug if self._registry_warned else _LOGGER.warning
         self._registry_warned = True
-        log("%s does not tell the %s of its entities (it needs Home Assistant 2024.4 or later): the %s filters "
-            "match nothing", self.log_name, what, filters)
+        log("%s does not tell the %s of its entities (it needs Home Assistant %s or later): the %s filters "
+            "match nothing", self.log_name, what, version, filters)
 
     def _registry_changed(self, message):
         """A label, area or device changed on the remote: read the registries again."""

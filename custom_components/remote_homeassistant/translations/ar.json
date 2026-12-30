@@ -42,12 +42,14 @@
             "description": "نقل ما هو مدرج هنا فقط. فارغ: كل شيء.",
             "data": {
               "include_domains": "النطاقات",
+              "include_integrations": "التكاملات",
               "include_labels": "التسميات",
               "include_areas": "المناطق",
               "include_entities": "الكيانات والأنماط"
             },
             "data_description": {
               "include_domains": "كل كيانات هذه النطاقات، مثل light أو sensor.",
+              "include_integrations": "جميع كيانات هذه التكاملات في النسخة البعيدة، مثل mqtt أو zha. باستثناء الكيانات التي ليس لها معرّف فريد.",
               "include_labels": "تسميات النسخة البعيدة، المعيّنة على الكيان أو على جهازه.",
               "include_areas": "مناطق النسخة البعيدة: منطقة الكيان، وإلا فمنطقة جهازه.",
               "include_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery."
@@ -58,15 +60,19 @@
             "description": "عدم نقل ما هو مدرج هنا أبدًا، حتى لو أدرجه «فقط».",
             "data": {
               "exclude_domains": "النطاقات",
+              "exclude_integrations": "التكاملات",
               "exclude_labels": "التسميات",
               "exclude_areas": "المناطق",
-              "exclude_entities": "الكيانات والأنماط"
+              "exclude_entities": "الكيانات والأنماط",
+              "exclude_hidden": "الكيانات المخفية"
             },
             "data_description": {
               "exclude_domains": "كل كيانات هذه النطاقات، مثل light أو sensor.",
+              "exclude_integrations": "جميع كيانات هذه التكاملات في النسخة البعيدة، مثل mqtt أو zha. باستثناء الكيانات التي ليس لها معرّف فريد.",
               "exclude_labels": "تسميات النسخة البعيدة، المعيّنة على الكيان أو على جهازه.",
               "exclude_areas": "مناطق النسخة البعيدة: منطقة الكيان، وإلا فمنطقة جهازه.",
-              "exclude_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery."
+              "exclude_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery.",
+              "exclude_hidden": "الكيانات المخفية في النسخة البعيدة."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "نقل ما هو مدرج هنا فقط. فارغ: كل شيء.",
             "data": {
               "include_domains": "النطاقات",
+              "include_integrations": "التكاملات",
               "include_labels": "التسميات",
               "include_areas": "المناطق",
               "include_entities": "الكيانات والأنماط"
             },
             "data_description": {
               "include_domains": "كل كيانات هذه النطاقات، مثل light أو sensor.",
+              "include_integrations": "جميع كيانات هذه التكاملات في النسخة البعيدة، مثل mqtt أو zha. باستثناء الكيانات التي ليس لها معرّف فريد.",
               "include_labels": "تسميات النسخة البعيدة، المعيّنة على الكيان أو على جهازه.",
               "include_areas": "مناطق النسخة البعيدة: منطقة الكيان، وإلا فمنطقة جهازه.",
               "include_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery."
@@ -167,15 +175,19 @@
             "description": "عدم نقل ما هو مدرج هنا أبدًا، حتى لو أدرجه «فقط».",
             "data": {
               "exclude_domains": "النطاقات",
+              "exclude_integrations": "التكاملات",
               "exclude_labels": "التسميات",
               "exclude_areas": "المناطق",
-              "exclude_entities": "الكيانات والأنماط"
+              "exclude_entities": "الكيانات والأنماط",
+              "exclude_hidden": "الكيانات المخفية"
             },
             "data_description": {
               "exclude_domains": "كل كيانات هذه النطاقات، مثل light أو sensor.",
+              "exclude_integrations": "جميع كيانات هذه التكاملات في النسخة البعيدة، مثل mqtt أو zha. باستثناء الكيانات التي ليس لها معرّف فريد.",
               "exclude_labels": "تسميات النسخة البعيدة، المعيّنة على الكيان أو على جهازه.",
               "exclude_areas": "مناطق النسخة البعيدة: منطقة الكيان، وإلا فمنطقة جهازه.",
-              "exclude_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery."
+              "exclude_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery.",
+              "exclude_hidden": "الكيانات المخفية في النسخة البعيدة."
             }
           }
         }

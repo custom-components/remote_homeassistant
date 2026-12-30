@@ -42,12 +42,14 @@
             "description": "Birtransmititu hemen zerrendatutakoa soilik. Hutsik: dena.",
             "data": {
               "include_domains": "Domeinuak",
+              "include_integrations": "Integrazioak",
               "include_labels": "Etiketak",
               "include_areas": "Eremuak",
               "include_entities": "Entitateak eta ereduak"
             },
             "data_description": {
               "include_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "include_integrations": "Urruneko instantziako integrazio hauen entitate guztiak, adibidez mqtt edo zha. ID bakarrik ez dutenak izan ezik.",
               "include_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
               "include_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
               "include_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
@@ -58,15 +60,19 @@
             "description": "Ez birtransmititu inoiz hemen zerrendatutakoa, nahiz eta Soilik atalean zerrendatuta egon.",
             "data": {
               "exclude_domains": "Domeinuak",
+              "exclude_integrations": "Integrazioak",
               "exclude_labels": "Etiketak",
               "exclude_areas": "Eremuak",
-              "exclude_entities": "Entitateak eta ereduak"
+              "exclude_entities": "Entitateak eta ereduak",
+              "exclude_hidden": "Ezkutuko entitateak"
             },
             "data_description": {
               "exclude_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "exclude_integrations": "Urruneko instantziako integrazio hauen entitate guztiak, adibidez mqtt edo zha. ID bakarrik ez dutenak izan ezik.",
               "exclude_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
               "exclude_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
-              "exclude_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
+              "exclude_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery.",
+              "exclude_hidden": "Urruneko instantzian ezkutatutako entitateak."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "Birtransmititu hemen zerrendatutakoa soilik. Hutsik: dena.",
             "data": {
               "include_domains": "Domeinuak",
+              "include_integrations": "Integrazioak",
               "include_labels": "Etiketak",
               "include_areas": "Eremuak",
               "include_entities": "Entitateak eta ereduak"
             },
             "data_description": {
               "include_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "include_integrations": "Urruneko instantziako integrazio hauen entitate guztiak, adibidez mqtt edo zha. ID bakarrik ez dutenak izan ezik.",
               "include_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
               "include_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
               "include_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
@@ -167,15 +175,19 @@
             "description": "Ez birtransmititu inoiz hemen zerrendatutakoa, nahiz eta Soilik atalean zerrendatuta egon.",
             "data": {
               "exclude_domains": "Domeinuak",
+              "exclude_integrations": "Integrazioak",
               "exclude_labels": "Etiketak",
               "exclude_areas": "Eremuak",
-              "exclude_entities": "Entitateak eta ereduak"
+              "exclude_entities": "Entitateak eta ereduak",
+              "exclude_hidden": "Ezkutuko entitateak"
             },
             "data_description": {
               "exclude_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "exclude_integrations": "Urruneko instantziako integrazio hauen entitate guztiak, adibidez mqtt edo zha. ID bakarrik ez dutenak izan ezik.",
               "exclude_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
               "exclude_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
-              "exclude_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
+              "exclude_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery.",
+              "exclude_hidden": "Urruneko instantzian ezkutatutako entitateak."
             }
           }
         }

@@ -42,12 +42,14 @@
             "description": "Relay only what is listed here. Empty: everything.",
             "data": {
               "include_domains": "Domains",
+              "include_integrations": "Integrations",
               "include_labels": "Labels",
               "include_areas": "Areas",
               "include_entities": "Entities and patterns"
             },
             "data_description": {
               "include_domains": "Every entity of these domains, such as light or sensor.",
+              "include_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "include_labels": "Labels of the remote, set on the entity or on its device.",
               "include_areas": "Areas of the remote: the entity's, else its device's.",
               "include_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
@@ -58,15 +60,19 @@
             "description": "Never relay what is listed here, even when Only lists it.",
             "data": {
               "exclude_domains": "Domains",
+              "exclude_integrations": "Integrations",
               "exclude_labels": "Labels",
               "exclude_areas": "Areas",
-              "exclude_entities": "Entities and patterns"
+              "exclude_entities": "Entities and patterns",
+              "exclude_hidden": "Hidden entities"
             },
             "data_description": {
               "exclude_domains": "Every entity of these domains, such as light or sensor.",
+              "exclude_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "exclude_labels": "Labels of the remote, set on the entity or on its device.",
               "exclude_areas": "Areas of the remote: the entity's, else its device's.",
-              "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
+              "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery.",
+              "exclude_hidden": "Entities hidden on the remote."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "Relay only what is listed here. Empty: everything.",
             "data": {
               "include_domains": "Domains",
+              "include_integrations": "Integrations",
               "include_labels": "Labels",
               "include_areas": "Areas",
               "include_entities": "Entities and patterns"
             },
             "data_description": {
               "include_domains": "Every entity of these domains, such as light or sensor.",
+              "include_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "include_labels": "Labels of the remote, set on the entity or on its device.",
               "include_areas": "Areas of the remote: the entity's, else its device's.",
               "include_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
@@ -167,15 +175,19 @@
             "description": "Never relay what is listed here, even when Only lists it.",
             "data": {
               "exclude_domains": "Domains",
+              "exclude_integrations": "Integrations",
               "exclude_labels": "Labels",
               "exclude_areas": "Areas",
-              "exclude_entities": "Entities and patterns"
+              "exclude_entities": "Entities and patterns",
+              "exclude_hidden": "Hidden entities"
             },
             "data_description": {
               "exclude_domains": "Every entity of these domains, such as light or sensor.",
+              "exclude_integrations": "Every entity of these integrations of the remote, such as mqtt or zha. Not those without a unique ID.",
               "exclude_labels": "Labels of the remote, set on the entity or on its device.",
               "exclude_areas": "Areas of the remote: the entity's, else its device's.",
-              "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
+              "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery.",
+              "exclude_hidden": "Entities hidden on the remote."
             }
           }
         }

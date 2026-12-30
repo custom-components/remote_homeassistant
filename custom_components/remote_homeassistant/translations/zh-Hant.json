@@ -42,12 +42,14 @@
             "description": "只轉送此處列出的項目。留空：全部轉送。",
             "data": {
               "include_domains": "實體類群",
+              "include_integrations": "整合",
               "include_labels": "分類",
               "include_areas": "分區",
               "include_entities": "實體與比對模式"
             },
             "data_description": {
               "include_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "include_integrations": "遠端上這些整合的所有實體，例如 mqtt 或 zha。沒有唯一 ID 的實體除外。",
               "include_labels": "遠端的分類，設定在實體或其裝置上。",
               "include_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
               "include_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
@@ -58,15 +60,19 @@
             "description": "絕不轉送此處列出的項目，即使「僅限」中也有列出。",
             "data": {
               "exclude_domains": "實體類群",
+              "exclude_integrations": "整合",
               "exclude_labels": "分類",
               "exclude_areas": "分區",
-              "exclude_entities": "實體與比對模式"
+              "exclude_entities": "實體與比對模式",
+              "exclude_hidden": "隱藏的實體"
             },
             "data_description": {
               "exclude_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "exclude_integrations": "遠端上這些整合的所有實體，例如 mqtt 或 zha。沒有唯一 ID 的實體除外。",
               "exclude_labels": "遠端的分類，設定在實體或其裝置上。",
               "exclude_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
-              "exclude_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
+              "exclude_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。",
+              "exclude_hidden": "在遠端上被隱藏的實體。"
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "只轉送此處列出的項目。留空：全部轉送。",
             "data": {
               "include_domains": "實體類群",
+              "include_integrations": "整合",
               "include_labels": "分類",
               "include_areas": "分區",
               "include_entities": "實體與比對模式"
             },
             "data_description": {
               "include_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "include_integrations": "遠端上這些整合的所有實體，例如 mqtt 或 zha。沒有唯一 ID 的實體除外。",
               "include_labels": "遠端的分類，設定在實體或其裝置上。",
               "include_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
               "include_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
@@ -167,15 +175,19 @@
             "description": "絕不轉送此處列出的項目，即使「僅限」中也有列出。",
             "data": {
               "exclude_domains": "實體類群",
+              "exclude_integrations": "整合",
               "exclude_labels": "分類",
               "exclude_areas": "分區",
-              "exclude_entities": "實體與比對模式"
+              "exclude_entities": "實體與比對模式",
+              "exclude_hidden": "隱藏的實體"
             },
             "data_description": {
               "exclude_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "exclude_integrations": "遠端上這些整合的所有實體，例如 mqtt 或 zha。沒有唯一 ID 的實體除外。",
               "exclude_labels": "遠端的分類，設定在實體或其裝置上。",
               "exclude_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
-              "exclude_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
+              "exclude_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。",
+              "exclude_hidden": "在遠端上被隱藏的實體。"
             }
           }
         }

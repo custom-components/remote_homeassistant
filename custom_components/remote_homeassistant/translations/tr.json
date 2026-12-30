@@ -42,12 +42,14 @@
             "description": "Yalnızca burada listelenenleri aktar. Boşsa her şey aktarılır.",
             "data": {
               "include_domains": "Etki alanları",
+              "include_integrations": "Entegrasyonlar",
               "include_labels": "Etiketler",
               "include_areas": "Alanlar",
               "include_entities": "Varlıklar ve kalıplar"
             },
             "data_description": {
               "include_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "include_integrations": "Uzak örnekteki bu entegrasyonların tüm varlıkları (örneğin mqtt veya zha). Benzersiz kimliği olmayanlar hariç.",
               "include_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
               "include_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
               "include_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
@@ -58,15 +60,19 @@
             "description": "Yalnızca bölümünde yer alsa bile burada listelenenleri hiçbir zaman aktarma.",
             "data": {
               "exclude_domains": "Etki alanları",
+              "exclude_integrations": "Entegrasyonlar",
               "exclude_labels": "Etiketler",
               "exclude_areas": "Alanlar",
-              "exclude_entities": "Varlıklar ve kalıplar"
+              "exclude_entities": "Varlıklar ve kalıplar",
+              "exclude_hidden": "Gizli varlıklar"
             },
             "data_description": {
               "exclude_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "exclude_integrations": "Uzak örnekteki bu entegrasyonların tüm varlıkları (örneğin mqtt veya zha). Benzersiz kimliği olmayanlar hariç.",
               "exclude_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
               "exclude_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
-              "exclude_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
+              "exclude_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery).",
+              "exclude_hidden": "Uzak örnekte gizlenmiş varlıklar."
             }
           }
         }
@@ -151,12 +157,14 @@
             "description": "Yalnızca burada listelenenleri aktar. Boşsa her şey aktarılır.",
             "data": {
               "include_domains": "Etki alanları",
+              "include_integrations": "Entegrasyonlar",
               "include_labels": "Etiketler",
               "include_areas": "Alanlar",
               "include_entities": "Varlıklar ve kalıplar"
             },
             "data_description": {
               "include_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "include_integrations": "Uzak örnekteki bu entegrasyonların tüm varlıkları (örneğin mqtt veya zha). Benzersiz kimliği olmayanlar hariç.",
               "include_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
               "include_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
               "include_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
@@ -167,15 +175,19 @@
             "description": "Yalnızca bölümünde yer alsa bile burada listelenenleri hiçbir zaman aktarma.",
             "data": {
               "exclude_domains": "Etki alanları",
+              "exclude_integrations": "Entegrasyonlar",
               "exclude_labels": "Etiketler",
               "exclude_areas": "Alanlar",
-              "exclude_entities": "Varlıklar ve kalıplar"
+              "exclude_entities": "Varlıklar ve kalıplar",
+              "exclude_hidden": "Gizli varlıklar"
             },
             "data_description": {
               "exclude_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "exclude_integrations": "Uzak örnekteki bu entegrasyonların tüm varlıkları (örneğin mqtt veya zha). Benzersiz kimliği olmayanlar hariç.",
               "exclude_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
               "exclude_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
-              "exclude_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
+              "exclude_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery).",
+              "exclude_hidden": "Uzak örnekte gizlenmiş varlıklar."
             }
           }
         }
