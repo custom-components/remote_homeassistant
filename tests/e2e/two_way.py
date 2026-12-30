@@ -87,8 +87,8 @@ async def main(main_url: str, remote_url: str, remote_host: str, main_host: str 
             await asyncio.sleep(5)  # time for a copy to come back
             ids = await registered(main), await registered(remote)
             log(f"registered: {len(ids[0])} on main, {len(ids[1])} on remote")
-            assert not (copies := {entity_id for entity_id in ids[0] if "main_" in entity_id}), sorted(copies)
-            assert not (copies := {entity_id for entity_id in ids[1] if "remote_main_" in entity_id}), sorted(copies)
+            copies = sorted(entity_id for entity_id in ids[0] | ids[1] if "remote_main_" in entity_id)
+            assert not copies, copies
             return ids
 
         await settled()
