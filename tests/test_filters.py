@@ -447,3 +447,22 @@ async def test_a_remote_without_labels_says_so_once(hass, remote, config_entry, 
     await wait_for(lambda: remote.connection_count == 2 and connection_state(hass) == "connected")
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "does not tell the labels" in r.getMessage()]
     assert len(warnings) == 1
+
+
+async def test_nothing_is_sent_when_the_included_integration_has_no_entity(hass, remote, config_entry):
+    remote.registry_entities = [{"ei": "switch.pump", "pl": "zha"}]
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "include_integrations": ["mqtt"]})
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    assert config_entry.runtime_data._remote_states == {}
+
+
+async def test_the_devices_are_not_read_for_the_hidden_entities(hass, remote, config_entry):
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "exclude_hidden": True})
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    assert remote.received["config/entity_registry/list_for_display"] == 1
+    assert remote.received["config/device_registry/list"] == 0

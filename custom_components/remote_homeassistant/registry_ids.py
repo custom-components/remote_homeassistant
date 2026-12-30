@@ -78,6 +78,14 @@ def note_sources(hass, config_entry):
     hass.config_entries.async_update_entry(config_entry, data=data)
 
 
+def forget(hass, config_entry):
+    """The remote is removed: so are its entries from before 4.9 not seen since. Home Assistant removes the others."""
+    registry = er.async_get(hass)
+    for entry in _entries_of(registry, config_entry):
+        if entry.config_entry_id != config_entry.entry_id:
+            registry.async_remove(entry.entity_id)
+
+
 def delete_issues(hass, config_entry):
     for issue in ISSUES:
         ir.async_delete_issue(hass, DOMAIN, f"{config_entry.entry_id}_{issue}")
@@ -523,6 +531,8 @@ class RelayedIds:
         if self._owner(entry):
             return False
         if self._is_mine(entry):
+            if options.get(GIVEN, entry.entity_id) != entry.entity_id:
+                return False  # the user chose this ID, and the entity can come back
             source = options.get(SOURCE)
             return source not in self._listed or source in self._entries  # else the link still asks about it
         return GONE in options and SOURCE not in options or not any(
