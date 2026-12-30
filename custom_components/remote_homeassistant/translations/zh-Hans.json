@@ -1,0 +1,222 @@
+{
+  "config": {
+    "flow_title": "远程实例：{name}",
+    "step": {
+      "user": {
+        "title": "选择安装类型",
+        "description": "远程节点是提供实体状态的 Home Assistant 实例。"
+      },
+      "connection_details": {
+        "title": "连接详情",
+        "data": {
+          "host": "主机",
+          "port": "端口",
+          "secure": "使用安全连接",
+          "verify_ssl": "验证 SSL 证书",
+          "access_token": "访问令牌",
+          "max_message_size": "最大消息长度"
+        },
+        "data_description": {
+          "host": "远程实例的主机名或 IP 地址，不含 http:// 和路径。",
+          "port": "远程实例的端口。默认为 8123，通过反向代理或隧道连接时为 443。",
+          "secure": "使用 HTTPS 和 WSS。通过反向代理或隧道连接远程实例时，请开启此选项。",
+          "verify_ssl": "验证远程实例的证书。仅在使用自签名证书时关闭此选项。",
+          "access_token": "在远程实例上创建的长期访问令牌（用户资料 → 安全）。",
+          "max_message_size": "允许从远程实例接收的单条消息的最大字节数。如果大型远程实例在连接后立即断开，请增大此值。"
+        }
+      },
+      "reauth_confirm": {
+        "title": "为 {name} 设置新的访问令牌",
+        "description": "{name} 拒绝了此连接的访问令牌。请在该实例上创建长期访问令牌（用户资料 → 安全），然后粘贴到此处。实体和选项均会保留。",
+        "data": {
+          "access_token": "访问令牌"
+        },
+        "data_description": {
+          "access_token": "在远程实例上创建的长期访问令牌（用户资料 → 安全）。"
+        }
+      },
+      "reconfigure": {
+        "title": "与 {name} 的连接",
+        "description": "更改本实例连接到 {name} 的方式。目标必须仍是同一个 Home Assistant 实例。实体和选项均会保留。",
+        "data": {
+          "host": "主机",
+          "port": "端口",
+          "secure": "使用安全连接",
+          "verify_ssl": "验证 SSL 证书",
+          "access_token": "访问令牌",
+          "max_message_size": "最大消息长度"
+        },
+        "data_description": {
+          "host": "远程实例的主机名或 IP 地址，不含 http:// 和路径。",
+          "port": "远程实例的端口。默认为 8123，通过反向代理或隧道连接时为 443。",
+          "secure": "使用 HTTPS 和 WSS。通过反向代理或隧道连接远程实例时，请开启此选项。",
+          "verify_ssl": "验证远程实例的证书。仅在使用自签名证书时关闭此选项。",
+          "access_token": "在远程实例上创建的长期访问令牌（用户资料 → 安全）。留空则保留当前令牌。",
+          "max_message_size": "允许从远程实例接收的单条消息的最大字节数。如果大型远程实例在连接后立即断开，请增大此值。"
+        }
+      }
+    },
+    "error": {
+      "api_problem": "服务器响应无效",
+      "cannot_connect": "无法连接到服务器",
+      "invalid_auth": "凭据无效",
+      "unsupported_version": "版本不受支持，至少需要 0.111 版。",
+      "unknown": "发生未知错误",
+      "missing_endpoint": "此主机尚未加载 Remote Home-Assistant。请先在该主机上安装此集成，再将其设为远程节点（添加集成 → Remote Home-Assistant → 设为远程节点）。",
+      "wrong_instance": "此地址对应另一个 Home Assistant 实例。若要转发该实例的数据，请将其添加为新的远程节点。"
+    },
+    "abort": {
+      "already_configured": "已配置",
+      "reauth_successful": "新访问令牌有效，正在重新连接。",
+      "reconfigure_successful": "已保存，正在重新连接。",
+      "configured_in_yaml": "此远程实例在 configuration.yaml 中配置。请在该文件中修改配置，然后重启 Home Assistant 或调用 remote_homeassistant.reload 动作。",
+      "not_supported": "远程节点无需配置。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "基本选项（第 1 步，共 4 步）",
+        "data": {
+          "entity_prefix": "实体 ID 前缀（可选）",
+          "entity_friendly_name_prefix": "实体名称前缀（可选）",
+          "load_components": "加载尚未加载的组件",
+          "service_prefix": "服务前缀",
+          "services": "远程服务",
+          "camera_interval": "摄像头图像间隔（秒）",
+          "registry_metadata_entities": "复制这些远程实体的设备分组和类别"
+        },
+        "data_description": {
+          "entity_prefix": "添加到从此远程实例转发的实体 ID 前，例如 garage_。",
+          "entity_friendly_name_prefix": "添加到所转发的实体名称前。",
+          "load_components": "在本实例上加载这些集成，以便对转发的实体执行相应动作。",
+          "service_prefix": "添加到本实例可用的远程动作名称前。",
+          "services": "选择要在本实例上使用的远程动作。",
+          "camera_interval": "向远程实例请求同一摄像头图像的最短间隔（秒）。间隔内会重复显示上一张图像，以节省按流量计费的网络（如 4G）的用量。留空时，实时画面每秒最多显示一张图像。"
+        }
+      },
+      "domain_entity_filters": {
+        "title": "转发范围（第 2 步，共 4 步）",
+        "description": "将“仅转发”留空可转发全部实体。“不转发”优先于“仅转发”。实体列表中的 * 可匹配任意文本，例如 sensor.*_battery。",
+        "sections": {
+          "include": {
+            "name": "仅转发",
+            "description": "仅转发此处列出的实体。留空则转发全部实体。",
+            "data": {
+              "include_domains": "域",
+              "include_labels": "标签",
+              "include_areas": "区域",
+              "include_entities": "实体和匹配模式"
+            },
+            "data_description": {
+              "include_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "include_labels": "在远程实例的实体或其所属设备上设置的标签。",
+              "include_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
+              "include_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
+            }
+          },
+          "exclude": {
+            "name": "不转发",
+            "description": "即使“仅转发”中包含此处列出的实体，也不会转发这些实体。",
+            "data": {
+              "exclude_domains": "域",
+              "exclude_labels": "标签",
+              "exclude_areas": "区域",
+              "exclude_entities": "实体和匹配模式"
+            },
+            "data_description": {
+              "exclude_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "exclude_labels": "在远程实例的实体或其所属设备上设置的标签。",
+              "exclude_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
+              "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
+            }
+          }
+        }
+      },
+      "general_filters": {
+        "title": "筛选器（第 3 步，共 4 步）",
+        "description": "填写 `实体 ID` 和一个或多个筛选条件，然后点击 `提交` 以添加筛选器。在 `筛选器` 中取消勾选即可移除已有筛选器。\n\n如需保留当前设置，请将 `实体 ID` 留空并点击 `提交`。",
+        "data": {
+          "filter": "筛选器",
+          "entity_id": "实体 ID",
+          "unit_of_measurement": "度量单位",
+          "above": "高于",
+          "below": "低于"
+        },
+        "data_description": {
+          "filter": "取消勾选即可移除筛选器。",
+          "entity_id": "应用新筛选器的实体。支持使用 *，例如 sensor.*_temperature。",
+          "unit_of_measurement": "仅对使用此度量单位的状态应用新筛选器。",
+          "above": "忽略高于此值的状态。",
+          "below": "忽略低于此值的状态。"
+        }
+      },
+      "events": {
+        "title": "已订阅的事件（第 4 步，共 4 步）",
+        "description": "在 `添加新事件` 中输入事件名称，然后点击 `提交` 以订阅该事件。在 `事件` 中取消勾选即可取消订阅。\n\n如需保留当前设置，请将 `添加新事件` 留空并点击 `提交`。",
+        "data": {
+          "subscribe_events": "事件",
+          "add_new_event": "添加新事件"
+        },
+        "data_description": {
+          "subscribe_events": "取消勾选即可停止转发该事件。",
+          "add_new_event": "同时在本实例上触发的远程事件类型。"
+        }
+      }
+    },
+    "error": {
+      "invalid_entity": "每一项都必须是实体 ID（例如 sensor.temperature）或匹配模式（例如 sensor.*_battery）。"
+    },
+    "abort": {
+      "not_supported": "远程节点不支持配置选项",
+      "not_loaded": "必须先加载远程实例才能进行配置。请启用该实例或修复其连接。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "连接",
+        "state": {
+          "initializing": "正在初始化",
+          "disconnected": "已断开",
+          "connecting": "正在连接",
+          "connected": "已连接",
+          "reconnecting": "正在重新连接",
+          "auth_invalid": "访问令牌无效",
+          "auth_required": "需要身份验证"
+        }
+      },
+      "data_received": {
+        "name": "已接收数据量"
+      }
+    }
+  },
+  "selector": {
+    "instance_type": {
+      "options": {
+        "remote": "设为远程节点",
+        "main": "添加远程节点"
+      }
+    }
+  },
+  "issues": {
+    "remote_issue": {
+      "title": "{remote}：{title}",
+      "description": "{description}\n\n此问题位于 {remote}。请前往该实例的[设置 → 修复]({url})处理。"
+    },
+    "remote_fixable_issue": {
+      "title": "{remote}：{title}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{remote}：{title}",
+            "description": "{description}\n\n提交后将在 {remote} 上执行修复。如果修复需要重启，{remote} 将立即重启。"
+          }
+        },
+        "abort": {
+          "fix_on_remote": "无法在此处完成修复。可能需要填写更多信息、访问令牌不属于管理员，或 {remote} 未响应。请前往该实例的[设置 → 修复]({url})处理。"
+        }
+      }
+    }
+  }
+}

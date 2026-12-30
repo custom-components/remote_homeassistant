@@ -1,4 +1,4 @@
-pytest-homeassistant==2026.12.2
+pytest-homeassistant==2026.12.3
 # habluetooth 10 removed recover_adapter, which the Home Assistant test fixtures still patch.
 habluetooth==9.0.0
 pytest-cov==7.1.0

@@ -227,8 +227,7 @@ During an outage a proxy action fails at once. Action responses (weather forecas
 
 ## Copy device grouping and categories
 
-This optional feature is proposed for after 4.8, alongside the 4.9 entity-registry work.
-Select **Copy device grouping and categories for these remote entities** in the
+Since 4.9. Select **Copy device grouping and categories for these remote entities** in the
 connection options, or list exact remote entity IDs in YAML:
 
 ```yaml

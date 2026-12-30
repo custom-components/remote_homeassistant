@@ -2,16 +2,17 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
-## Unreleased — after 4.8
+## 4.9
 
-- Opt in to device grouping and configuration/diagnostic categories for selected
-  ordinary remote entities, preserving existing entity identities. Metadata
-  refreshes in the background and never holds state relay. Deselection restores
-  the previous registry fields; removing a connection removes the selected
-  entities' associated registry entries. See [configuration](docs/configuration.md#copy-device-grouping-and-categories).
-  This proposal is intended to follow the 4.9 entity-registry work, not the 4.8 release candidate.
+### New
 
-## 4.8rc4 - A link that heals by itself, and a new token without removing the remote
+- **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had; removing the remote also removes the selected entities from the entity registry. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
+
+### Thanks
+
+- @Wheemer for the devices and categories (#459).
+
+## 4.8 - A link that heals by itself, and a new token without removing the remote
 
 Only the main instance needs this version. Remote nodes on any 4.x keep working. It also has the fixes of 4.7.1.
 
@@ -26,7 +27,7 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 - **Fewer camera images on a metered link.** "Seconds between camera images" in the options (or `camera_interval` in YAML): each camera asks the remote for one image at most that often, and the last image is shown again in between.
 - **A token without administrator rights is enough** for states, actions, proxy actions and cameras. The documentation explains how to create a dedicated user; events outside the list Home Assistant allows to every user are refused to such a token, and the log says which.
 - **Documentation with diagrams**: [how it works](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md), [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md) and [choosing what is relayed](https://github.com/custom-components/remote_homeassistant/blob/master/docs/filtering.md), next to the troubleshooting guide. The README is now a short overview.
-- The forms, the connection sensor and the repairs are now also in Basque and Turkish.
+- The forms, the connection sensor and the repairs are now also in Basque, Simplified Chinese, Traditional Chinese and Turkish.
 
 ### Fixes
 
@@ -66,6 +67,7 @@ Only the main instance needs this version. Remote nodes on any 4.x keep working.
 
 - @olliemaller for leaving local entities alone (#438), and @mdeweerd for reporting it (#435).
 - @jokinzengotita for the Basque translation (#451) and @aktastarik for the Turkish translation (#452).
+- @Capacitator for the Traditional Chinese translation (#457) and @martinnnni for the Simplified Chinese translation (#462).
 
 ## 4.7.1 - Certificate check and a size limit on camera images
 
