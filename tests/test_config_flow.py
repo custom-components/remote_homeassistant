@@ -43,6 +43,11 @@ def _details(remote, token=TOKEN):
 NO_FILTER = {"include": {}, "exclude": {}}
 
 
+def _listener_warnings(caplog):
+    """What Home Assistant says of a double reload; not asyncio, which names the listener's task when it is slow."""
+    return [r for r in caplog.records if "update listener" in r.getMessage() and r.name != "asyncio"]
+
+
 async def _relay_form(hass, remote):
     result = await _connection_form(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
@@ -406,7 +411,7 @@ async def test_new_token_after_the_remote_refused_the_old_one(hass, remote, conf
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
     await hass.async_block_till_done()
     assert remote.connection_count == 1  # reloaded once
-    assert "update listener" not in caplog.text
+    assert not _listener_warnings(caplog)
 
 
 async def test_same_token_after_a_passing_refusal_reconnects(hass, remote, config_entry):
@@ -445,7 +450,7 @@ async def test_move_a_remote_to_a_new_address(hass, remote, config_entry, caplog
     await wait_for(lambda: hass.states.get("switch.garage_pump") is not None)
     await hass.async_block_till_done()
     assert remote.connection_count == 1  # reloaded once
-    assert "update listener" not in caplog.text
+    assert not _listener_warnings(caplog)
 
 
 async def test_reconfigure_refuses_another_instance(hass, remote, config_entry):

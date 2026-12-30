@@ -156,7 +156,17 @@ These are the states of the connection sensor of each remote: automations can wa
 
 When the remote refuses the token, the link stops trying, so that the remote does not ban the main instance, and Home Assistant asks for a new token (see [Change the address or the token](configuration.md#change-the-address-or-the-token)).
 
-An automation that should react to an outage can watch the connection sensor, or the relayed entities becoming `unavailable`. A trigger on any state change of a relayed entity fires on the drop and on the return: add `not_from: unavailable` and `not_to: unavailable` where that matters.
+To react to an outage, use the **Connectivity** sensor of the remote (from 4.9): on while the link is up, off otherwise, whatever the reason. Give it a delay, as a short cut or a reload of the remote turns it off for a moment:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.garage_connectivity
+    to: "off"
+    for: "00:05:00"
+```
+
+The relayed entities becoming `unavailable` can be watched too. A trigger on any state change of a relayed entity fires on the drop and on the return: add `not_from: unavailable` and `not_to: unavailable` where that matters.
 
 ## Under the hood
 

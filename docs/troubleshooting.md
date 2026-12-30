@@ -204,7 +204,7 @@ on the remote meanwhile go away.
 
 **Fix:** with 4.8, a trigger without `from`/`to` (any change) now fires on the drop (to `unavailable`) and on the
 return: add `not_from: unavailable` and `not_to: unavailable` where that matters. Before 4.8, in automations that use relayed entities, add a condition on the connection sensor being `connected`. To be
-alerted of a drop, trigger on the connection sensor leaving `connected`. Its states are `connecting`, `connected`,
+alerted of a drop, trigger on the Connectivity sensor being off for a few minutes (from 4.9), or on the connection sensor leaving `connected`. The states of the latter are `connecting`, `connected`,
 `reconnecting`, `disconnected`, `auth_invalid` and `auth_required`.
 
 ### A number shows too many decimals

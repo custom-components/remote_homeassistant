@@ -9,7 +9,7 @@ from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 
 from custom_components.remote_homeassistant.const import DOMAIN
 
-from .conftest import connection_state, setup_entry, state_of, wait_for
+from .conftest import REMOTE_UUID, connection_state, setup_entry, state_of, wait_for
 
 GET_ENTRIES = "config/entity_registry/get_entries"
 # What a remote of 2024.8 and earlier does not have: it sends every state_changed
@@ -32,7 +32,7 @@ def _relayed(hass):
     """Remote entity IDs registered here, without the prefix; the link's own sensors aside."""
     return {
         entry.entity_id.replace("garage_", "", 1) for entry in er.async_get(hass).entities.values()
-        if entry.platform == DOMAIN and entry.translation_key not in ("connection", "data_received")
+        if entry.platform == DOMAIN and not entry.unique_id.startswith(REMOTE_UUID)
     }
 
 

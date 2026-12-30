@@ -36,7 +36,7 @@ from .rest_api import async_get_discovery_info
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor", "camera"]
+PLATFORMS = ["sensor", "binary_sensor", "camera"]
 
 CONF_INSTANCES = "instances"
 CONF_SECURE = "secure"
@@ -240,7 +240,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
         # Awaited here: since 2026.12, Home Assistant raises when a forward started
         # during setup ends after it, and the link would then never connect.
-        await hass.config_entries.async_forward_entry_setups(entry, ["sensor"])
+        await hass.config_entries.async_forward_entry_setups(entry, ["sensor", "binary_sensor"])
         reason = ""
         try:
             await hass.config_entries.async_forward_entry_setups(entry, ["camera"])

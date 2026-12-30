@@ -157,7 +157,7 @@ async def test_registries_are_kept(hass, saved, upgraded):
     # Only the sensors a newer version adds
     uuids = saved["remotes"]
     assert {e["unique_id"] for e in after.values()} - {e["unique_id"] for e in upgraded["entities"].values()} <= {
-        f"{uuid}_data_received" for uuid in uuids}
+        f"{uuid}_{sensor}" for uuid in uuids for sensor in ("data_received", "connectivity")}
 
     assert [device["name_by_user"] for device in upgraded["devices"]] == ["My workshop", "My garage", "My cellar"]
     assert _devices(hass, saved) == upgraded["devices"]

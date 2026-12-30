@@ -32,6 +32,8 @@ The main instance shows the entities of one or more remote instances as its own,
 | Device grouping and configuration/diagnostic categories | Optional, for [selected ordinary entities](docs/configuration.md#copy-device-grouping-and-categories); local entity IDs are kept |
 | Areas, labels, history recorded during an outage | Not relayed; areas and labels of the remote can choose what is relayed |
 
+Each remote also has a **Connectivity** sensor, on while the link is up, for your automations.
+
 During an outage, actions are not kept for later: an action called while the link is down is written to the log and dropped.
 
 ## How it works
