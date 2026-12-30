@@ -70,6 +70,22 @@ async def test_reconnects_after_the_remote_restarts(hass, remote, config_entry):
     await wait_for(lambda: state_of(hass, "sensor.garage_temp") == "15")
 
 
+async def test_connectivity_sensor_follows_the_link(hass, remote, config_entry):
+    """One state to watch in an automation, off whatever the reason (#221)."""
+    remote.available = False
+    await setup_entry(hass, config_entry)
+    seen = []
+    hass.bus.async_listen("state_changed", lambda event: seen.append(event.data["new_state"].state)
+                          if event.data["entity_id"] == "binary_sensor.garage_connectivity" else None)
+    assert state_of(hass, "binary_sensor.garage_connectivity") == "off"
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "binary_sensor.garage_connectivity") == "on")
+    assert connection_state(hass) == "connected"
+    await remote.drop()
+    await wait_for(lambda: seen[-2:] == ["off", "on"])
+    assert seen == ["on", "off", "on"]  # one change per drop, whatever the steps of the retry
+
+
 async def test_silent_link_is_closed_and_reopened(hass, remote, config_entry):
     """A 4G link can stay open while nothing goes through; the heartbeat must notice."""
     remote.states["sensor.temp"] = {"state": "12", "attributes": {}}

@@ -97,7 +97,7 @@ def _states(hass):
     """The relayed IDs that have a state."""
     return {
         state.entity_id for state in hass.states.async_all()
-        if state.state in ("on", "idle")
+        if state.state in ("on", "idle") and not state.entity_id.endswith("_connectivity")
     }
 
 
