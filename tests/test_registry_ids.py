@@ -1178,3 +1178,35 @@ async def test_the_answers_stay_under_the_size_limit(hass, remote, config_entry,
     hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "max_message_size": 8192})
     await _start(hass, config_entry, remote, "switch.garage_c")
     assert remote.received["config/entity_registry/get_entries"] == 2
+
+
+async def test_a_new_entity_with_the_id_chosen_for_a_member(hass, remote, config_entry):
+    """The group is about the member renamed here, not about the new one."""
+    _has(remote, switch__lamp="l")
+    remote.states["group.all"] = {"state": "on", "attributes": {"entity_id": ["switch.lamp"]}}
+    await _start(hass, config_entry, remote, "switch.lamp", "group.all", prefix="")
+    er.async_get(hass).async_update_entity("switch.lamp", new_entity_id="switch.pump")
+    await wait_for(lambda: hass.states.get("group.all").attributes["entity_id"] == ["switch.pump"])
+    remote.registry_ids["switch.pump"] = "p"
+    await remote.set_state("switch.pump", "on")
+    await wait_for(lambda: state_of(hass, "switch.pump_2") == "on")
+    assert hass.states.get("group.all").attributes["entity_id"] == ["switch.pump"]
+
+
+@pytest.mark.parametrize("most", [1, 2, 3, 500])
+async def test_renames_in_a_chain_over_several_answers(hass, remote, config_entry, monkeypatch, most):
+    monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", most)
+    _has(remote, switch__a="1", switch__b="2", switch__c="3", switch__d="4", switch__z="9")
+    await _start(hass, config_entry, remote, *(f"switch.garage_{name}" for name in "abcdz"))
+    for name in "abcdz":
+        _named(hass, f"switch.garage_{name}", f"Was {name}")
+    remote.available = False
+    await remote.drop()
+    _has(remote, switch__b="1", switch__c="2", switch__d="3", switch__e="4", switch__z="9")
+    remote.available = True
+    await wait_for(lambda: remote.connection_count == 2)
+    await _settled(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_e") == "on")
+    await _settled(hass, config_entry)
+    assert {name: _name(hass, f"switch.garage_{name}") for name in "bcdez"} == {
+        "b": "Was a", "c": "Was b", "d": "Was c", "e": "Was d", "z": "Was z"}

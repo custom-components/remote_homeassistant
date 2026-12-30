@@ -948,7 +948,7 @@ class RemoteConnection:
         if domain == "camera" and self.add_cameras is not None:
             self._update_camera(remote_entity_id, attr["unique_id"], state, attr)
             return
-        if entity_id != automatic_id and entity_id not in self._entities:
+        if entity_id != automatic_id and entity_id not in self._entities and self.ids.source_at(automatic_id) is None:
             self._name_in_groups(automatic_id, entity_id)
         self._entities.add(entity_id)
         self._written.add(entity_id)
@@ -1309,7 +1309,7 @@ class RemoteConnection:
                 if not answered:  # refused by an old Home Assistant, or no answer: all relayed, as before
                     asked, self._unsure = {*asked, *self._unsure}, set()
                     self._got_origins(asked, None)
-                if self._replaced and not self._unsure & self._held.keys():
+                if self._replaced and not self._unsure:  # a later answer can tell that another one was renamed too
                     await self._split_replaced()
             except HomeAssistantError:
                 return  # the link is down: the next connection asks again
