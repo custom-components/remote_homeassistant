@@ -39,6 +39,7 @@ class FakeRemote:
     """
 
     def __init__(self) -> None:
+        self.uuid = REMOTE_UUID
         self.states: dict[str, dict] = {}
         self.services: dict[str, dict] = {}
         self.service_calls: list[dict] = []
@@ -104,7 +105,7 @@ class FakeRemote:
         if self.discovery_body is not None:
             return web.json_response(self.discovery_body)
         info = {
-            "uuid": REMOTE_UUID,
+            "uuid": self.uuid,
             "location_name": "Garage",
             "ha_version": "2024.1.0",
             "installation_type": "Home Assistant OS",
