@@ -135,6 +135,16 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
         await wait_until("both instances running", lambda: _all(main.running(), remote.running()))
         await remote.post("/api/services/input_boolean/turn_on", {"entity_id": "input_boolean.pump"})
 
+        async def decimals(expected: int) -> None:  # of the remote, then on the main instance (#231)
+            await remote.ws({"type": "config/entity_registry/update", "entity_id": "sensor.water",
+                             "options_domain": "sensor", "options": {"display_precision": expected}})
+
+        async def shown(expected: int) -> bool:
+            entities = (await main.ws({"type": "config/entity_registry/list_for_display"}))["entities"]
+            return any(entity["ei"] == "sensor.water" and entity.get("dp") == expected for entity in entities)
+
+        await decimals(1)
+
         # 1. Set up the link from the UI's flow.
         flow = await main.post("/api/config/config_entries/flow", {"handler": "remote_homeassistant"})
         flow = await main.post(f"/api/config/config_entries/flow/{flow['flow_id']}", {"type": "main"})
@@ -148,6 +158,9 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
         assert result["type"] == "create_entry", result
         entry_id = result["result"]["entry_id"]
         await wait_until("remote state relayed", lambda: _is(main.state("input_boolean.pump"), "on"))
+        await wait_until("decimals of the remote", lambda: shown(1))
+        await decimals(2)
+        await wait_until("decimals changed on the remote", lambda: shown(2))
 
         # 2. An action on the relayed entity runs on the remote.
         await main.post("/api/services/input_boolean/turn_off", {"entity_id": "input_boolean.pump"})

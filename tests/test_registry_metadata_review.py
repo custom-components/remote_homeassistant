@@ -111,7 +111,7 @@ async def test_registry_event_during_init_keeps_one_tracked_task(hass, remote, c
     async def event_during_placement(self):
         result = await read_placement(self)
         if not early:
-            self._registry_changed({"type": "event"})
+            self._registry_changed({"type": "event", "event": {"data": {"action": "update"}}})
             early.append(self._metadata_task)
             await asyncio.sleep(0)  # the event-started task is running before _init resumes
         return result

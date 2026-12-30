@@ -21,6 +21,7 @@ The main instance shows the entities of one or more remote instances as its own,
 | From the remote | On the main instance |
 |---|---|
 | States and attributes of its entities | Same states, under the prefix you choose, filtered by your options |
+| Decimals shown for a number | The same, unless you choose others here |
 | Actions on a relayed entity (`light.turn_on`…) | Forwarded to the remote; a refusal is written to the log |
 | Cameras | Camera entities; images fetched from the remote when someone looks (live view: 1 image per second, or fewer on a [metered link](docs/filtering.md#data-usage-on-a-metered-link); no video stream) |
 | `state_changed` events | Always (that is how states arrive). From Home Assistant 2024.9 on the remote, only for the entities your filter keeps, and only what changed: less data on metered links |

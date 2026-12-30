@@ -207,6 +207,15 @@ return: add `not_from: unavailable` and `not_to: unavailable` where that matters
 alerted of a drop, trigger on the connection sensor leaving `connected`. Its states are `connecting`, `connected`,
 `reconnecting`, `disconnected`, `auth_invalid` and `auth_required`.
 
+### A number shows too many decimals
+
+**Why:** the state of a sensor holds every decimal, and Home Assistant rounds it when it shows it. Before 4.9, the main
+instance did not know the decimals chosen on the remote.
+
+**Fix:** update to 4.9: the entity takes the decimals of the remote. To show others, open the settings of the entity on
+the main instance and set its display precision. A change made on the remote while the link was down is not seen: make it
+again, or set it on the main instance.
+
 ### Duplicate entities ending in `_2`
 
 **Why:** before 4.9, when a relayed entity's ID was already taken (by a local entity, or by an older registration),

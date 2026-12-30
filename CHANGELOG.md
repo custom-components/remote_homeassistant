@@ -10,6 +10,7 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 
 - **Renaming a relayed entity works.** Its state, its history and the actions follow the new ID (#363).
 - **A new entity prefix keeps the settings.** The entities take the new prefix with their name, icon, area, labels and history, instead of being created again next to `unavailable` leftovers. An entity you renamed here keeps its ID.
+- **Numbers show as many decimals as on the remote**, instead of all of them (#231). It follows a change made there while the link is up; decimals chosen here, in the settings of the entity, win.
 - **An entity renamed on the remote is still the same one here**, with its settings and its history. Its ID follows, unless you renamed it here. It must have a unique ID on the remote.
 - **Prefix and filters when adding a remote.** They are asked before anything is created, so no entity is left under an ID or in a history you did not want (#305).
 - **Choose what is relayed by integration** (`mqtt`, `zha`…), under Only or Never: no more long lists of entities (#347). **Hidden entities** of the remote can be left out too, with one switch under Never (#219). Both follow what changes on the remote, without a reload. In YAML: `integrations` under `include` and `exclude`, `hidden: true` under `exclude`. Nothing changes until you use them.
