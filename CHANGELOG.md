@@ -22,6 +22,7 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 
 - **No more `_2` lines that stay `unavailable`** next to an entity that works: the entity and its line in the entity registry are one again (#363).
 - **Removing a remote removes its entities** from the entity registry (#302). Lines left by remotes removed before stay: remove them in Settings → Entities.
+- With only labels or areas under Only, and no entity in them yet, the remote sent every state, for nothing. It sends none now.
 - Updating from 4.6 with capitals in the entity prefix moved the cameras you had renamed to another ID.
 - **Two instances that relay each other no longer multiply their entities.** Each one leaves out its own entities when they come back from the other, cameras included, instead of copying them again and again with one more prefix (#294). An instance relayed through another one still works. The main instance alone needs this version, whatever 4.x the other one runs. Copies made before stay in the entity registry, `unavailable`: remove them in Settings → Entities.
 

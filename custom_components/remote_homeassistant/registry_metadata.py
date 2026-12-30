@@ -3,6 +3,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import DOMAIN
+from .registry_ids import SOURCE
 
 OPTION = "registry_metadata_entities"
 BACKUP = "registry_metadata"
@@ -100,7 +101,8 @@ class RegistryMetadata:
         for local in list(registry.entities.values()):
             options = dict(local.options.get(DOMAIN, {}))
             saved = options.get(BACKUP, {})
-            if saved.get("entry_id") != self.entry.entry_id or saved.get("source_id") in self.selected:
+            source = options.get(SOURCE, saved.get("source_id"))  # its name on the remote now: it can have changed
+            if saved.get("entry_id") != self.entry.entry_id or source in self.selected:
                 continue
             fields = {
                 key: value for key, value in saved["original"].items()

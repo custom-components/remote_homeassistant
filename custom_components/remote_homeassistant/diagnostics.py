@@ -94,6 +94,12 @@ async def async_get_config_entry_diagnostics(hass, entry):
         if item.platform == DOMAIN and item.unique_id.startswith(prefix)
     ]
     own = [(item, item.options.get(DOMAIN) or {}) for item in registered]
+    for item, options in own:  # one that is gone keeps the prefix of then
+        name = item.unique_id[len(prefix):].partition(".")[2].partition("#")[0]
+        source = options.get(SOURCE, "").partition(".")[2]
+        if source and name.endswith(source) and name != source:
+            prefixes.append(name[:-len(source)])
+    prefixes = sorted(set(prefixes), key=len, reverse=True)
     # A camera disabled in the registry, or refused by Home Assistant, is never added: no state, entity_id maybe None.
     relayed = {*remote._entities, *(camera.entity_id for camera in remote.cameras.values() if camera.hass is not None)}
     info = remote.remote_info or {}

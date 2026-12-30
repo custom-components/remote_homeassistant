@@ -31,7 +31,7 @@ from .entity_filter import is_pattern
 from .connection import (  # noqa: F401  re-exported: sensor, diagnostics, config flow, tests
     DATA_CUSTOMIZE, STATE_AUTH_INVALID, STATE_AUTH_REQUIRED, STATE_CONNECTED, STATE_CONNECTING,
     STATE_DISCONNECTED, STATE_INIT, STATE_RECONNECTING, RemoteConnection, describe_error)
-from .registry_ids import NOTED_PREFIX, delete_issues, note_sources
+from .registry_ids import NOTED_PREFIX, delete_issues, forget, note_sources
 from .rest_api import async_get_discovery_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -268,8 +268,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry):
-    """Forget what was said about its entities."""
+    """Forget its entities, and what was said about them."""
     delete_issues(hass, entry)
+    forget(hass, entry)
 
 
 @callback

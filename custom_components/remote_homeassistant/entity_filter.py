@@ -105,8 +105,8 @@ class EntityFilter:
             return {}
         entities = {entity_id for entity_id in rules.entities if valid_entity_id(entity_id)}  # else refused
         entities.update(entity_id for entity_id, where in placement.items() if rules.placed(where))
-        # shortcut: labels, areas or integrations that name no entity yet leave an empty filter, and the remote sends
-        # every state (still filtered here); send a filter matching nothing if metered links report it.
+        if side == "include" and not (entities or rules.domains or rules.globs):
+            entities.add("remote_homeassistant.none")  # nothing matches yet, and an empty filter lets all through
         return {side: {"domains": sorted(rules.domains), "entities": sorted(entities), "entity_globs": rules.globs}}
 
 

@@ -112,7 +112,7 @@ From 4.9, each relayed entity has an entry in the entity registry, listed under 
 | It is removed on the remote, or left out by a filter | Its entry stays, and has its settings if it comes back |
 | The remote is removed | Its entry is removed, with its settings. Use [Reconfigure](configuration.md#change-the-address-or-the-token) to change the address or the token |
 
-Name, icon, area, labels and history follow each time. Two limits come from Home Assistant: the history does not move to an ID that already has one, and an ID used by another entity is not taken: the entity then keeps the one it has, and the log says so. An entity renamed on the remote is recognised by its entry in the remote's registry: without a unique ID there, it is a new entity here.
+Name, icon, area, labels and history follow each time. Two limits come from Home Assistant: the history does not move to an ID that already has one, and an ID used by another entity is not taken: the entity then keeps the one it has, and the log says so. An entity renamed on the remote is recognised by its entry in the remote's registry: without a unique ID there, it is a new entity here. A device that takes the exact entity ID of one that is gone takes its place here too, settings included. Two entities that exchange their names on the remote while the link is down are not seen: here the settings stay with the names.
 
 When two remotes have the same entity ID, the second one gets another, such as `sensor.temperature_2`. An entity prefix for each remote avoids it.
 
