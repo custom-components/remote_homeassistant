@@ -30,7 +30,7 @@
         "description": "Nechajte Iba prázdne, ak chcete prenášať všetko. Nikdy má prednosť pred Iba. V zoznamoch entít * nahrádza ľubovoľný text: sensor.*_battery. Všetko sa dá neskôr zmeniť v možnostiach.",
         "data": {
           "entity_prefix": "Predpona entity (voliteľné)",
-          "entity_friendly_name_prefix": "Predpona entity name (voliteľné)"
+          "entity_friendly_name_prefix": "Predpona názvu entity (voliteľné)"
         },
         "data_description": {
           "entity_prefix": "Pridáva sa pred ID entít prenášaných z tejto vzdialenej inštancie, napríklad garage_.",
@@ -126,7 +126,7 @@
         "title": "Základné možnosti (krok 1/4)",
         "data": {
           "entity_prefix": "Predpona entity (voliteľné)",
-          "entity_friendly_name_prefix": "Predpona entity name (voliteľné)",
+          "entity_friendly_name_prefix": "Predpona názvu entity (voliteľné)",
           "load_components": "Načítať komponent (ak nie je načítaný)",
           "service_prefix": "Predpona služby",
           "services": "Vzdialené služby",

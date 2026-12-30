@@ -55,7 +55,7 @@ Settings → Devices & services → Add integration → Remote Home-Assistant �
 
 The next step asks for the prefixes and what is relayed, before anything is created here (from 4.9). Both are the same as in the [options](#options), where you can change them later. Leave everything empty to relay every entity under its own ID.
 
-- **More than one remote?** Give each one an entity prefix, or two entities with the same ID get in each other's way.
+- **The same entity IDs here, or on another remote?** Set an entity prefix. An entity whose ID is taken by one of this instance is not relayed, and two remotes with the same ID get in each other's way.
 - **Adding a remote you removed?** Give it the same prefix: recent versions of Home Assistant then bring back the names, areas and labels you gave its entities, for 30 days.
 - **No entity in the lists?** The remote did not answer in time. Type domains, entity IDs or patterns, or submit and choose later in the options.
 

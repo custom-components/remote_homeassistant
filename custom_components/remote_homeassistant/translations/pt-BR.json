@@ -30,7 +30,7 @@
         "description": "Deixe Apenas vazio para retransmitir tudo. Nunca prevalece sobre Apenas. Nas listas de entidades, * substitui qualquer texto: sensor.*_battery. Tudo pode ser alterado depois nas opções.",
         "data": {
           "entity_prefix": "Prefixo da entidade (opcional)",
-          "entity_friendly_name_prefix": "Prefixo da entidade nombre (opcional)"
+          "entity_friendly_name_prefix": "Prefixo do nome da entidade (opcional)"
         },
         "data_description": {
           "entity_prefix": "Adicionado antes dos IDs das entidades retransmitidas deste remoto, como garage_.",
@@ -126,7 +126,7 @@
         "title": "Opções básicas (passo 1/4)",
         "data": {
           "entity_prefix": "Prefixo da entidade (opcional)",
-          "entity_friendly_name_prefix": "Prefixo da entidade nombre (opcional)",
+          "entity_friendly_name_prefix": "Prefixo do nome da entidade (opcional)",
           "load_components": "Carregar componente (se não estiver carregado)",
           "service_prefix": "Prefixo do serviço",
           "services": "Serviços remotos",

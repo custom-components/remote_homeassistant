@@ -30,7 +30,7 @@
         "description": "Nur leer lassen, um alles weiterzugeben. Nie hat Vorrang vor Nur. In den Entitätslisten steht * für beliebigen Text: sensor.*_battery. Alles lässt sich später in den Optionen ändern.",
         "data": {
           "entity_prefix": "Entitätspräfix (optional)",
-          "entity_friendly_name_prefix": "Entitätsname präfix (optional)"
+          "entity_friendly_name_prefix": "Entitätsnamen-Präfix (optional)"
         },
         "data_description": {
           "entity_prefix": "Wird den Entitäts-IDs vorangestellt, die von dieser Gegenstelle weitergegeben werden, z. B. garage_.",
@@ -126,7 +126,7 @@
         "title": "Basis-Einstellungen (Schritt 1/4)",
         "data": {
           "entity_prefix": "Entitätspräfix (optional)",
-          "entity_friendly_name_prefix": "Entitätsname präfix (optional)",
+          "entity_friendly_name_prefix": "Entitätsnamen-Präfix (optional)",
           "load_components": "Komponente laden (wenn nicht geladen)",
           "service_prefix": "Servicepräfix",
           "services": "Remote Services",
