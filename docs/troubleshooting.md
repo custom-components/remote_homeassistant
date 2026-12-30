@@ -228,11 +228,16 @@ Settings → Entities.
 
 **You see:** IDs like `light.home_garage_home_garage_desk`, and a registry that keeps growing.
 
-**Why:** two instances relay each other: each one sends back what it received, with one more prefix
+**Why:** two instances relay each other: before 4.9, each one sends back what it received, with one more prefix
 ([#294](https://github.com/custom-components/remote_homeassistant/issues/294)).
 
-**Fix:** on at least one side, list only the entities to relay (include entities), never entities that are themselves
-relayed. Then remove the leftovers in Settings → Entities, filtered on Remote Home-Assistant.
+**Fix:** update at least one of the two to 4.9: it no longer takes its own entities back, which ends the growth. One
+that stays on an older version keeps one copy of its own entities. Then remove the leftovers in Settings → Entities,
+filtered on Remote Home-Assistant.
+
+This is about two instances. With three or more in a circle (A relays B, B relays C, C relays A), list only the
+entities to relay (include entities) on at least one of them, never entities that are themselves relayed. Before 4.9,
+do the same between two.
 
 ## "is not a valid option" when saving the options
 

@@ -33,6 +33,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 from homeassistant.util import dt as dt_util
 
 from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
@@ -62,6 +63,7 @@ CALL_TIMEOUT = 30  # an answer to a command
 _LINK_ERRORS = (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError)  # the remote's, not a bug
 METADATA_TIMEOUT = 10
 REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
+ORIGINS_PER_CALL = 500  # about 1 KB each in the answer: a past loop can leave tens of thousands of entities (#320)
 REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
 
 
@@ -165,7 +167,12 @@ class RemoteConnection:
         self._registry_task = None
         self._registry_changes = False  # a registry event not read yet
         self._placement_stale = False  # a registry event whose labels and areas are not applied yet
-        self._held = {}  # remote entity_id -> (state, attributes): new, waiting for its labels and area (#424)
+        # remote entity_id -> (state, attributes): new, waiting for its labels and area (#424) or its origin (#294)
+        self._held = {}
+        self._own_unique_ids = None  # how the unique IDs of this instance's entities start when a remote relays them
+        self._unsure = set()  # held entities whose state does not tell their origin, to ask the remote's registry
+        self._came_back = {}  # remote entity_id -> what its registry answered: relayed there from this instance?
+        self._origin_task = None
         self._states_subscribed = False  # a registry refresh before would not know which way to resubscribe
         self._entities_subscription = None  # None: the remote sends every state_changed (before 2024.9)
         self._remote_states = {}  # entity_id -> (state, attributes) as the remote has them, to apply its changes
@@ -537,7 +544,7 @@ class RemoteConnection:
             init = self._entry.async_create_background_task(self._hass, self._init(), f"{DOMAIN} states of {self.log_name}")
             return await self._receive(connection)
         finally:
-            tasks = [task for task in (init, self._registry_task, self._metadata_task) if task is not None]
+            tasks = [task for task in (init, self._registry_task, self._metadata_task, self._origin_task) if task is not None]
             for task in tasks:
                 task.cancel()
             if tasks:
@@ -803,7 +810,27 @@ class RemoteConnection:
             return
         self._held.pop(entity_id, None)  # placed during the refresh: this newer state wins over the held one
 
+        if self._came_back.get(entity_id) or self._is_own(attr.get("unique_id")):
+            return  # this instance's own entity: relayed again, each side would copy the other's copies for ever
+
         if not self._entity_filter(entity_id, *self._placement.get(entity_id, NOWHERE)):
+            return
+
+        if (
+            "unique_id" not in attr
+            and (attr.get("restored") or entity_id.startswith("camera."))
+            and entity_id not in self._came_back
+            and self._prefixed_entity_id(entity_id) not in self._written
+            and entity_id not in self.cameras
+        ):
+            # Relayed states carry their unique ID in every 4.x, except cameras since 4.7 and what the remote
+            # restores at its start.
+            self._held[entity_id] = (state, attr)
+            self._unsure.add(entity_id)
+            if self._origin_task is None or self._origin_task.done():
+                self._origin_task = self._entry.async_create_background_task(
+                    self._hass, self._read_origins(), f"{DOMAIN} origins of {self.log_name}"
+                )
             return
 
         for f in self._filter:
@@ -895,6 +922,7 @@ class RemoteConnection:
     def _removed(self, entity_id):
         """The remote removed an entity."""
         self._held.pop(entity_id, None)
+        self._came_back.pop(entity_id, None)
         camera = self.cameras.pop(entity_id, None)
         self._all_entity_names.discard(entity_id)  # the remote's own ID, as _relay adds it
         entity_id = self._prefixed_entity_id(entity_id)
@@ -1143,8 +1171,30 @@ class RemoteConnection:
                 self._placement_stale = False
                 self._release_held()
 
+    def _is_own(self, unique_id):
+        """Whether a remote gave this unique ID to an entity it relays from this instance."""
+        return isinstance(unique_id, str) and unique_id.startswith(self._own_unique_ids)
+
+    async def _read_origins(self):
+        """Ask the remote's registry which held entities it relays from this instance, and relay the others."""
+        await asyncio.sleep(0)  # the first states come as one list: ask once for all of them
+        while self._unsure:
+            asked, self._unsure = sorted(self._unsure), set()
+            for start in range(0, len(asked), ORIGINS_PER_CALL):
+                part = asked[start:start + ORIGINS_PER_CALL]
+                try:
+                    message = await self.call("config/entity_registry/get_entries", timeout=LIST_TIMEOUT, entity_ids=part)
+                except NoAnswer:
+                    message = {}
+                except HomeAssistantError:
+                    return  # the link is down: the next connection asks again
+                entries = message.get("result") or {}  # refused by an old Home Assistant: relayed, as before
+                for entity_id in self._held.keys() & part:
+                    self._came_back[entity_id] = self._is_own((entries.get(entity_id) or {}).get("unique_id"))
+            self._release_held()
+
     def _release_held(self):
-        """Relay the new entities that waited for the registries, now that their labels and area are known."""
+        """Relay the entities that waited for an answer of the remote's registries."""
         held, self._held = self._held, {}
         for entity_id, (state, attr) in held.items():
             if self._entities_subscription is not None:
@@ -1234,7 +1284,8 @@ class RemoteConnection:
     async def _init(self):
         self._entities_subscription = None
         self._states_subscribed = self._registry_changes = self._placement_stale = False
-        self._held = {}  # read again with every state below
+        self._held, self._unsure, self._came_back = {}, set(), {}  # read again with every state below
+        self._own_unique_ids = f"{(await async_get_instance_id(self._hass))[:16]}_"
         bug = None
         try:
             try:

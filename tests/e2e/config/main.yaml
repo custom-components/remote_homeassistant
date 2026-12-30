@@ -1,8 +1,15 @@
-# The main instance: the input_boolean actions must exist here to be forwarded, with no entity of its own
-# (an entity with the same ID would collide with the relayed one).
+# The main instance: the input_boolean actions must exist here to be forwarded. Its own entities have other IDs
+# than the remote's (the same ID would collide with the relayed one); two_way.py relays them to the remote.
 default_config:
 
 input_boolean:
+  gate:
+    name: Gate
+
+camera:
+  - platform: ffmpeg  # never opened: only its state is relayed
+    name: Door
+    input: /dev/null
 
 logger:
   default: warning

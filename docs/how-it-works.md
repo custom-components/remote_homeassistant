@@ -86,7 +86,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-  A["State on the remote<br/>switch.pump = on"] --> B{"Only / Never"}
+  A["State on the remote<br/>switch.pump = on"] --> O{"Relayed there<br/>from this instance?"}
+  O -->|"yes"| X
+  O -->|"no"| B{"Only / Never"}
   B -->|"left out"| X["Not relayed"]
   B -->|"kept"| F{"Filters<br/>above / below"}
   F -->|"outlier"| X
@@ -94,7 +96,9 @@ flowchart LR
   P --> L["State on the main instance<br/>in the entity registry"]
 ```
 
-From Home Assistant 2024.9 on the remote, the Only / Never step runs on the remote: what is left out never crosses the link. The above / below filters always run on the main instance. Each step is explained in [Choosing what is relayed](filtering.md).
+From Home Assistant 2024.9 on the remote, the Only / Never step runs on the remote: what is left out never crosses the link. The above / below filters always run on the main instance.
+
+When two instances relay each other, the remote also sends the main instance's own entities back: they are recognised by their unique ID, which holds the main instance's ID, and left out (from 4.9). A third instance relayed by the remote has another ID, and is relayed. Each step is explained in [Choosing what is relayed](filtering.md).
 
 ## The path of an action
 
@@ -146,7 +150,7 @@ An automation that should react to an outage can watch the connection sensor, or
 | What | How |
 |---|---|
 | Remote node | Only registers the discovery page. Everything else is Home Assistant's own websocket and HTTP API |
-| Websocket commands used | `auth`, `subscribe_events`, `subscribe_entities` (remote 2024.9+), `get_states` (older remote), `get_services`, `call_service`, `config/entity_registry/list_for_display` and `config/device_registry/list` (labels and areas), `config/label_registry/list` (label filters), `unsubscribe_events`; the options form also sends `get_states`, `config/label_registry/list` and `config/area_registry/list` |
+| Websocket commands used | `auth`, `subscribe_events`, `subscribe_entities` (remote 2024.9+), `get_states` (older remote), `get_services`, `call_service`, `config/entity_registry/list_for_display` and `config/device_registry/list` (labels and areas), `config/entity_registry/get_entries` (where a camera or a state restored at the remote's start comes from), `config/label_registry/list` (label filters), `unsubscribe_events`; the options form also sends `get_states`, `config/label_registry/list` and `config/area_registry/list` |
 | Discovery page | Answers `uuid` (the remote's instance ID, which survives restarts and address changes), `location_name`, `ha_version`, `installation_type` and, from 4.7, `integration_version`. Read when a remote is added (title, and the same remote cannot be added twice), when the YAML is reloaded (to find its entry), and before each connection (right instance, token still valid, versions for the diagnostics). It needs a valid token. A remote node on an older version simply leaves the newer fields out |
 | HTTP requests | `GET /api/remote_homeassistant/discovery` before each connection, `GET /api/camera_proxy/<camera>` for images, both with the token |
 | Relayed entities | Written as states, with an entity registry entry so they can be renamed. Unique ID: first 16 characters of the remote's instance ID, then the entity ID. Cameras are real camera entities |
