@@ -12,6 +12,10 @@ What changes in each version, as Home Assistant shows it when updating. Older ve
 
 - @Wheemer for the devices and categories (#459).
 
+### Behind the scenes
+
+- Updates are tested from the entity and device registries that 4.6.1, 4.7.1 and 4.8 really write: entity IDs, names and settings must come through unchanged.
+
 ## 4.8 - A link that heals by itself, and a new token without removing the remote
 
 Only the main instance needs this version. Remote nodes on any 4.x keep working. It also has the fixes of 4.7.1.
