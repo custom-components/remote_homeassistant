@@ -25,6 +25,52 @@
           "max_message_size": "أكبر رسالة مقبولة من النسخة البعيدة، بالبايت. ارفع القيمة إذا انقطع اتصال نسخة بعيدة كبيرة مباشرة بعد الاتصال."
         }
       },
+      "relay": {
+        "title": "فلاتر النطاقات والكيانات",
+        "description": "اترك «فقط» فارغًا لنقل كل شيء. «أبدًا» له الأولوية على «فقط». في قوائم الكيانات، يمثّل * أي نص: sensor.*_battery. يمكن تغيير كل ذلك لاحقًا من الخيارات.",
+        "data": {
+          "entity_prefix": "بادئة الكيان (اختياري)",
+          "entity_friendly_name_prefix": "بادئة اسم الكيان (اختياري)"
+        },
+        "data_description": {
+          "entity_prefix": "تُضاف قبل معرّفات الكيانات المنقولة من هذه النسخة البعيدة، مثل garage_.",
+          "entity_friendly_name_prefix": "تُضاف قبل أسماء الكيانات المنقولة."
+        },
+        "sections": {
+          "include": {
+            "name": "فقط",
+            "description": "نقل ما هو مدرج هنا فقط. فارغ: كل شيء.",
+            "data": {
+              "include_domains": "النطاقات",
+              "include_labels": "التسميات",
+              "include_areas": "المناطق",
+              "include_entities": "الكيانات والأنماط"
+            },
+            "data_description": {
+              "include_domains": "كل كيانات هذه النطاقات، مثل light أو sensor.",
+              "include_labels": "تسميات النسخة البعيدة، المعيّنة على الكيان أو على جهازه.",
+              "include_areas": "مناطق النسخة البعيدة: منطقة الكيان، وإلا فمنطقة جهازه.",
+              "include_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "أبدًا",
+            "description": "عدم نقل ما هو مدرج هنا أبدًا، حتى لو أدرجه «فقط».",
+            "data": {
+              "exclude_domains": "النطاقات",
+              "exclude_labels": "التسميات",
+              "exclude_areas": "المناطق",
+              "exclude_entities": "الكيانات والأنماط"
+            },
+            "data_description": {
+              "exclude_domains": "كل كيانات هذه النطاقات، مثل light أو sensor.",
+              "exclude_labels": "تسميات النسخة البعيدة، المعيّنة على الكيان أو على جهازه.",
+              "exclude_areas": "مناطق النسخة البعيدة: منطقة الكيان، وإلا فمنطقة جهازه.",
+              "exclude_entities": "معرّفات الكيانات، أو أنماط تحتوي على * و?، مثل sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "رمز وصول جديد لـ {name}",
         "description": "ترفض {name} رمز الوصول الخاص بهذا الرابط. أنشئ رمز وصول طويل الأمد على تلك النسخة (الملف الشخصي ← الأمان) والصقه هنا. لا يتغير شيء آخر: تبقى الكيانات والخيارات كما هي.",
@@ -63,7 +109,8 @@
       "unsupported_version": "إصدار غير مدعوم. يلزم الإصدار 0.111 على الأقل.",
       "unknown": "حدث خطأ غير معروف",
       "missing_endpoint": "تكامل Remote Home-Assistant غير محمّل على هذا المضيف: ثبّته هناك، ثم أضفه كعقدة بعيدة (إضافة تكامل ← Remote Home-Assistant ← إعداد كعقدة بعيدة).",
-      "wrong_instance": "تجيب نسخة Home Assistant أخرى على هذا العنوان. لنقل نسخة مختلفة، أضفها كنسخة بعيدة جديدة."
+      "wrong_instance": "تجيب نسخة Home Assistant أخرى على هذا العنوان. لنقل نسخة مختلفة، أضفها كنسخة بعيدة جديدة.",
+      "invalid_entity": "يجب أن يكون كل كيان معرّف كيان، مثل sensor.temperature، أو نمطًا، مثل sensor.*_battery."
     },
     "abort": {
       "already_configured": "مُعدّ مسبقًا",

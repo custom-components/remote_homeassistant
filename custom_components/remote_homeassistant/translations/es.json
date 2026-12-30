@@ -25,6 +25,52 @@
           "max_message_size": "Mayor mensaje aceptado del remoto, en bytes. Auméntalo si un remoto grande se desconecta justo después de conectarse."
         }
       },
+      "relay": {
+        "title": "Qué se retransmite",
+        "description": "Deja Solo vacío para retransmitirlo todo. Nunca prevalece sobre Solo. En las listas de entidades, * sustituye a cualquier texto: sensor.*_battery. Todo se puede cambiar después en las opciones.",
+        "data": {
+          "entity_prefix": "Prefijo de las entidades (opcional)",
+          "entity_friendly_name_prefix": "Prefijo del nombre de las entidades (opcional)"
+        },
+        "data_description": {
+          "entity_prefix": "Se añade delante de los ID de las entidades retransmitidas desde este remoto, como garage_.",
+          "entity_friendly_name_prefix": "Se añade delante de los nombres de las entidades retransmitidas."
+        },
+        "sections": {
+          "include": {
+            "name": "Solo",
+            "description": "Retransmitir solo lo que aparece aquí. Vacío: todo.",
+            "data": {
+              "include_domains": "Dominios",
+              "include_labels": "Etiquetas",
+              "include_areas": "Áreas",
+              "include_entities": "Entidades y patrones"
+            },
+            "data_description": {
+              "include_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "include_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
+              "include_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
+              "include_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nunca",
+            "description": "No retransmitir nunca lo que aparece aquí, aunque Solo lo incluya.",
+            "data": {
+              "exclude_domains": "Dominios",
+              "exclude_labels": "Etiquetas",
+              "exclude_areas": "Áreas",
+              "exclude_entities": "Entidades y patrones"
+            },
+            "data_description": {
+              "exclude_domains": "Todas las entidades de estos dominios, como light o sensor.",
+              "exclude_labels": "Etiquetas del remoto, puestas en la entidad o en su dispositivo.",
+              "exclude_areas": "Áreas del remoto: la de la entidad, si no la de su dispositivo.",
+              "exclude_entities": "IDs de entidad, o patrones con * y ?, como sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "Nuevo token de acceso para {name}",
         "description": "{name} rechaza el token de acceso de este enlace. Crea un token de acceso de larga duración en esa instancia (perfil de usuario → Seguridad) y pégalo aquí. Nada más cambia: se conservan las entidades y las opciones.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Versión no compatible. Se requiere al menos la versión 0.111.",
       "unknown": "Se ha producido un error desconocido",
       "missing_endpoint": "Remote Home-Assistant no está cargado en este host: instálalo allí y añádelo como nodo remoto (Añadir integración → Remote Home-Assistant → Configurar como nodo remoto).",
-      "wrong_instance": "Otro Home Assistant responde en esta dirección. Para retransmitir otra instancia, añádela como una nueva instancia remota."
+      "wrong_instance": "Otro Home Assistant responde en esta dirección. Para retransmitir otra instancia, añádela como una nueva instancia remota.",
+      "invalid_entity": "Cada entidad debe ser un ID de entidad, como sensor.temperature, o un patrón, como sensor.*_battery."
     },
     "abort": {
       "already_configured": "Ya está configurado",

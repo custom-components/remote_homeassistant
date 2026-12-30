@@ -25,6 +25,52 @@
           "max_message_size": "Najväčšia správa prijatá zo vzdialenej inštancie, v bajtoch. Zvýšte, ak sa veľká vzdialená inštancia odpojí hneď po pripojení."
         }
       },
+      "relay": {
+        "title": "Čo sa prenáša",
+        "description": "Nechajte Iba prázdne, ak chcete prenášať všetko. Nikdy má prednosť pred Iba. V zoznamoch entít * nahrádza ľubovoľný text: sensor.*_battery. Všetko sa dá neskôr zmeniť v možnostiach.",
+        "data": {
+          "entity_prefix": "Predpona entity (voliteľné)",
+          "entity_friendly_name_prefix": "Predpona názvu entity (voliteľné)"
+        },
+        "data_description": {
+          "entity_prefix": "Pridáva sa pred ID entít prenášaných z tejto vzdialenej inštancie, napríklad garage_.",
+          "entity_friendly_name_prefix": "Pridáva sa pred názvy prenášaných entít."
+        },
+        "sections": {
+          "include": {
+            "name": "Iba",
+            "description": "Prenášať iba to, čo je uvedené tu. Prázdne: všetko.",
+            "data": {
+              "include_domains": "Domény",
+              "include_labels": "Štítky",
+              "include_areas": "Oblasti",
+              "include_entities": "Entity a vzory"
+            },
+            "data_description": {
+              "include_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "include_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
+              "include_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
+              "include_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nikdy",
+            "description": "Nikdy neprenášať to, čo je uvedené tu, aj keď to uvádza Iba.",
+            "data": {
+              "exclude_domains": "Domény",
+              "exclude_labels": "Štítky",
+              "exclude_areas": "Oblasti",
+              "exclude_entities": "Entity a vzory"
+            },
+            "data_description": {
+              "exclude_domains": "Všetky entity týchto domén, napríklad light alebo sensor.",
+              "exclude_labels": "Štítky vzdialenej inštancie, na entite alebo na jej zariadení.",
+              "exclude_areas": "Oblasti vzdialenej inštancie: oblasť entity, inak oblasť jej zariadenia.",
+              "exclude_entities": "ID entít alebo vzory s * a ?, napríklad sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "Nový prístupový token pre {name}",
         "description": "{name} odmieta prístupový token tohto spojenia. Vytvorte na tejto inštancii dlhodobý prístupový token (profil používateľa → Zabezpečenie) a vložte ho sem. Nič iné sa nemení: entity a možnosti zostávajú zachované.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Nepodporovaná verzia. Vyžaduje sa aspoň verzia 0.111.",
       "unknown": "Vyskytla sa neznáma chyba",
       "missing_endpoint": "Remote Home-Assistant nie je na tomto hostiteľovi načítaný: nainštalujte ho tam a pridajte ho ako vzdialený uzol (Pridať integráciu → Remote Home-Assistant → Nastaviť ako vzdialený uzol).",
-      "wrong_instance": "Na tejto adrese odpovedá iný Home Assistant. Ak chcete preposielať inú inštanciu, pridajte ju ako novú vzdialenú inštanciu."
+      "wrong_instance": "Na tejto adrese odpovedá iný Home Assistant. Ak chcete preposielať inú inštanciu, pridajte ju ako novú vzdialenú inštanciu.",
+      "invalid_entity": "Každá entita musí byť ID entity, napríklad sensor.temperature, alebo vzor, napríklad sensor.*_battery."
     },
     "abort": {
       "already_configured": "Už je nakonfigurovaný",
@@ -79,7 +126,7 @@
         "title": "Základné možnosti (krok 1/4)",
         "data": {
           "entity_prefix": "Predpona entity (voliteľné)",
-          "entity_friendly_name_prefix": "Predpona entity name (voliteľné)",
+          "entity_friendly_name_prefix": "Predpona názvu entity (voliteľné)",
           "load_components": "Načítať komponent (ak nie je načítaný)",
           "service_prefix": "Predpona služby",
           "services": "Vzdialené služby",

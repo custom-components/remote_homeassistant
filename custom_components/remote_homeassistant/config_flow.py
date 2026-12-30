@@ -65,6 +65,7 @@ from .rest_api import (
     EndpointMissing,
     InvalidAuth,
     UnsupportedVersion,
+    async_ask,
     async_get_discovery_info,
 )
 
@@ -108,11 +109,45 @@ def _names(message, key):
     return {item[key]: item.get("name") or item[key] for item in message["result"]}
 
 
+# What the forms ask the remote, to offer a choice.
+STATES, LABELS, AREAS = "get_states", "config/label_registry/list", "config/area_registry/list"
+PREFIXES = (CONF_ENTITY_PREFIX, CONF_ENTITY_FRIENDLY_NAME_PREFIX)
+
 # The two parts of the filter form, and the options each one holds.
 FILTER_SECTIONS = {
     "include": (CONF_INCLUDE_DOMAINS, CONF_INCLUDE_LABELS, CONF_INCLUDE_AREAS, CONF_INCLUDE_ENTITIES),
     "exclude": (CONF_EXCLUDE_DOMAINS, CONF_EXCLUDE_LABELS, CONF_EXCLUDE_AREAS, CONF_EXCLUDE_ENTITIES),
 }
+
+
+def _filter_schema(values, names, labels, areas):
+    """The Only and Never parts of a form, filled with values. names: the entity IDs to choose from."""
+    entities = sorted(names)
+    domains = sorted({entity_id.split(".")[0] for entity_id in entities if not is_pattern(entity_id)})
+
+    def field(key, selector):
+        return vol.Optional(key, default=values.get(key) or vol.UNDEFINED), selector
+
+    schema = {}
+    for part, (domains_key, labels_key, areas_key, entities_key) in FILTER_SECTIONS.items():
+        fields = [field(domains_key, _multi_select(domains))]
+        for key, choices in ((labels_key, labels), (areas_key, areas)):
+            if choices is not None or values.get(key):  # an old remote has no label: no field, unless set in YAML
+                fields.append(field(key, _pick(choices or {}, values.get(key) or [])))
+        fields.append(field(entities_key, _multi_select(entities)))
+        schema[vol.Required(part)] = section(vol.Schema(dict(fields)), {"collapsed": False})
+    return schema
+
+
+def _read_filter(user_input):
+    """The options the Only and Never parts hold, and the errors to show."""
+    values = {key: value for part in FILTER_SECTIONS for key, value in user_input.get(part, {}).items()}
+    for key in (CONF_INCLUDE_ENTITIES, CONF_EXCLUDE_ENTITIES):
+        if key in values:
+            values[key] = [value.strip().lower() for value in values[key]]
+            if not all(valid_entity_id(value) or is_pattern(value) for value in values[key]):
+                return values, {"base": "invalid_entity"}
+    return values, {}
 
 
 def _filter_str(index: int, filter_conf: Mapping[str, str | float]) -> str:
@@ -160,6 +195,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_SECURE: True,
             CONF_MAX_MSG_SIZE: DEFAULT_MAX_MSG_SIZE,
         }
+        self._title = None
+        self._data: dict[str, Any] = {}
+        self._choices = None
 
     @staticmethod
     @callback
@@ -213,9 +251,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # Home Assistant ends the other one when the entry is created.
                 await self.async_set_unique_id(info["uuid"], raise_on_progress=False)
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=info["title"], data=user_input
-                )
+                self._title, self._data = info["title"], user_input
+                return await self.async_step_relay()
 
         user_input = user_input or {}
         host = user_input.get(CONF_HOST, self.prefill.get(CONF_HOST) or vol.UNDEFINED)
@@ -244,6 +281,33 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ): bool,
                 }
             ),
+            errors=errors,
+        )
+
+    async def async_step_relay(self, user_input=None):
+        """Prefixes and filters, asked before the first entity is created (#305)."""
+        values: dict[str, Any] = {}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            values, errors = _read_filter(user_input)
+            values.update({key: user_input[key] for key in PREFIXES if user_input.get(key)})
+            if not errors:
+                return self.async_create_entry(title=self._title, data=self._data, options=values)
+
+        if self._choices is None:
+            answers = await async_ask(self.hass, self._data, (LABELS, AREAS, STATES))  # the longest answer last
+            refused = {"success": False}
+            self._choices = (
+                {state["entity_id"] for state in answers.get(STATES, refused).get("result") or []},
+                _names(answers.get(LABELS, refused), "label_id"),
+                _names(answers.get(AREAS, refused), "area_id"),
+            )
+        return self.async_show_form(
+            step_id="relay",
+            data_schema=vol.Schema({
+                **{vol.Optional(key, description={"suggested_value": values.get(key)}): str for key in PREFIXES},
+                **_filter_schema(values, *self._choices),
+            }),
             errors=errors,
         )
 
@@ -480,31 +544,18 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         values = self.config_entry.options
         errors = {}
         if self.options is not None and user_input is not None:
-            values = {key: value for part in FILTER_SECTIONS for key, value in user_input.get(part, {}).items()}
-            for key in (CONF_INCLUDE_ENTITIES, CONF_EXCLUDE_ENTITIES):
-                if key in values:
-                    values[key] = [value.strip().lower() for value in values[key]]
-                    if not all(valid_entity_id(value) or is_pattern(value) for value in values[key]):
-                        errors["base"] = "invalid_entity"
+            values, errors = _read_filter(user_input)
             if not errors:
                 self.options.update(values)
                 return await self.async_step_general_filters()
 
-        domains, entities = await self._domains_and_entities()
+        _, entities = await self._domains_and_entities()
         _, labels, areas = await self._remote_choices()
-
-        def field(key, selector):
-            return vol.Optional(key, default=values.get(key) or vol.UNDEFINED), selector
-
-        schema = {}
-        for part, (domains_key, labels_key, areas_key, entities_key) in FILTER_SECTIONS.items():
-            fields = [field(domains_key, _multi_select(domains))]
-            for key, names in ((labels_key, labels), (areas_key, areas)):
-                if names is not None or values.get(key):  # an old remote has no label: no field, unless set in YAML
-                    fields.append(field(key, _pick(names or {}, values.get(key) or [])))
-            fields.append(field(entities_key, _multi_select(entities)))
-            schema[vol.Required(part)] = section(vol.Schema(dict(fields)), {"collapsed": False})
-        return self.async_show_form(step_id="domain_entity_filters", data_schema=vol.Schema(schema), errors=errors)
+        return self.async_show_form(
+            step_id="domain_entity_filters",
+            data_schema=vol.Schema(_filter_schema(values, entities, labels, areas)),
+            errors=errors,
+        )
 
     async def async_step_general_filters(self, user_input=None):
         """Manage general entity filters."""
@@ -606,8 +657,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             except HomeAssistantError as err:
                 _LOGGER.debug("%s: the form lists the entities it knows: %s", remote.log_name, err)
             try:
-                labels = _names(await remote.call("config/label_registry/list"), "label_id")
-                areas = _names(await remote.call("config/area_registry/list"), "area_id")
+                labels = _names(await remote.call(LABELS), "label_id")
+                areas = _names(await remote.call(AREAS), "area_id")
             except HomeAssistantError as err:
                 _LOGGER.debug("%s: the form lists what it knows: %s", remote.log_name, err)
             self._choices = names, labels, areas

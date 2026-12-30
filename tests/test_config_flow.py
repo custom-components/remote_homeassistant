@@ -5,9 +5,11 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import attr
 import pytest
 import voluptuous as vol
 from homeassistant import config_entries, data_entry_flow
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 from homeassistant.setup import async_setup_component
 
@@ -38,9 +40,29 @@ def _details(remote, token=TOKEN):
     }
 
 
-async def test_add_a_remote(hass, remote):
+NO_FILTER = {"include": {}, "exclude": {}}
+
+
+async def _relay_form(hass, remote):
     result = await _connection_form(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    assert result["step_id"] == "relay"
+    return result
+
+
+def _filter_choices(result, part):
+    """Choices of one part (include or exclude) of the form: key -> values."""
+    section = next(value for key, value in result["data_schema"].schema.items() if key.schema == part)
+    return {
+        key.schema: [option if isinstance(option, str) else option["value"] for option in selector.config["options"]]
+        for key, selector in section.schema.schema.items()
+    }
+
+
+async def test_add_a_remote(hass, remote):
+    """The second step left empty: everything is relayed, under the IDs of the remote."""
+    result = await _relay_form(hass, remote)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], NO_FILTER)
 
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["title"] == "Garage"
@@ -63,6 +85,92 @@ async def test_add_a_remote_errors(hass, remote, discovery_status, token, error)
 
     assert result["type"] is data_entry_flow.FlowResultType.FORM
     assert result["errors"] == {"base": error}
+
+
+async def test_prefix_and_filters_apply_from_the_first_entity(hass, remote):
+    """Set in the options, they came after every entity had been created and recorded without them (#305)."""
+    remote.states = {entity_id: {"state": "on", "attributes": {"friendly_name": "Remote name"}}
+                     for entity_id in ("switch.pump", "light.desk", "sensor.door_battery")}
+    remote.labels, remote.areas = {"private": "Private"}, {"attic": "Attic"}
+    seen = set()
+    hass.bus.async_listen("state_changed", lambda event: seen.add(event.data["entity_id"]))
+
+    result = await _relay_form(hass, remote)
+    assert _filter_choices(result, "include") == {
+        "include_domains": ["light", "sensor", "switch"], "include_labels": ["private"], "include_areas": ["attic"],
+        "include_entities": ["light.desk", "sensor.door_battery", "switch.pump"]}
+    answer = {"entity_prefix": "garage_", "entity_friendly_name_prefix": "Garage ",
+              "include": {"include_domains": ["switch"], "include_entities": [" sensor.*_BATTERY"]}, "exclude": {}}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], answer)
+    assert result["result"].options == {
+        "entity_prefix": "garage_", "entity_friendly_name_prefix": "Garage ",
+        "include_domains": ["switch"], "include_entities": ["sensor.*_battery"]}
+
+    await wait_for(lambda: hass.states.get("switch.garage_pump") and hass.states.get("sensor.garage_door_battery"))
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garage_pump").attributes["friendly_name"] == "Garage Remote name"
+    assert not seen & {"switch.pump", "light.desk", "sensor.door_battery", "light.garage_desk"}
+
+
+async def test_a_wrong_entity_in_the_filter_keeps_what_was_entered(hass, remote):
+    result = await _relay_form(hass, remote)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"entity_prefix": "garage_", "include": {"include_entities": ["the pump"]}, "exclude": {}})
+    assert result["errors"] == {"base": "invalid_entity"}
+    prefix = next(key for key in result["data_schema"].schema if key.schema == "entity_prefix")
+    assert prefix.description == {"suggested_value": "garage_"}
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+    answer = {"entity_prefix": "garage_", "include": {"include_entities": []}, "exclude": {}}  # as a list emptied by hand
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], answer)
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize("trouble", ["old remote", "silent", "refused", "too big"])
+async def test_a_remote_is_added_even_when_its_entities_cannot_be_listed(hass, remote, monkeypatch, trouble):
+    """The choices are a help: without them, domains, entities and patterns are typed."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {"note": "x" * 5000}}
+    details = _details(remote)
+    if trouble == "old remote":  # no labels before 2024.4
+        remote.unknown_commands = {"config/label_registry/list"}
+    elif trouble == "silent":
+        monkeypatch.setattr(rest_api, "DISCOVERY_TIMEOUT", 0.5)
+        remote.silent_commands = {"config/label_registry/list"}
+    elif trouble == "refused":
+        remote.websocket_token = "another"
+    else:
+        details["max_message_size"] = 1000
+    result = await _connection_form(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], details)
+    assert result["step_id"] == "relay"
+    fields = _filter_choices(result, "include")
+    assert set(fields) == {"include_domains", "include_entities"} | {
+        "old remote": {"include_areas"}, "too big": {"include_areas", "include_labels"}}.get(trouble, set())
+    assert fields["include_entities"] == (["switch.pump"] if trouble == "old remote" else [])
+
+    remote.websocket_token, remote.silent_commands = TOKEN, set()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"include": {"include_domains": ["switch"]}, "exclude": {}})
+    assert result["result"].options == {"include_domains": ["switch"]}
+
+
+async def test_a_remote_added_again_with_its_prefix_finds_its_settings(hass, remote):
+    """A recent Home Assistant brings back removed entities when the same ones come again: the prefix is part of them."""
+    remote.states["switch.pump"] = {"state": "on", "attributes": {}}
+    answer = {"entity_prefix": "garage_", **NO_FILTER}
+    registry = er.async_get(hass)
+    for _ in range(2):
+        result = await _relay_form(hass, remote)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], answer)
+        await wait_for(lambda: hass.states.get("switch.garage_pump"))
+        await hass.async_block_till_done()
+        name = registry.async_get("switch.garage_pump").name
+        registry.async_update_entity("switch.garage_pump", name="My pump")
+        assert await hass.config_entries.async_remove(result["result"].entry_id)
+        await hass.async_block_till_done()
+        assert registry.async_get("switch.garage_pump") is None
+    restores = "name" in attr.fields_dict(er.DeletedRegistryEntry)  # 2024.12 does not
+    assert name == ("My pump" if restores else None)
 
 
 async def test_add_a_remote_that_is_offline(hass, remote):
@@ -173,6 +281,7 @@ async def test_instance_found_on_the_network_prefills_the_form(hass, remote):
     assert defaults["max_message_size"] == 16 * 1024 * 1024
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], NO_FILTER)
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     await wait_for(lambda: remote.connection_count == 1)
 
@@ -185,8 +294,8 @@ async def test_add_a_remote_already_waiting_under_discovered(hass, remote, how):
     )
     assert discovered["step_id"] == "connection_details"
     if how == "by hand":
-        result = await _connection_form(hass)
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+        result = await _relay_form(hass, remote)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], NO_FILTER)
         assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     else:
         assert await async_setup_component(hass, DOMAIN, {DOMAIN: {"instances": [
@@ -241,6 +350,7 @@ async def test_add_a_remote_other_errors(hass, remote, monkeypatch, caplog, rais
 
     # the form can be sent again once the remote answers
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _details(remote))
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], NO_FILTER)
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     await wait_for(lambda: remote.connection_count == 1)
 

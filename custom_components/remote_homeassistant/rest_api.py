@@ -1,9 +1,16 @@
-"""Simple implementation to call Home Assistant REST API."""
+"""What is asked of a remote without a link to it: its discovery page, and the choices of the setup form."""
 
 import asyncio
+import logging
 
+import aiohttp
 from homeassistant import exceptions
+from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_PORT, CONF_VERIFY_SSL
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .const import CONF_MAX_MSG_SIZE, CONF_SECURE
+
+_LOGGER = logging.getLogger(__name__)
 
 API_URL = "{proto}://{host}:{port}/api/remote_homeassistant/discovery"
 # A frozen remote (TCP accepted, no answer) would hold the link, the setup form or a YAML reload for aiohttp's 5 minutes.
@@ -61,3 +68,28 @@ async def async_get_discovery_info(hass, host, port, secure, access_token, verif
         if "uuid" not in json:
             raise UnsupportedVersion()
         return json
+
+
+async def async_ask(hass, conf, commands):
+    """Ask the remote websocket commands on a connection of their own: {command: its answer}.
+
+    It only fills the choices of a form: a command without an answer is left out, nothing is raised.
+    """
+    answers = {}
+    url = f"{'wss' if conf.get(CONF_SECURE) else 'ws'}://{conf[CONF_HOST]}:{conf[CONF_PORT]}/api/websocket"
+    session = async_get_clientsession(hass, conf.get(CONF_VERIFY_SSL, True))
+    try:
+        async with (
+            asyncio.timeout(DISCOVERY_TIMEOUT),
+            session.ws_connect(url, max_msg_size=conf[CONF_MAX_MSG_SIZE]) as connection,
+        ):
+            await connection.receive_json()  # auth_required
+            await connection.send_json({"type": "auth", "access_token": conf[CONF_ACCESS_TOKEN]})
+            await connection.receive_json()  # auth_ok, else the connection closes
+            for number, command in enumerate(commands, 1):
+                await connection.send_json({"id": number, "type": command})
+                answers[command] = await connection.receive_json()
+    except (aiohttp.ClientError, OSError, TypeError, ValueError) as err:  # TypeError: closed instead of answering
+        _LOGGER.debug("the setup form offers no choice for %s: %s",
+                      ", ".join(command for command in commands if command not in answers), type(err).__name__)
+    return answers

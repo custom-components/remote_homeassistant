@@ -52,7 +52,7 @@ The integration *must* be installed on both instances: with HACS (install, then 
 
 1. **Remote instance**: Settings → Devices & services → Add integration → Remote Home-Assistant → *Setup as remote node*, then create a long-lived access token (user profile → Security).
 2. **Main instance**: Settings → Devices & services → Add integration → Remote Home-Assistant → *Add a remote node*, with the host, the port and the token.
-3. **Main instance**: Configure, to add a prefix and choose what is relayed.
+3. **Main instance**: add a prefix and choose what is relayed. You can change both later with Configure.
 
 Details, YAML and every option: [Configuration](docs/configuration.md).
 

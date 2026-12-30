@@ -25,6 +25,52 @@
           "max_message_size": "Największa wiadomość akceptowana od instancji zdalnej, w bajtach. Zwiększ, jeśli duża instancja zdalna rozłącza się zaraz po połączeniu."
         }
       },
+      "relay": {
+        "title": "Co jest przekazywane",
+        "description": "Zostaw Tylko puste, aby przekazywać wszystko. Nigdy ma pierwszeństwo przed Tylko. Na listach encji * zastępuje dowolny tekst: sensor.*_battery. Wszystko można później zmienić w opcjach.",
+        "data": {
+          "entity_prefix": "Prefiks encji (opcjonalnie)",
+          "entity_friendly_name_prefix": "Prefiks nazw encji (opcjonalnie)"
+        },
+        "data_description": {
+          "entity_prefix": "Dodawany przed identyfikatorami encji przekazywanych z tej instancji zdalnej, na przykład garage_.",
+          "entity_friendly_name_prefix": "Dodawany przed nazwami przekazywanych encji."
+        },
+        "sections": {
+          "include": {
+            "name": "Tylko",
+            "description": "Przekazuj tylko to, co jest tu wymienione. Puste: wszystko.",
+            "data": {
+              "include_domains": "Domeny",
+              "include_labels": "Etykiety",
+              "include_areas": "Obszary",
+              "include_entities": "Encje i wzorce"
+            },
+            "data_description": {
+              "include_domains": "Wszystkie encje tych domen, np. light lub sensor.",
+              "include_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
+              "include_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
+              "include_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nigdy",
+            "description": "Nigdy nie przekazuj tego, co jest tu wymienione, nawet jeśli Tylko to wymienia.",
+            "data": {
+              "exclude_domains": "Domeny",
+              "exclude_labels": "Etykiety",
+              "exclude_areas": "Obszary",
+              "exclude_entities": "Encje i wzorce"
+            },
+            "data_description": {
+              "exclude_domains": "Wszystkie encje tych domen, np. light lub sensor.",
+              "exclude_labels": "Etykiety instancji zdalnej, nadane encji lub jej urządzeniu.",
+              "exclude_areas": "Obszary instancji zdalnej: obszar encji, a jeśli go nie ma, jej urządzenia.",
+              "exclude_entities": "Identyfikatory encji lub wzorce z * i ?, np. sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "Nowy token dostępu dla {name}",
         "description": "{name} odrzuca token dostępu tego połączenia. Utwórz na tej instancji długoterminowy token dostępu (profil użytkownika → Bezpieczeństwo) i wklej go tutaj. Nic więcej się nie zmienia: encje i opcje zostają zachowane.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Nieobsługiwana wersja. Wymagana jest co najmniej wersja 0.111.",
       "unknown": "Wystąpił nieznany błąd",
       "missing_endpoint": "Remote Home-Assistant nie jest załadowany na tym hoście: zainstaluj go tam, a następnie dodaj jako węzeł zdalny (Dodaj integrację → Remote Home-Assistant → Skonfiguruj jako węzeł zdalny).",
-      "wrong_instance": "Pod tym adresem odpowiada inny Home Assistant. Aby przekazywać inną instancję, dodaj ją jako nową instancję zdalną."
+      "wrong_instance": "Pod tym adresem odpowiada inny Home Assistant. Aby przekazywać inną instancję, dodaj ją jako nową instancję zdalną.",
+      "invalid_entity": "Każda encja musi być identyfikatorem encji, np. sensor.temperature, lub wzorcem, np. sensor.*_battery."
     },
     "abort": {
       "already_configured": "Już skonfigurowano",

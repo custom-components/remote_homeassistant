@@ -25,6 +25,52 @@
           "max_message_size": "Uzak örnekten kabul edilen en büyük mesaj boyutu (bayt). Büyük bir uzak örnek bağlandıktan hemen sonra kopuyorsa bu değeri artırın."
         }
       },
+      "relay": {
+        "title": "Neler aktarılacak",
+        "description": "Her şeyi aktarmak için Yalnızca bölümünü boş bırakın. Asla kuralı Yalnızca kuralına göre önceliklidir. Varlık listelerinde * herhangi bir metni temsil eder: sensor.*_battery. Hepsi daha sonra seçeneklerden değiştirilebilir.",
+        "data": {
+          "entity_prefix": "Varlık ön eki (isteğe bağlı)",
+          "entity_friendly_name_prefix": "Varlık adı ön eki (isteğe bağlı)"
+        },
+        "data_description": {
+          "entity_prefix": "Bu uzak örnekten aktarılan varlık kimliklerinin başına eklenir (örneğin garage_).",
+          "entity_friendly_name_prefix": "Aktarılan varlıkların adlarının başına eklenir."
+        },
+        "sections": {
+          "include": {
+            "name": "Yalnızca",
+            "description": "Yalnızca burada listelenenleri aktar. Boşsa her şey aktarılır.",
+            "data": {
+              "include_domains": "Etki alanları",
+              "include_labels": "Etiketler",
+              "include_areas": "Alanlar",
+              "include_entities": "Varlıklar ve kalıplar"
+            },
+            "data_description": {
+              "include_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "include_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
+              "include_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
+              "include_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
+            }
+          },
+          "exclude": {
+            "name": "Asla",
+            "description": "Yalnızca bölümünde yer alsa bile burada listelenenleri hiçbir zaman aktarma.",
+            "data": {
+              "exclude_domains": "Etki alanları",
+              "exclude_labels": "Etiketler",
+              "exclude_areas": "Alanlar",
+              "exclude_entities": "Varlıklar ve kalıplar"
+            },
+            "data_description": {
+              "exclude_domains": "Bu etki alanlarındaki tüm varlıklar (örneğin light veya sensor).",
+              "exclude_labels": "Uzak örnekte varlığa veya cihazına atanmış etiketler.",
+              "exclude_areas": "Uzak örneğin alanları: önce varlığın, yoksa cihazının alanı.",
+              "exclude_entities": "Varlık kimlikleri veya * ve ? içeren kalıplar (örneğin sensor.*_battery)."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "{name} için yeni erişim belirteci",
         "description": "{name} bu bağlantının erişim belirtecini reddediyor. İlgili örnekte uzun ömürlü bir erişim belirteci oluşturup (kullanıcı profili → Güvenlik) buraya yapıştırın. Başka hiçbir şey değişmez; varlıklar ve seçenekler korunur.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Desteklenmeyen sürüm. En az 0.111 sürümü gereklidir.",
       "unknown": "Bilinmeyen bir hata oluştu",
       "missing_endpoint": "Remote Home-Assistant bu sunucuda yüklü değil: önce oraya kurun, ardından uzak düğüm olarak ekleyin (Entegrasyon ekle → Remote Home-Assistant → Uzak düğüm olarak kur).",
-      "wrong_instance": "Bu adreste farklı bir Home Assistant örneği yanıt veriyor. Başka bir örneği aktarmak için onu yeni bir uzak bağlantı olarak ekleyin."
+      "wrong_instance": "Bu adreste farklı bir Home Assistant örneği yanıt veriyor. Başka bir örneği aktarmak için onu yeni bir uzak bağlantı olarak ekleyin.",
+      "invalid_entity": "Her varlık, sensor.temperature gibi bir varlık kimliği veya sensor.*_battery gibi bir kalıp olmalıdır."
     },
     "abort": {
       "already_configured": "Zaten yapılandırılmış",

@@ -25,6 +25,52 @@
           "max_message_size": "Größte von der Gegenstelle akzeptierte Nachricht, in Bytes. Erhöhen, wenn eine große Gegenstelle direkt nach dem Verbinden getrennt wird."
         }
       },
+      "relay": {
+        "title": "Was weitergegeben wird",
+        "description": "Nur leer lassen, um alles weiterzugeben. Nie hat Vorrang vor Nur. In den Entitätslisten steht * für beliebigen Text: sensor.*_battery. Alles lässt sich später in den Optionen ändern.",
+        "data": {
+          "entity_prefix": "Entitätspräfix (optional)",
+          "entity_friendly_name_prefix": "Entitätsnamen-Präfix (optional)"
+        },
+        "data_description": {
+          "entity_prefix": "Wird den Entitäts-IDs vorangestellt, die von dieser Gegenstelle weitergegeben werden, z. B. garage_.",
+          "entity_friendly_name_prefix": "Wird den Namen der weitergegebenen Entitäten vorangestellt."
+        },
+        "sections": {
+          "include": {
+            "name": "Nur",
+            "description": "Nur weitergeben, was hier aufgeführt ist. Leer: alles.",
+            "data": {
+              "include_domains": "Domains",
+              "include_labels": "Labels",
+              "include_areas": "Bereiche",
+              "include_entities": "Entitäten und Muster"
+            },
+            "data_description": {
+              "include_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "include_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
+              "include_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
+              "include_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nie",
+            "description": "Nie weitergeben, was hier aufgeführt ist, auch wenn Nur es aufführt.",
+            "data": {
+              "exclude_domains": "Domains",
+              "exclude_labels": "Labels",
+              "exclude_areas": "Bereiche",
+              "exclude_entities": "Entitäten und Muster"
+            },
+            "data_description": {
+              "exclude_domains": "Alle Entitäten dieser Domains, z. B. light oder sensor.",
+              "exclude_labels": "Labels der Gegenstelle, an der Entität oder an ihrem Gerät.",
+              "exclude_areas": "Bereiche der Gegenstelle: der der Entität, sonst der ihres Geräts.",
+              "exclude_entities": "Entitäts-IDs oder Muster mit * und ?, z. B. sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "Neues Zugriffstoken für {name}",
         "description": "{name} lehnt das Zugriffstoken dieser Verbindung ab. Erstelle auf dieser Instanz ein langlebiges Zugriffstoken (Benutzerprofil → Sicherheit) und füge es hier ein. Sonst ändert sich nichts: Entitäten und Optionen bleiben erhalten.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Version nicht unterstützt. Mindestens Version 0.111 benötigt.",
       "unknown": "Ein unbekannter Fehler trat auf",
       "missing_endpoint": "Remote Home-Assistant ist auf diesem Host nicht geladen: Installieren Sie es dort und fügen Sie es als Remote Node hinzu (Integration hinzufügen → Remote Home-Assistant → Als Remote Node einrichten).",
-      "wrong_instance": "Unter dieser Adresse antwortet ein anderes Home Assistant. Um eine andere Instanz weiterzuleiten, füge sie als neue entfernte Instanz hinzu."
+      "wrong_instance": "Unter dieser Adresse antwortet ein anderes Home Assistant. Um eine andere Instanz weiterzuleiten, füge sie als neue entfernte Instanz hinzu.",
+      "invalid_entity": "Jede Entität muss eine Entitäts-ID wie sensor.temperature oder ein Muster wie sensor.*_battery sein."
     },
     "abort": {
       "already_configured": "Bereits konfiguriert",
@@ -79,7 +126,7 @@
         "title": "Basis-Einstellungen (Schritt 1/4)",
         "data": {
           "entity_prefix": "Entitätspräfix (optional)",
-          "entity_friendly_name_prefix": "Entitätsname präfix (optional)",
+          "entity_friendly_name_prefix": "Entitätsnamen-Präfix (optional)",
           "load_components": "Komponente laden (wenn nicht geladen)",
           "service_prefix": "Servicepräfix",
           "services": "Remote Services",

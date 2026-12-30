@@ -25,6 +25,52 @@
           "max_message_size": "接受遠端傳來的最大訊息大小（位元組）。若規模較大的遠端在連線後立即中斷，請調高此值。"
         }
       },
+      "relay": {
+        "title": "轉送內容",
+        "description": "「僅限」留空表示轉送全部。「排除」的優先順序高於「僅限」。在實體清單中，* 代表任意文字，例如 sensor.*_battery。之後可以在選項中變更所有這些設定。",
+        "data": {
+          "entity_prefix": "實體前綴（選填）",
+          "entity_friendly_name_prefix": "實體名稱前綴（選填）"
+        },
+        "data_description": {
+          "entity_prefix": "加在由此遠端轉送的實體 ID 前面，例如 garage_。",
+          "entity_friendly_name_prefix": "加在被轉送實體的名稱前面。"
+        },
+        "sections": {
+          "include": {
+            "name": "僅限",
+            "description": "只轉送此處列出的項目。留空：全部轉送。",
+            "data": {
+              "include_domains": "實體類群",
+              "include_labels": "分類",
+              "include_areas": "分區",
+              "include_entities": "實體與比對模式"
+            },
+            "data_description": {
+              "include_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "include_labels": "遠端的分類，設定在實體或其裝置上。",
+              "include_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
+              "include_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
+            }
+          },
+          "exclude": {
+            "name": "排除",
+            "description": "絕不轉送此處列出的項目，即使「僅限」中也有列出。",
+            "data": {
+              "exclude_domains": "實體類群",
+              "exclude_labels": "分類",
+              "exclude_areas": "分區",
+              "exclude_entities": "實體與比對模式"
+            },
+            "data_description": {
+              "exclude_domains": "這些實體類群的所有實體，例如 light 或 sensor。",
+              "exclude_labels": "遠端的分類，設定在實體或其裝置上。",
+              "exclude_areas": "遠端的分區：優先採用實體的分區，否則採用其裝置的分區。",
+              "exclude_entities": "實體 ID，或含有 * 與 ? 的比對模式，例如 sensor.*_battery。"
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "{name} 的新存取權杖",
         "description": "{name} 拒絕了此連結的存取權杖。請在該執行個體上建立永久有效存取權杖（使用者個人設定 → 安全性），並貼到這裡。其他項目不會變動，實體與選項都會保留。",
@@ -63,7 +109,8 @@
       "unsupported_version": "不支援的版本。版本至少需為 0.111。",
       "unknown": "發生未知錯誤",
       "missing_endpoint": "此主機端尚未載入 Remote Home-Assistant：請先在該主機端上安裝，再將它新增為遠端節點（增加整合 → Remote Home-Assistant → 設定為遠端節點）。",
-      "wrong_instance": "此位址上回應的是另一個 Home Assistant。若要轉送不同的執行個體，請將它新增為新的遠端。"
+      "wrong_instance": "此位址上回應的是另一個 Home Assistant。若要轉送不同的執行個體，請將它新增為新的遠端。",
+      "invalid_entity": "每個實體都必須是實體 ID（例如 sensor.temperature）或比對模式（例如 sensor.*_battery）。"
     },
     "abort": {
       "already_configured": "已設定過",

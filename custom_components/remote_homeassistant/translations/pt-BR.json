@@ -25,6 +25,52 @@
           "max_message_size": "Maior mensagem aceita do remoto, em bytes. Aumente se um remoto grande se desconectar logo após conectar."
         }
       },
+      "relay": {
+        "title": "O que é retransmitido",
+        "description": "Deixe Apenas vazio para retransmitir tudo. Nunca prevalece sobre Apenas. Nas listas de entidades, * substitui qualquer texto: sensor.*_battery. Tudo pode ser alterado depois nas opções.",
+        "data": {
+          "entity_prefix": "Prefixo da entidade (opcional)",
+          "entity_friendly_name_prefix": "Prefixo do nome da entidade (opcional)"
+        },
+        "data_description": {
+          "entity_prefix": "Adicionado antes dos IDs das entidades retransmitidas deste remoto, como garage_.",
+          "entity_friendly_name_prefix": "Adicionado antes dos nomes das entidades retransmitidas."
+        },
+        "sections": {
+          "include": {
+            "name": "Apenas",
+            "description": "Retransmitir apenas o que está listado aqui. Vazio: tudo.",
+            "data": {
+              "include_domains": "Domínios",
+              "include_labels": "Etiquetas",
+              "include_areas": "Áreas",
+              "include_entities": "Entidades e padrões"
+            },
+            "data_description": {
+              "include_domains": "Todas as entidades destes domínios, como light ou sensor.",
+              "include_labels": "Etiquetas do remoto, na entidade ou no seu dispositivo.",
+              "include_areas": "Áreas do remoto: a da entidade, senão a do seu dispositivo.",
+              "include_entities": "IDs de entidade, ou padrões com * e ?, como sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Nunca",
+            "description": "Nunca retransmitir o que está listado aqui, mesmo que Apenas o liste.",
+            "data": {
+              "exclude_domains": "Domínios",
+              "exclude_labels": "Etiquetas",
+              "exclude_areas": "Áreas",
+              "exclude_entities": "Entidades e padrões"
+            },
+            "data_description": {
+              "exclude_domains": "Todas as entidades destes domínios, como light ou sensor.",
+              "exclude_labels": "Etiquetas do remoto, na entidade ou no seu dispositivo.",
+              "exclude_areas": "Áreas do remoto: a da entidade, senão a do seu dispositivo.",
+              "exclude_entities": "IDs de entidade, ou padrões com * e ?, como sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "Novo token de acesso para {name}",
         "description": "{name} recusa o token de acesso desta conexão. Crie um token de acesso de longa duração nessa instância (perfil do usuário → Segurança) e cole-o aqui. Nada mais muda: entidades e opções são mantidas.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Versão não suportada. Pelo menos a versão 0.111 é necessária.",
       "unknown": "Ocorreu um erro desconhecido",
       "missing_endpoint": "O Remote Home-Assistant não está carregado neste host: instale-o lá e adicione-o como nó remoto (Adicionar integração → Remote Home-Assistant → Configurar como nó remoto).",
-      "wrong_instance": "Outro Home Assistant responde neste endereço. Para retransmitir outra instância, adicione-a como uma nova instância remota."
+      "wrong_instance": "Outro Home Assistant responde neste endereço. Para retransmitir outra instância, adicione-a como uma nova instância remota.",
+      "invalid_entity": "Cada entidade deve ser um ID de entidade, como sensor.temperature, ou um padrão, como sensor.*_battery."
     },
     "abort": {
       "already_configured": "Já configurado",
@@ -79,7 +126,7 @@
         "title": "Opções básicas (passo 1/4)",
         "data": {
           "entity_prefix": "Prefixo da entidade (opcional)",
-          "entity_friendly_name_prefix": "Prefixo da entidade nombre (opcional)",
+          "entity_friendly_name_prefix": "Prefixo do nome da entidade (opcional)",
           "load_components": "Carregar componente (se não estiver carregado)",
           "service_prefix": "Prefixo do serviço",
           "services": "Serviços remotos",
