@@ -1,6 +1,6 @@
 name: Release
 
-# Actions → Release → Run workflow, on master (or release/* for a pre-release):
+# Actions → Release → Run workflow, on master (or release/* for a pre-release or a fix):
 # 1. In a pull request, set the version in manifest.json and add its section to CHANGELOG.md.
 # 2. Run this workflow with that version, "publish" unticked: it checks, runs the tests and
 #    shows the notes in the run summary, as Home Assistant will show them.
@@ -8,6 +8,8 @@ name: Release
 # A version with a, b or rc (4.7b1) is published as a pre-release: only users who turned on
 # beta versions for this repository are offered it. A pre-release can also be run on a
 # release/* branch, so master stays on the last stable version and can still ship its fixes.
+# Once master has moved on to the next version, a fix (4.8.1) is run on release/4.8, created from
+# the tag 4.8. The workflow that runs is the branch's own: bring this file there from master first.
 
 on:
   workflow_dispatch:
@@ -48,8 +50,12 @@ jobs:
           case "$VERSION" in *a*|*b*|*rc*) prerelease=true ;; *) prerelease=false ;; esac
           case "$GITHUB_REF" in
             refs/heads/master) ;;
-            refs/heads/release/*) [ "$prerelease" = true ] || fail "$VERSION is a final version: run it on master" ;;
-            *) fail "Run it on master, or on a release/* branch for a pre-release, not $GITHUB_REF" ;;
+            refs/heads/release/*)
+              # 4.8.1 on release/4.8 only
+              fix=$(echo "$VERSION" | grep -Ex '[0-9]+\.[0-9]+\.[1-9][0-9]*' || true)
+              [ "$prerelease" = true ] || { [ -n "$fix" ] && [ "$GITHUB_REF" = "refs/heads/release/${fix%.*}" ]; } ||
+                fail "$VERSION is a final version: run it on master, or on release/X.Y for a fix X.Y.Z" ;;
+            *) fail "Run it on master, or on a release/* branch for a pre-release or a fix, not $GITHUB_REF" ;;
           esac
           manifest=$(jq -r .version custom_components/remote_homeassistant/manifest.json)
           [ "$manifest" = "$VERSION" ] || fail "manifest.json says $manifest, not $VERSION"
