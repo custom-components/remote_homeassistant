@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "每一项都必须是实体 ID（例如 sensor.temperature）或匹配模式（例如 sensor.*_battery）。"
+      "invalid_entity": "每一项都必须是实体 ID（例如 sensor.temperature）或匹配模式（例如 sensor.*_battery）。",
+      "entity_id_only": "只能填写实体 ID（例如 sensor.temperature）：匹配模式（例如 sensor.*_battery）在此处无效。"
     },
     "abort": {
       "not_supported": "远程节点不支持配置选项",

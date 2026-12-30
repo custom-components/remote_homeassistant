@@ -337,3 +337,32 @@ async def test_metadata_settings_survive_ordinary_options_save(hass, remote, con
     assert "registry_metadata_names" not in config_entry.options
     await wait_for(lambda: remote.connection_count == 2)
     await wait_for(lambda: config_entry.state is config_entries.ConfigEntryState.LOADED)
+
+
+async def test_metadata_selection_takes_entity_ids_only(hass, remote, config_entry):
+    """A pattern would be saved and never match: it is neither offered nor accepted."""
+    await _connected(hass, remote, config_entry, include_entities=["switch.*", "light.desk"], camera_interval=30)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+
+    def fields(result):
+        return {key.schema: (key, selector) for key, selector in result["data_schema"].schema.items()}
+
+    assert _choices(fields(result)["registry_metadata_entities"][1]) == ["light.desk", "switch.pump"]
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "entity_prefix": "cellar_", "service_prefix": "garage_", "registry_metadata_entities": ["switch.*"]})
+    assert result["step_id"] == "init"
+    assert result["errors"] == {"registry_metadata_entities": "entity_id_only"}
+    # What was typed is still there, including the field that was emptied
+    assert fields(result)["entity_prefix"][0].description == {"suggested_value": "cellar_"}
+    assert fields(result)["registry_metadata_entities"][0].default() == ["switch.*"]
+    assert fields(result)["camera_interval"][0].description == {"suggested_value": None}
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "entity_prefix": "garage_", "service_prefix": "garage_", "registry_metadata_entities": [" Switch.Pump "]})
+    assert result["step_id"] == "domain_entity_filters"
+    for answer in ({"include": {}, "exclude": {}}, {}, {}):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert config_entry.options["registry_metadata_entities"] == ["switch.pump"]
+    await wait_for(lambda: remote.connection_count == 2)

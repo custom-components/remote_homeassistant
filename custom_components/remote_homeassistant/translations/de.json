@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Jede Entität muss eine Entitäts-ID wie sensor.temperature oder ein Muster wie sensor.*_battery sein."
+      "invalid_entity": "Jede Entität muss eine Entitäts-ID wie sensor.temperature oder ein Muster wie sensor.*_battery sein.",
+      "entity_id_only": "Nur Entitäts-IDs wie sensor.temperature: Muster wie sensor.*_battery funktionieren hier nicht."
     },
     "abort": {
       "not_supported": "Für einen Remote Node werden keine Konfigurationsoptionen unterstützt",

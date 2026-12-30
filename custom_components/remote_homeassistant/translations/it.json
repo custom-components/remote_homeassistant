@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Ogni entità deve essere un ID di entità, come sensor.temperature, o un modello, come sensor.*_battery."
+      "invalid_entity": "Ogni entità deve essere un ID di entità, come sensor.temperature, o un modello, come sensor.*_battery.",
+      "entity_id_only": "Solo ID di entità, come sensor.temperature: i modelli come sensor.*_battery non funzionano qui."
     },
     "abort": {
       "not_supported": "Un nodo remoto non supporta opzioni di configurazione",

@@ -1076,9 +1076,12 @@ class RemoteConnection:
             if subscribe and not self._entity_filter.uses_registry:
                 for event in ("entity_registry_updated", "device_registry_updated"):
                     await self.subscribe(self._registry_changed, event)
-            while self._metadata_changes:
-                self._metadata_changes = False
-                await asyncio.sleep(REGISTRY_DELAY)
+        except _LINK_ERRORS:
+            return  # read again on a registry change or the next connection
+        while self._metadata_changes:
+            self._metadata_changes = False
+            await asyncio.sleep(REGISTRY_DELAY)
+            try:
                 # Limit optional work independently of the large state-list timeout.
                 results = await asyncio.gather(
                     self.call("config/entity_registry/list_for_display", timeout=METADATA_TIMEOUT),
@@ -1103,10 +1106,8 @@ class RemoteConnection:
                     unique_id = f"{self._entry.unique_id[:16]}_{local_id}"
                     if registered_id := registry.async_get_entity_id(domain, DOMAIN, unique_id):
                         self._apply_metadata(source_id, registry.async_get(registered_id))
-        except _LINK_ERRORS:
-            return  # read again on a registry change or the next connection
-        except Exception:  # metadata is optional, including on unexpected remote payloads
-            _LOGGER.debug("%s: could not apply optional registry metadata", self.log_name, exc_info=False)
+            except Exception:  # metadata is optional; a change that came in meanwhile is still read
+                _LOGGER.debug("%s: could not apply optional registry metadata", self.log_name, exc_info=False)
 
     def _start_refresh(self):
         if self._registry_changes and self._states_subscribed and (

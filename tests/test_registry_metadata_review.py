@@ -131,3 +131,37 @@ async def test_registry_event_during_init_keeps_one_tracked_task(hass, remote, c
         for task in {*early, *running}:
             task.cancel()
         await asyncio.gather(*early, *running, return_exceptions=True)
+
+
+async def test_change_during_a_malformed_reply_is_read_again(hass, remote, config_entry, monkeypatch):
+    """A change that comes in while a reply cannot be used is not lost: it is read on the next pass."""
+    configure(hass, remote, config_entry)
+    answer, devices, malformed = remote._handle, remote.devices, []
+
+    async def change_while_answering(ws, msg):
+        if msg["type"] != "config/device_registry/list" or malformed:
+            return await answer(ws, msg)
+        malformed.append(msg)
+        await remote.push_event({"action": "update", "device_id": "plug"}, "device_registry_updated")
+        remote.devices = [{}]  # no id
+        await answer(ws, msg)
+        remote.devices = devices
+
+    monkeypatch.setattr(remote, "_handle", change_while_answering)
+    await setup_entry(hass, config_entry)
+    registry = er.async_get(hass)
+    await wait_for(lambda: (entry := registry.async_get("number.garage_timer")) is not None and entry.device_id)
+    await wait_for(config_entry.runtime_data._metadata_task.done)
+    assert remote.received["config/device_registry/list"] == 2
+
+
+async def test_malformed_reply_alone_is_not_asked_again(hass, remote, config_entry):
+    configure(hass, remote, config_entry)
+    remote.devices = [{}]
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: remote.received["config/device_registry/list"] == 1)
+    await wait_for(config_entry.runtime_data._metadata_task.done)
+    await remote.set_state("number.timer", "3")
+    await wait_for(lambda: state_of(hass, "number.garage_timer") == "3")
+    assert remote.received["config/device_registry/list"] == 1
+    assert remote.connection_count == 1

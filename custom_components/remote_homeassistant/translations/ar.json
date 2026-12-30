@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "يجب أن يكون كل كيان معرّف كيان، مثل sensor.temperature، أو نمطًا، مثل sensor.*_battery."
+      "invalid_entity": "يجب أن يكون كل كيان معرّف كيان، مثل sensor.temperature، أو نمطًا، مثل sensor.*_battery.",
+      "entity_id_only": "معرّفات الكيانات فقط، مثل sensor.temperature: الأنماط مثل sensor.*_battery لا تعمل هنا."
     },
     "abort": {
       "not_supported": "لا توجد خيارات إعداد مدعومة للعقدة البعيدة",

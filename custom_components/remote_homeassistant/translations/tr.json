@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Her varlık, sensor.temperature gibi bir varlık kimliği veya sensor.*_battery gibi bir kalıp olmalıdır."
+      "invalid_entity": "Her varlık, sensor.temperature gibi bir varlık kimliği veya sensor.*_battery gibi bir kalıp olmalıdır.",
+      "entity_id_only": "Yalnızca sensor.temperature gibi varlık kimlikleri: sensor.*_battery gibi kalıplar burada çalışmaz."
     },
     "abort": {
       "not_supported": "Uzak düğüm için yapılandırma seçenekleri desteklenmiyor",

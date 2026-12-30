@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Każda encja musi być identyfikatorem encji, np. sensor.temperature, lub wzorcem, np. sensor.*_battery."
+      "invalid_entity": "Każda encja musi być identyfikatorem encji, np. sensor.temperature, lub wzorcem, np. sensor.*_battery.",
+      "entity_id_only": "Tylko identyfikatory encji, np. sensor.temperature: wzorce, np. sensor.*_battery, tutaj nie działają."
     },
     "abort": {
       "not_supported": "Węzeł zdalny nie obsługuje opcji konfiguracji",

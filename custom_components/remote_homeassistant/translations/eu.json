@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Entitate bakoitzak entitate-ID bat izan behar du, adibidez sensor.temperature, edo eredu bat, adibidez sensor.*_battery."
+      "invalid_entity": "Entitate bakoitzak entitate-ID bat izan behar du, adibidez sensor.temperature, edo eredu bat, adibidez sensor.*_battery.",
+      "entity_id_only": "Entitate-IDak soilik, adibidez sensor.temperature: sensor.*_battery bezalako ereduek ez dute hemen funtzionatzen."
     },
     "abort": {
       "not_supported": "Urruneko nodo batek ez du konfigurazio-aukerarik onartzen",

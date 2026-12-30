@@ -228,7 +228,8 @@ During an outage a proxy action fails at once. Action responses (weather forecas
 ## Copy device grouping and categories
 
 Since 4.9. Select **Copy device grouping and categories for these remote entities** in the
-connection options, or list exact remote entity IDs in YAML:
+connection options, or list exact remote entity IDs in YAML. Patterns such as
+`sensor.*_battery` are refused here, unlike in the filters:
 
 ```yaml
 remote_homeassistant:

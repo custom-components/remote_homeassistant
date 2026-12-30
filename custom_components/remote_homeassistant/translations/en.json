@@ -165,7 +165,8 @@
       }
     },
     "error": {
-      "invalid_entity": "Each entity must be an entity ID, such as sensor.temperature, or a pattern, such as sensor.*_battery."
+      "invalid_entity": "Each entity must be an entity ID, such as sensor.temperature, or a pattern, such as sensor.*_battery.",
+      "entity_id_only": "Only entity IDs, such as sensor.temperature: patterns such as sensor.*_battery do not work here."
     },
     "abort": {
       "not_supported": "No configuration options supported for a remote node",
