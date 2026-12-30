@@ -1236,7 +1236,8 @@ class RemoteConnection:
         message = await self.call("repairs/list_issues")
         if not message.get("success"):
             return
-        issues = [issue for issue in message["result"]["issues"] if not issue.get("ignored")]
+        # Not the ones it shows from its own remotes: two instances linked both ways would copy them back forever.
+        issues = [i for i in message["result"]["issues"] if not i.get("ignored") and i["domain"] != DOMAIN]
         texts = {}
         if issues:  # the remote's own texts: its integrations may not be installed here
             reply = await self.call(
