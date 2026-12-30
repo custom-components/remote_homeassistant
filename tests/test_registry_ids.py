@@ -1196,6 +1196,13 @@ async def test_a_new_entity_with_the_id_chosen_for_a_member(hass, remote, config
 @pytest.mark.parametrize("most", [1, 2, 3, 500])
 async def test_renames_in_a_chain_over_several_answers(hass, remote, config_entry, monkeypatch, most):
     monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", most)
+    answer, questions = remote._handle, []
+
+    async def note_size(ws, msg):
+        questions.append(len(msg.get("entity_ids", ())))
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", note_size)
     _has(remote, switch__a="1", switch__b="2", switch__c="3", switch__d="4", switch__z="9")
     await _start(hass, config_entry, remote, *(f"switch.garage_{name}" for name in "abcdz"))
     for name in "abcdz":
@@ -1210,3 +1217,4 @@ async def test_renames_in_a_chain_over_several_answers(hass, remote, config_entr
     await _settled(hass, config_entry)
     assert {name: _name(hass, f"switch.garage_{name}") for name in "bcdez"} == {
         "b": "Was a", "c": "Was b", "d": "Was c", "e": "Was d", "z": "Was z"}
+    assert 0 < max(questions) <= most

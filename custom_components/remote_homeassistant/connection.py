@@ -948,7 +948,7 @@ class RemoteConnection:
         if domain == "camera" and self.add_cameras is not None:
             self._update_camera(remote_entity_id, attr["unique_id"], state, attr)
             return
-        if entity_id != automatic_id and entity_id not in self._entities and self.ids.source_at(automatic_id) is None:
+        if entity_id != automatic_id and entity_id not in self._entities:
             self._name_in_groups(automatic_id, entity_id)
         self._entities.add(entity_id)
         self._written.add(entity_id)
@@ -959,7 +959,8 @@ class RemoteConnection:
         for group in self._entities.intersection(self._hass.states.async_entity_ids("group")):
             state = self._hass.states.get(group)
             members = state.attributes.get(CONF_ENTITY_ID)
-            if isinstance(members, list) and automatic_id in members:
+            # Unless another member has that ID here. Asked last: it goes through all the entities
+            if isinstance(members, list) and automatic_id in members and self.ids.source_at(automatic_id) is None:
                 members = [entity_id if member == automatic_id else member for member in members]
                 self._hass.states.async_set(group, state.state, {**state.attributes, CONF_ENTITY_ID: members})
 
@@ -1298,10 +1299,8 @@ class RemoteConnection:
         Which ones it relays from this instance, and which one each is, even renamed.
         """
         await asyncio.sleep(0)  # the first states come as one list: ask once for all of them
-        # An answer over the size limit closes the link, and the next one would ask the same
-        most = min(ORIGINS_PER_CALL, max(1, (self._max_msg_size or DEFAULT_MAX_MSG_SIZE) // 4096))
         while self._unsure:
-            asked = sorted(self._unsure, key=lambda entity_id: (entity_id not in self._held, entity_id))[:most]
+            asked = sorted(self._unsure, key=lambda entity_id: (entity_id not in self._held, entity_id))[:self._origins_per_call]
             self._unsure.difference_update(asked)
             try:
                 # Applied in the order of the messages: the entity can be replaced right after
@@ -1314,6 +1313,11 @@ class RemoteConnection:
             except HomeAssistantError:
                 return  # the link is down: the next connection asks again
         self._list_attached()
+
+    @property
+    def _origins_per_call(self):
+        """An answer over the size limit closes the link, and the next one would ask the same."""
+        return min(ORIGINS_PER_CALL, max(1, (self._max_msg_size or DEFAULT_MAX_MSG_SIZE) // 4096))
 
     async def _get_entries(self, entity_ids, on_answer):
         """The remote's registry entries of these entities. False when it does not answer."""
@@ -1374,15 +1378,17 @@ class RemoteConnection:
         """An entity was renamed on the remote, and another one now has its name: each gets its own entry."""
         others, self._replaced, before = sorted(self._replaced), set(), self.ids.source_ids()
 
-        def got(entries):
-            for entity_id in others:
+        def got(entries, asked):
+            for entity_id in asked:
                 self._source_ids[entity_id] = (entries.get(entity_id) or {}).get("id")
             self._note_precisions(entries)
 
-        if not await self._get_entries(others, got):
-            for entity_id in others:  # at least, it is not the one it was
-                if self._source_ids.get(entity_id, before.get(entity_id)) == before.get(entity_id):
-                    self._source_ids[entity_id] = NO_ANSWER
+        for start in range(0, len(others), self._origins_per_call):
+            asked = others[start:start + self._origins_per_call]
+            if not await self._get_entries(asked, lambda entries, asked=asked: got(entries, asked)):
+                for entity_id in asked:  # at least, it is not the one it was
+                    if self._source_ids.get(entity_id, before.get(entity_id)) == before.get(entity_id):
+                        self._source_ids[entity_id] = NO_ANSWER
         for entity_id in others:
             if (camera := self.cameras.pop(entity_id, None)) is not None and camera.hass is not None:
                 await camera.async_remove()
