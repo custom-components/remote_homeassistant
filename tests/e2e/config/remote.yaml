@@ -10,6 +10,13 @@ input_boolean:
   heater:  # left out by the label filter of step 6
     name: Heater
 
+template:
+  - sensor:
+      - name: Water
+        unique_id: water
+        state: "12.3456"
+        unit_of_measurement: L
+
 camera:
   - platform: ffmpeg  # never opened: only its state is relayed
     name: Porch

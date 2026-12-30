@@ -76,6 +76,7 @@ class FakeRemote:
         self.registry_unique_ids: dict[str, str] = {}  # entity_id -> unique ID, as get_entries tells it
         self.asked_about: list[str] = []  # the entity IDs of these commands
         self.registry_ids: dict[str, str] = {}  # entity_id -> id of its entry, kept when it is renamed; same command
+        self.registry_options: dict[str, dict] = {}  # entity_id -> options of its entry; same command
         self.devices: list[dict] = []  # id, area_id, labels
         self.labels: dict[str, str] = {}  # label_id -> name
         self.areas: dict[str, str] = {}  # area_id -> name
@@ -191,7 +192,8 @@ class FakeRemote:
             result = self.registry_details
         elif kind == "config/entity_registry/get_entries":
             result = {
-                e: {"entity_id": e, "id": self.registry_ids.get(e), "unique_id": self.registry_unique_ids.get(e)}
+                e: {"entity_id": e, "id": self.registry_ids.get(e), "unique_id": self.registry_unique_ids.get(e),
+                    "options": self.registry_options.get(e, {})}
                 if e in self.registry_ids or e in self.registry_unique_ids else None for e in msg["entity_ids"]
             }
         elif kind == "config/device_registry/list":

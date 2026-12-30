@@ -13,7 +13,7 @@ except ImportError:
 from custom_components.remote_homeassistant import DATA_CUSTOMIZE
 from custom_components.remote_homeassistant.const import DOMAIN
 
-from .conftest import REMOTE_UUID, setup_entry, state_of, wait_for
+from .conftest import REMOTE_UUID, connection_state, setup_entry, state_of, wait_for
 
 UNIQUE_PREFIX = REMOTE_UUID[:16]
 
@@ -345,7 +345,8 @@ async def test_events_a_non_admin_token_cannot_get_are_reported(hass, remote, co
     await setup_entry(hass, config_entry)
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
     await wait_for(lambda: "does not send the doorbell_pressed events: Unauthorized" in caplog.text)
-    assert len(config_entry.runtime_data._subscriptions) == 2  # state_changed and repairs, not doorbell_pressed
+    await wait_for(lambda: connection_state(hass) == "connected")
+    assert len(config_entry.runtime_data._subscriptions) == 3  # states, registry and repairs, not doorbell_pressed
     await remote.set_state("switch.pump", "off")
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "off")
 

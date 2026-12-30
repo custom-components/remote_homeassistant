@@ -64,6 +64,7 @@ HEARTBEAT = 30
 CALL_TIMEOUT = 30  # an answer to a command
 _LINK_ERRORS = (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError)  # the remote's, not a bug
 METADATA_TIMEOUT = 10
+SUGGESTED_PRECISION = "suggested_display_precision"  # in the "sensor" options of a registry entry
 REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
 ORIGINS_PER_CALL = 500  # about 1 KB each in the answer: a past loop can leave tens of thousands of entities (#320)
 REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
@@ -145,6 +146,10 @@ def _frames(err):
     return "\n" + "".join(traceback.format_tb(err.__traceback__))
 
 
+def _is_sensor(entity_id):
+    return entity_id.startswith("sensor.")
+
+
 def _is_ip(value):
     try:
         ipaddress.ip_address(value)
@@ -178,6 +183,7 @@ class RemoteConnection:
         self._source_ids = {}  # remote entity_id -> id of its entry in the remote's registry, as it answered
         self._source_ids_asked = False  # once per connection, for the entries that do not know theirs
         self._answered = set()  # held entities the remote's registry told about
+        self._precisions = {}  # remote sensor -> the decimals the remote shows, until its entry here has them
         self._replaced = set()  # their entries may now be another entity's: renamed there, another took the name
         self._states_subscribed = False  # a registry refresh before would not know which way to resubscribe
         self._entities_subscription = None  # None: the remote sends every state_changed (before 2024.9)
@@ -907,6 +913,7 @@ class RemoteConnection:
         )
         if registered is None:
             registered = self.ids.register(remote_entity_id, orig_name, self._source_ids)
+            self._copy_precisions()  # known since before, when a threshold filter left its first values out
             entity_id = registered.entity_id
         # A camera entity writes its own name, after customize: writing the remote's here too would make
         # the two alternate at every state change.
@@ -1153,8 +1160,13 @@ class RemoteConnection:
             "match nothing", self.log_name, what, version, filters)
 
     def _registry_changed(self, message):
-        """A label, area or device changed on the remote: read the registries again."""
+        """An entity, label, area or device changed on the remote: read again what is used of its registries."""
         if message["type"] == "event":
+            data = message["event"].get("data") or {}
+            entity_id = data.get("entity_id", "")
+            if "options" in (data.get("changes") or {}) and _is_sensor(entity_id) and entity_id in self.ids and self._states_subscribed:
+                self._unsure.add(entity_id)  # its decimals, maybe
+                self._ask_origins()
             if self._entity_filter.uses_registry:
                 self._registry_changes = self._placement_stale = True
                 self._start_refresh()
@@ -1175,8 +1187,7 @@ class RemoteConnection:
         """Optional background work: a refused or silent registry never costs the link."""
         try:
             if subscribe and not self._entity_filter.uses_registry:
-                for event in ("entity_registry_updated", "device_registry_updated"):
-                    await self.subscribe(self._registry_changed, event)
+                await self.subscribe(self._registry_changed, "device_registry_updated")
         except _LINK_ERRORS:
             return  # read again on a registry change or the next connection
         while self._metadata_changes:
@@ -1317,6 +1328,26 @@ class RemoteConnection:
         self._answered.difference_update(ready)
         self.ids.attach([entity_id for entity_id in ready if not self._came_back.get(entity_id)], self._source_ids)
         self._release_held(ready)
+        self._note_precisions(entries or {})
+        self._copy_precisions()
+
+    def _note_precisions(self, entries):
+        for entity_id, entry in entries.items():
+            if entry and _is_sensor(entity_id):
+                options = (entry.get("options") or {}).get("sensor") or {}
+                chosen = options.get("display_precision")
+                self._precisions[entity_id] = options.get(SUGGESTED_PRECISION) if chosen is None else chosen
+
+    def _copy_precisions(self):
+        """Show as many decimals as the remote (#231). What the user chooses here is another option, which wins."""
+        for entity_id in [*self._precisions]:
+            if (entry := self.ids.entry(entity_id)) is None:
+                continue  # still held
+            precision, options = self._precisions.pop(entity_id), dict(entry.options.get("sensor") or {})
+            if options.pop(SUGGESTED_PRECISION, None) != precision:
+                if precision is not None:
+                    options[SUGGESTED_PRECISION] = precision
+                er.async_get(self._hass).async_update_entity_options(entry.entity_id, "sensor", options or None)
 
     async def _split_replaced(self):
         """An entity was renamed on the remote, and another one now has its name: each gets its own entry."""
@@ -1325,6 +1356,7 @@ class RemoteConnection:
         def got(entries):
             for entity_id in others:
                 self._source_ids[entity_id] = (entries.get(entity_id) or {}).get("id")
+            self._note_precisions(entries)
 
         if not await self._get_entries(others, got):
             for entity_id in others:  # at least, it is not the one it was
@@ -1335,6 +1367,7 @@ class RemoteConnection:
                 await camera.async_remove()
             self.ids.release(entity_id)
         await self._relay_again()
+        self._copy_precisions()
 
     def _release_held(self, entity_ids=None):
         """Relay the entities (all by default) that waited for an answer of the remote's registries."""
@@ -1430,6 +1463,7 @@ class RemoteConnection:
         self._states_subscribed = self._registry_changes = self._placement_stale = False
         self._held, self._unsure, self._came_back = {}, set(), {}  # read again with every state below
         self._source_ids, self._source_ids_asked, self._replaced, self._answered = {}, False, set(), set()
+        self._precisions = {}
         self._own_unique_ids = f"{(await async_get_instance_id(self._hass))[:16]}_"
         bug = None
         try:
@@ -1457,6 +1491,8 @@ class RemoteConnection:
                     self._metadata_task = self._entry.async_create_background_task(
                         self._hass, self._refresh_metadata(subscribe=True), f"{DOMAIN} metadata of {self.log_name}"
                     )
+            if not self._entity_filter.uses_registry:  # after the task above: an event would start it without the devices
+                await self.subscribe(self._registry_changed, "entity_registry_updated")
             _id, message = await self._subscribe(self._repairs_changed, type="subscribe_events", event_type=REPAIRS_EVENT)
             if message.get("success", True):  # before 2022.8 the remote has no repairs
                 await self._read_repairs()
