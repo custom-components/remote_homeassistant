@@ -136,6 +136,8 @@ limit (16 MB by default, 4 MB in old versions).
 **Fix:** with a remote on 2024.9 or later, relay less (Only, Never). Otherwise, in YAML, set `max_message_size: 33554432` (32 MB). With the UI, ⋮ next to the remote → Reconfigure, and
 enter a larger value: entities and options are kept.
 
+If the log also says `devices and categories are no longer copied until a reload`, the link closed twice in a row while it was reading what "Copy device grouping and categories" needs. That copy stops so that the link can stay up. The message that was too large can be another one.
+
 ## The link is unstable
 
 ### Home Assistant takes about 5 minutes to start when a remote is offline
