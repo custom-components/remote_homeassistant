@@ -78,7 +78,8 @@ async def main(main_url: str, remote_url: str, remote_host: str, main_host: str 
             await wait_until(f"both sides turned {value} the other's entity", acted, 120)
 
         async def cameras() -> bool:
-            return None not in (await main.state("camera.remote_porch"), await remote.state("camera.main_door"))
+            return await _all(
+                _is(main.state("camera.remote_porch"), "idle"), _is(remote.state("camera.main_door"), "idle"))
 
         async def settled() -> tuple[set[str], set[str]]:
             await exchange("off")

@@ -1179,23 +1179,30 @@ class RemoteConnection:
         """Ask the remote's registry which held entities it relays from this instance, and relay the others."""
         await asyncio.sleep(0)  # the first states come as one list: ask once for all of them
         while self._unsure:
-            asked, self._unsure = sorted(self._unsure), set()
-            for start in range(0, len(asked), ORIGINS_PER_CALL):
-                part = asked[start:start + ORIGINS_PER_CALL]
-                try:
-                    message = await self.call("config/entity_registry/get_entries", timeout=LIST_TIMEOUT, entity_ids=part)
-                except NoAnswer:
-                    message = {}
-                except HomeAssistantError:
-                    return  # the link is down: the next connection asks again
-                entries = message.get("result") or {}  # refused by an old Home Assistant: relayed, as before
-                for entity_id in self._held.keys() & part:
-                    self._came_back[entity_id] = self._is_own((entries.get(entity_id) or {}).get("unique_id"))
-            self._release_held()
+            asked = sorted(self._unsure)[:ORIGINS_PER_CALL]
+            self._unsure.difference_update(asked)
+            try:
+                # Applied in the order of the messages: the entity can be replaced right after
+                message = await self.call(
+                    "config/entity_registry/get_entries", timeout=LIST_TIMEOUT, entity_ids=asked,
+                    on_answer=lambda entries, asked=asked: self._got_origins(asked, entries),
+                )
+                if message.get("success", True):
+                    continue
+            except NoAnswer:
+                pass
+            except HomeAssistantError:
+                return  # the link is down: the next connection asks again
+            self._got_origins(asked, {})  # refused by an old Home Assistant, or no answer: relayed, as before
 
-    def _release_held(self):
-        """Relay the entities that waited for an answer of the remote's registries."""
-        held, self._held = self._held, {}
+    def _got_origins(self, asked, entries):
+        for entity_id in self._held.keys() & asked:
+            self._came_back[entity_id] = self._is_own((entries.get(entity_id) or {}).get("unique_id"))
+        self._release_held(asked)
+
+    def _release_held(self, entity_ids=None):
+        """Relay the entities (all by default) that waited for an answer of the remote's registries."""
+        held = {entity_id: self._held.pop(entity_id) for entity_id in self._held.keys() & (entity_ids or self._held.keys())}
         for entity_id, (state, attr) in held.items():
             if self._entities_subscription is not None:
                 # The remote's latest state; none if its new filter leaves the entity out

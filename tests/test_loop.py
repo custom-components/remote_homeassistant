@@ -1,6 +1,8 @@
 """Two instances that relay each other (#294): what comes back from the remote is not imported again."""
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.instance_id import async_get as async_get_instance_id
@@ -193,3 +195,52 @@ async def test_thousands_of_old_copies_are_asked_about_in_parts(hass, remote, co
     await wait_for(lambda: state_of(hass, "sensor.garage_temp") == "unavailable")
     assert _relayed(hass) == {"sensor.temp"}
     assert remote.received[GET_ENTRIES] == 3
+
+
+async def _hold_the_question(remote):
+    """The commands that ask for origins, kept without an answer."""
+    questions, handle = [], remote._handle
+
+    async def keep(ws, msg):
+        if msg["type"] == GET_ENTRIES:
+            questions.append(msg)
+        else:
+            await handle(ws, msg)
+
+    remote._handle = keep
+    return questions
+
+
+async def test_the_answer_is_about_the_camera_of_that_time(hass, remote, config_entry):
+    """Replaced by another camera of the same ID right after the answer: the new one is asked about."""
+    remote.unknown_commands |= OLD_REMOTE
+    remote.states["camera.door"] = {"state": "idle", "attributes": {}}
+    questions = await _hold_the_question(remote)
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: questions)
+    own = await _relayed_from_here(hass, "camera.door")
+    await asyncio.gather(
+        remote.send_raw({"id": questions[0]["id"], "type": "result", "success": True,
+                         "result": {"camera.door": {"unique_id": own}}}),
+        remote.remove_state("camera.door"),
+        remote.set_state("camera.door", "recording"),
+    )
+    await wait_for(lambda: len(questions) == 2)
+    await remote.send_raw({"id": questions[1]["id"], "type": "result", "success": True,
+                           "result": {"camera.door": {"unique_id": "native"}}})
+    await wait_for(lambda: state_of(hass, "camera.garage_door") == "recording")
+
+
+async def test_each_part_is_relayed_as_soon_as_it_is_answered(hass, remote, config_entry, monkeypatch):
+    from custom_components.remote_homeassistant import connection
+
+    monkeypatch.setattr(connection, "ORIGINS_PER_CALL", 1)
+    remote.states["camera.a"] = remote.states["camera.b"] = {"state": "idle", "attributes": {}}
+    questions = await _hold_the_question(remote)
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: questions)
+    await remote.send_raw({"id": questions[0]["id"], "type": "result", "success": True, "result": {"camera.a": None}})
+    await wait_for(lambda: state_of(hass, "camera.garage_a") == "idle")
+    assert state_of(hass, "camera.garage_b") is None
+    await wait_for(lambda: len(questions) == 2)
+    assert [question["entity_ids"] for question in questions] == [["camera.a"], ["camera.b"]]
