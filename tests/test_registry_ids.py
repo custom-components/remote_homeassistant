@@ -1633,3 +1633,93 @@ async def test_an_offline_remote_leaves_no_state_nobody_updates(hass, remote, co
     await hass.config_entries.async_unload(other.entry.entry_id)
     await remote.remove_state("sensor.temp")
     await wait_for(lambda: hass.states.get("sensor.temp") is None)
+
+
+async def test_a_replacement_shown_again_before_the_old_one_is_found(hass, remote, config_entry, monkeypatch):
+    """The entry of the old one is of an entity that was gone: the name alone does not give it to the new one."""
+    monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", 1)
+    _has(remote, switch__pump="1", switch__z="z")
+    await _start(hass, config_entry, remote, "switch.pump", prefix="")
+    er.async_get(hass).async_update_entity("switch.pump", new_entity_id="switch.pool")
+    await wait_for(lambda: state_of(hass, "switch.pool") == "on")
+    await remote.remove_state("switch.pump")
+    await wait_for(lambda: hass.states.get("switch.pool") is None)
+    remote.available = False
+    await remote.drop()
+    _has(remote, switch__pump="2", switch__well="1", switch__z="z")
+    remote.states["switch.well"] = {"state": "off", "attributes": {}}
+    answer, asked = remote._handle, []
+
+    async def shown_again_before_the_last_answer(ws, msg):
+        if msg["type"] == "config/entity_registry/get_entries" and "switch.well" in msg["entity_ids"] and not asked:
+            link = config_entry.runtime_data
+            asked.append("switch.pump" in link._source_ids)
+            states = link._known_states()
+            link._got_states([state for state in states if state["entity_id"] != "switch.pump"])
+            link._got_states(states)
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", shown_again_before_the_last_answer)
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "switch.pump") == "on")
+    await _settled(hass, config_entry)
+    assert asked == [True]
+    assert (state_of(hass, "switch.pool"), state_of(hass, "switch.pump")) == ("off", "on")
+    assert hass.states.get("switch.well") is None
+
+
+async def test_a_remote_whose_registry_keeps_changing(hass, remote, config_entry, monkeypatch):
+    """What waits for its registries is relayed all the same."""
+    _as_4_8(hass, "garage_", "switch.pump")
+    _has(remote, switch__z="z", switch__pump=None)
+    answer, started = remote._handle, asyncio.Event()
+
+    async def changes_before_the_states(ws, msg):
+        if msg["type"] == "subscribe_entities" and not started.is_set():
+            await remote.push_event({"action": "update", "device_id": "d"}, "device_registry_updated")
+            started.set()
+        await answer(ws, msg)
+
+    async def keep_changing():
+        await started.wait()
+        while True:
+            await asyncio.sleep(0.01)
+            await remote.push_event({"action": "update", "device_id": "d"}, "device_registry_updated")
+
+    monkeypatch.setattr(remote, "_handle", changes_before_the_states)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "exclude_hidden": True})
+    changes = asyncio.create_task(keep_changing())
+    try:
+        await hass.config_entries.async_setup(config_entry.entry_id)
+        await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    finally:
+        changes.cancel()
+
+
+async def test_too_many_devices_told_too_late(hass, remote, config_entry, monkeypatch):
+    """The large answer comes after the time allowed for it: it counts all the same."""
+    monkeypatch.setattr(link_module, "METADATA_TIMEOUT", 0.05)
+    monkeypatch.setattr(link_module, "REGISTRY_DELAY", 0)
+    _has(remote, switch__pump="1")
+    answer = remote._handle
+
+    async def large_and_late(ws, msg):
+        if msg["type"] == "config/device_registry/list":
+            remote.received[msg["type"]] += 1
+            await asyncio.sleep(0.3)
+            await ws.send_json({"id": msg["id"], "type": "result", "success": True, "result": ["x" * 100000]})
+        else:
+            await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", large_and_late)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, data={**config_entry.data, "max_message_size": 65536},
+        options={**config_entry.options, "registry_metadata_entities": ["switch.pump"]})
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await wait_for(lambda: config_entry.runtime_data._metadata_too_big == 2)
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await asyncio.sleep(0.6)
+    assert connection_state(hass) == "connected"
+    assert remote.received["config/device_registry/list"] == 2

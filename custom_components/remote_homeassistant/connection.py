@@ -1044,6 +1044,7 @@ class RemoteConnection:
         self.ids.attach([  # all at once: one can have the ID of another
             entity["entity_id"] for entity in states
             if entity["entity_id"] in passing and not self._is_unsure(entity["entity_id"], entity["attributes"])
+            and entity["entity_id"] not in self._answered  # its entry is still another one's, until _split_replaced
             and not self._came_back.get(entity["entity_id"]) and not self._is_own(entity["attributes"].get("unique_id"))
         ], self._source_ids)
         known = self._entities
@@ -1251,7 +1252,8 @@ class RemoteConnection:
                     self.call("config/device_registry/list", timeout=METADATA_TIMEOUT),
                     return_exceptions=True,
                 )
-                self._metadata_asked = False
+                # An answer can still come after its time, too large
+                self._metadata_asked = any(isinstance(reply, NoAnswer) for reply in results)
                 entities, devices = (
                     reply.get("result") if isinstance(reply, dict) and reply.get("success", True) else None
                     for reply in results
@@ -1280,8 +1282,8 @@ class RemoteConnection:
 
     async def _refresh_placement(self):
         while self._registry_changes:  # a change during a refresh may come after the remote read its registry
-            self._registry_changes = False
             await asyncio.sleep(REGISTRY_DELAY)  # changes come in bursts: read once after
+            self._registry_changes = False
             try:
                 placement_now = await self._read_placement()
                 changed = self._entity_filter.placed(placement_now) != self._entity_filter.placed(self._placement)
