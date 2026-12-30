@@ -913,6 +913,7 @@ class RemoteConnection:
         )
         if registered is None:
             registered = self.ids.register(remote_entity_id, orig_name, self._source_ids)
+            self._copy_precisions()  # known since before, when a threshold filter left its first values out
             entity_id = registered.entity_id
         # A camera entity writes its own name, after customize: writing the remote's here too would make
         # the two alternate at every state change.

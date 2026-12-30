@@ -53,6 +53,26 @@ async def test_decimals_changed_on_the_remote(hass, remote, config_entry):
     assert remote.connection_count == 1
 
 
+async def test_decimals_of_a_sensor_first_left_out_by_a_threshold(hass, remote, config_entry):
+    """Asked about when it appears, registered only once a value passes the filter."""
+    remote.states["sensor.other"] = {"state": "1", "attributes": {}}
+    remote.registry_ids["sensor.other"] = "id-other"
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "filter": [{"above": 100}]})
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: config_entry.runtime_data._source_ids.get("sensor.other") == "id-other")
+    _sensor(remote, suggested_display_precision=1)
+    del remote.states["sensor.temp"]
+    await remote.set_state("sensor.temp", "150.123")
+    await wait_for(lambda: "sensor.temp" in remote.asked_about)
+    await remote.set_state("sensor.other", "2")
+    await wait_for(lambda: state_of(hass, "sensor.garage_other") == "2")
+    assert _shown(hass) is None
+    await remote.set_state("sensor.temp", "50.123")
+    await wait_for(lambda: state_of(hass, TEMP) == "50.123")
+    assert _shown(hass) == 1
+
+
 async def test_decimals_chosen_here_win(hass, remote, config_entry):
     _sensor(remote, suggested_display_precision=1)
     await setup_entry(hass, config_entry)

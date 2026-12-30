@@ -213,8 +213,8 @@ alerted of a drop, trigger on the connection sensor leaving `connected`. Its sta
 instance did not know the decimals chosen on the remote.
 
 **Fix:** update to 4.9: the entity takes the decimals of the remote. To show others, open the settings of the entity on
-the main instance and set its display precision. A change made on the remote while the link was down is not seen: make it
-again, or set it on the main instance.
+the main instance and set its display precision. A change made on the remote while the link was down is not seen: set
+it on the main instance.
 
 ### Duplicate entities ending in `_2`
 
