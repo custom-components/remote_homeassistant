@@ -19,7 +19,7 @@ flowchart LR
   end
   subgraph main["Main instance"]
     D["4. Install the integration"] --> E["5. Add a remote node:<br/>host, port, token"]
-    E --> F["6. Options: prefixes,<br/>what is relayed"]
+    E --> F["6. Prefixes,<br/>what is relayed"]
   end
   C -->|"token"| E
 ```
@@ -53,7 +53,11 @@ Settings → Devices & services → Add integration → Remote Home-Assistant �
 | Secure | Use https and wss: on for a reverse proxy or a tunnel |
 | Verify SSL | Check the remote's certificate: off only for a self-signed certificate |
 
-Once added, every entity of the remote is relayed. Use the options to add a prefix and choose what is relayed.
+The next step asks for the prefixes and what is relayed, before anything is created here (from 4.9). Both are the same as in the [options](#options), where you can change them later. Leave everything empty to relay every entity under its own ID.
+
+- **More than one remote?** Give each one an entity prefix, or two entities with the same ID get in each other's way.
+- **Adding a remote you removed?** Give it the same prefix: recent versions of Home Assistant then bring back the names, areas and labels you gave its entities, for 30 days.
+- **No entity in the lists?** The remote did not answer in time. Type domains, entity IDs or patterns, or submit and choose later in the options.
 
 ## Options
 

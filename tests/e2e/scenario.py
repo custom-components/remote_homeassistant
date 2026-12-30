@@ -142,6 +142,9 @@ async def main(main_url: str, remote_url: str, remote_host: str) -> None:
             "host": remote_host, "port": 8123, "access_token": remote.token, "max_message_size": 16777216,
             "secure": False, "verify_ssl": False,
         })
+        assert result.get("step_id") == "relay", result
+        assert "input_boolean.pump" in str(result["data_schema"]), result  # the entities of the remote are offered
+        result = await main.post(f"/api/config/config_entries/flow/{flow['flow_id']}", {"include": {}, "exclude": {}})
         assert result["type"] == "create_entry", result
         entry_id = result["result"]["entry_id"]
         await wait_until("remote state relayed", lambda: _is(main.state("input_boolean.pump"), "on"))

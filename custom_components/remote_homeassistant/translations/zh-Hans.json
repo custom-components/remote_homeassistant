@@ -25,6 +25,52 @@
           "max_message_size": "允许从远程实例接收的单条消息的最大字节数。如果大型远程实例在连接后立即断开，请增大此值。"
         }
       },
+      "relay": {
+        "title": "转发范围",
+        "description": "将“仅转发”留空可转发全部实体。“不转发”优先于“仅转发”。实体列表中的 * 可匹配任意文本，例如 sensor.*_battery。之后可以在选项中更改所有这些设置。",
+        "data": {
+          "entity_prefix": "实体 ID 前缀（可选）",
+          "entity_friendly_name_prefix": "实体名称前缀（可选）"
+        },
+        "data_description": {
+          "entity_prefix": "添加到从此远程实例转发的实体 ID 前，例如 garage_。",
+          "entity_friendly_name_prefix": "添加到所转发的实体名称前。"
+        },
+        "sections": {
+          "include": {
+            "name": "仅转发",
+            "description": "仅转发此处列出的实体。留空则转发全部实体。",
+            "data": {
+              "include_domains": "域",
+              "include_labels": "标签",
+              "include_areas": "区域",
+              "include_entities": "实体和匹配模式"
+            },
+            "data_description": {
+              "include_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "include_labels": "在远程实例的实体或其所属设备上设置的标签。",
+              "include_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
+              "include_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
+            }
+          },
+          "exclude": {
+            "name": "不转发",
+            "description": "即使“仅转发”中包含此处列出的实体，也不会转发这些实体。",
+            "data": {
+              "exclude_domains": "域",
+              "exclude_labels": "标签",
+              "exclude_areas": "区域",
+              "exclude_entities": "实体和匹配模式"
+            },
+            "data_description": {
+              "exclude_domains": "这些域下的所有实体，例如 light 或 sensor 域。",
+              "exclude_labels": "在远程实例的实体或其所属设备上设置的标签。",
+              "exclude_areas": "远程实例中实体所在的区域。若实体未指定区域，则使用其所属设备的区域。",
+              "exclude_entities": "实体 ID 或包含 * 和 ? 的匹配模式，例如 sensor.*_battery。"
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "为 {name} 设置新的访问令牌",
         "description": "{name} 拒绝了此连接的访问令牌。请在该实例上创建长期访问令牌（用户资料 → 安全），然后粘贴到此处。实体和选项均会保留。",
@@ -63,7 +109,8 @@
       "unsupported_version": "版本不受支持，至少需要 0.111 版。",
       "unknown": "发生未知错误",
       "missing_endpoint": "此主机尚未加载 Remote Home-Assistant。请先在该主机上安装此集成，再将其设为远程节点（添加集成 → Remote Home-Assistant → 设为远程节点）。",
-      "wrong_instance": "此地址对应另一个 Home Assistant 实例。若要转发该实例的数据，请将其添加为新的远程节点。"
+      "wrong_instance": "此地址对应另一个 Home Assistant 实例。若要转发该实例的数据，请将其添加为新的远程节点。",
+      "invalid_entity": "每一项都必须是实体 ID（例如 sensor.temperature）或匹配模式（例如 sensor.*_battery）。"
     },
     "abort": {
       "already_configured": "已配置",

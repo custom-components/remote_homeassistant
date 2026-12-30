@@ -18,7 +18,7 @@ from scenario import Instance, _all, _is, docker, log, wait_until
 
 
 async def link(instance: Instance, host: str, token: str, prefix: str) -> None:
-    """Relay another instance, then set the prefix in the options: the way a user does it."""
+    """Relay another instance under a prefix: asked when adding it, or before 4.9 in the options once it is added."""
     for found in await instance.ws({"type": "config_entries/flow/progress"}):  # they discover each other
         if found["handler"] == "remote_homeassistant":
             async with instance.session.delete(
@@ -32,6 +32,11 @@ async def link(instance: Instance, host: str, token: str, prefix: str) -> None:
         "host": host, "port": 8123, "access_token": token, "max_message_size": 16777216,
         "secure": False, "verify_ssl": False,
     })
+    if result.get("step_id") == "relay":
+        result = await instance.post(f"/api/config/config_entries/flow/{flow['flow_id']}",
+                                     {"entity_prefix": prefix, "include": {}, "exclude": {}})
+        assert result["type"] == "create_entry", result
+        return
     assert result["type"] == "create_entry", result
     result = await instance.post("/api/config/config_entries/options/flow", {"handler": result["result"]["entry_id"]})
     while result["type"] == "form":

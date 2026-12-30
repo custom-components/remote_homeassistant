@@ -25,6 +25,52 @@
           "max_message_size": "Urruneko instantziatik onartzen den mezurik handiena, bytetan. Handitu urruneko instantzia handi bat konektatu eta berehala deskonektatzen bada."
         }
       },
+      "relay": {
+        "title": "Zer birtransmititzen den",
+        "description": "Utzi Soilik atala hutsik dena birtransmititzeko. Inoiz ez atalak lehentasuna du Soilik atalaren gainean. Entitate-zerrendetan, * ikurrak edozein testu adierazten du: sensor.*_battery. Dena alda daiteke geroago aukeretan.",
+        "data": {
+          "entity_prefix": "Entitate-aurrizkia (aukerakoa)",
+          "entity_friendly_name_prefix": "Entitate-izenaren aurrizkia (aukerakoa)"
+        },
+        "data_description": {
+          "entity_prefix": "Urruneko instantzia honetatik birtransmititutako entitate-IDen aurrean gehitzen da, adibidez garage_.",
+          "entity_friendly_name_prefix": "Birtransmititutako entitateen izenen aurrean gehitzen da."
+        },
+        "sections": {
+          "include": {
+            "name": "Soilik",
+            "description": "Birtransmititu hemen zerrendatutakoa soilik. Hutsik: dena.",
+            "data": {
+              "include_domains": "Domeinuak",
+              "include_labels": "Etiketak",
+              "include_areas": "Eremuak",
+              "include_entities": "Entitateak eta ereduak"
+            },
+            "data_description": {
+              "include_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "include_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
+              "include_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
+              "include_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Inoiz ez",
+            "description": "Ez birtransmititu inoiz hemen zerrendatutakoa, nahiz eta Soilik atalean zerrendatuta egon.",
+            "data": {
+              "exclude_domains": "Domeinuak",
+              "exclude_labels": "Etiketak",
+              "exclude_areas": "Eremuak",
+              "exclude_entities": "Entitateak eta ereduak"
+            },
+            "data_description": {
+              "exclude_domains": "Domeinu hauetako entitate guztiak, adibidez light edo sensor.",
+              "exclude_labels": "Urruneko instantziaren etiketak, entitatean edo haren gailuan ezarritakoak.",
+              "exclude_areas": "Urruneko instantziaren eremuak: entitatearena, bestela haren gailuarena.",
+              "exclude_entities": "Entitate-IDak, edo * eta ? dituzten ereduak, adibidez sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "Sarbide-token berria {name} instantziarako",
         "description": "{name} instantziak lotura honen sarbide-tokena baztertzen du. Sortu iraupen luzeko sarbide-token bat instantzia horretan (erabiltzaile-profila → Segurtasuna) eta itsatsi hemen. Ez da beste ezer aldatzen: entitateak eta aukerak mantendu egiten dira.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Bertsioa ez da onartzen. Gutxienez 0.111 bertsioa behar da.",
       "unknown": "Errore ezezagun bat gertatu da",
       "missing_endpoint": "Remote Home-Assistant ez dago kargatuta ostalari honetan: instalatu bertan eta, ondoren, gehitu urruneko nodo gisa (Gehitu integrazioa → Remote Home-Assistant → Konfiguratu urruneko nodo gisa).",
-      "wrong_instance": "Beste Home Assistant batek erantzuten du helbide honetan. Beste instantzia bat birtransmititzeko, gehitu urruneko instantzia berri gisa."
+      "wrong_instance": "Beste Home Assistant batek erantzuten du helbide honetan. Beste instantzia bat birtransmititzeko, gehitu urruneko instantzia berri gisa.",
+      "invalid_entity": "Entitate bakoitzak entitate-ID bat izan behar du, adibidez sensor.temperature, edo eredu bat, adibidez sensor.*_battery."
     },
     "abort": {
       "already_configured": "Dagoeneko konfiguratuta dago",

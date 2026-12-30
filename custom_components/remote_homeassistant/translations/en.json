@@ -25,6 +25,52 @@
           "max_message_size": "Largest message accepted from the remote, in bytes. Raise it if a large remote disconnects right after connecting."
         }
       },
+      "relay": {
+        "title": "What is relayed",
+        "description": "Leave Only empty to relay everything. Never wins over Only. In the entity lists, * stands for any text: sensor.*_battery. All of it can be changed later in the options.",
+        "data": {
+          "entity_prefix": "Entity prefix (optional)",
+          "entity_friendly_name_prefix": "Entity name prefix (optional)"
+        },
+        "data_description": {
+          "entity_prefix": "Added in front of the entity IDs relayed from this remote, such as garage_.",
+          "entity_friendly_name_prefix": "Added in front of the names of the relayed entities."
+        },
+        "sections": {
+          "include": {
+            "name": "Only",
+            "description": "Relay only what is listed here. Empty: everything.",
+            "data": {
+              "include_domains": "Domains",
+              "include_labels": "Labels",
+              "include_areas": "Areas",
+              "include_entities": "Entities and patterns"
+            },
+            "data_description": {
+              "include_domains": "Every entity of these domains, such as light or sensor.",
+              "include_labels": "Labels of the remote, set on the entity or on its device.",
+              "include_areas": "Areas of the remote: the entity's, else its device's.",
+              "include_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
+            }
+          },
+          "exclude": {
+            "name": "Never",
+            "description": "Never relay what is listed here, even when Only lists it.",
+            "data": {
+              "exclude_domains": "Domains",
+              "exclude_labels": "Labels",
+              "exclude_areas": "Areas",
+              "exclude_entities": "Entities and patterns"
+            },
+            "data_description": {
+              "exclude_domains": "Every entity of these domains, such as light or sensor.",
+              "exclude_labels": "Labels of the remote, set on the entity or on its device.",
+              "exclude_areas": "Areas of the remote: the entity's, else its device's.",
+              "exclude_entities": "Entity IDs, or patterns with * and ?, such as sensor.*_battery."
+            }
+          }
+        }
+      },
       "reauth_confirm": {
         "title": "New access token for {name}",
         "description": "{name} refuses the access token of this link. Create a long-lived access token on that instance (user profile → Security) and paste it here. Nothing else changes: entities and options are kept.",
@@ -63,7 +109,8 @@
       "unsupported_version": "Unsupported version. At least version 0.111 is required.",
       "unknown": "An unknown error occurred",
       "missing_endpoint": "Remote Home-Assistant is not loaded on this host: install it there, then add it as a remote node (Add integration → Remote Home-Assistant → Setup as remote node).",
-      "wrong_instance": "Another Home Assistant answers at this address. To relay a different instance, add it as a new remote."
+      "wrong_instance": "Another Home Assistant answers at this address. To relay a different instance, add it as a new remote.",
+      "invalid_entity": "Each entity must be an entity ID, such as sensor.temperature, or a pattern, such as sensor.*_battery."
     },
     "abort": {
       "already_configured": "Already configured",
