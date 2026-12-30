@@ -83,7 +83,12 @@ async def upgraded(hass, hass_storage, socket_enabled, saved):
         ))
         entries[-1].add_to_hass(hass)
     assert await async_setup_component(hass, DOMAIN, {})  # sets every entry up, as at a start
-    await wait_for(lambda: all(state_of(hass, f"group.{_prefix(entry).lower()}room") == "off" for entry in entries))
+    # The cameras can come after the rest
+    await wait_for(lambda: all(
+        state_of(hass, f"group.{_prefix(entry)}room".lower()) == "off"
+        and state_of(hass, f"camera.{_prefix(entry)}yard".lower()) == "idle"
+        for entry in entries
+    ))
     for minutes in (1, 2):  # Home Assistant cleans the devices after 10 s, then ends the timer that spaces the cleanups
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=minutes))
         await hass.async_block_till_done()
