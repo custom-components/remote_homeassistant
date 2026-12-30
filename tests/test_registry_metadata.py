@@ -35,7 +35,7 @@ async def test_category(hass, config_entry, category):
     item.apply("number.timer", before)
     after = er.async_get(hass).async_get(before.entity_id)
     assert after.entity_category == (category if category in ("config", "diagnostic") else None)
-    assert after.config_entry_id == config_entry.entry_id
+    assert after.config_entry_id is None  # not its business: registry_ids.py sets it
 
 
 async def test_shared_device_and_existing_identity(hass, config_entry):

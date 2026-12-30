@@ -61,7 +61,7 @@ Settings → Devices & services → Remote Home-Assistant → **Configure**. Fou
 
 | Step | Option | Effect |
 |---|---|---|
-| 1 | Entity prefix | Added in front of the relayed entity IDs (`garage_` makes `switch.garage_pump`). Changing it changes every entity ID |
+| 1 | Entity prefix | Added in front of the relayed entity IDs (`garage_` makes `switch.garage_pump`). Changing it changes the entity IDs, except those you renamed here; settings and history follow (from 4.9) |
 | 1 | Entity name prefix | Added in front of the relayed names |
 | 1 | Load component | Integrations to load here so that the actions of relayed entities exist (see [Missing components](#missing-components)) |
 | 1 | Service prefix, Remote Services | [Proxy actions](#proxy-actions) |
@@ -259,22 +259,13 @@ Local names, areas and other user customizations are not copied from the remote;
 rename entities locally through Home Assistant as usual. No device-control
 commands are issued.
 
-Selected entities are associated with this connection's config entry only after
-a successful entity-metadata read. If that first read fails, states still relay,
-but the unassociated entity-registry entries may need manual removal when the
-connection is deleted. Deleting the connection removes associated entries as
-well as their states, unlike legacy unassociated ordinary state registrations.
-Their Recorder history
-is not explicitly deleted. Deselect and save first if you want to retain the
-legacy registrations when removing the connection.
-
 ## Removal
 
 On the main instance:
 
-1. Settings → Devices & services → Remote Home-Assistant, then ⋮ next to the remote → Delete. The relayed states go away at once.
+1. Settings → Devices & services → Remote Home-Assistant, then ⋮ next to the remote → Delete. The relayed states go away at once and, from 4.9, the entities with them.
 2. Remove the `remote_homeassistant:` section from `configuration.yaml` if you used YAML, otherwise the remote is added again at the next restart.
-3. Relayed entities still listed under Settings → Entities (shown as no longer provided by the integration) can be selected and deleted there.
+3. Relayed entities still listed under Settings → Entities, left by a version before 4.9 (shown as no longer provided by the integration) can be selected and deleted there.
 4. Remove the integration in HACS, or delete the `custom_components/remote_homeassistant` folder, and restart Home Assistant.
 
 On the remote instance: delete the "Remote instance" entry and the `remote_homeassistant:` line of `configuration.yaml`, then step 4. You can also revoke the long-lived access token of the link (user profile → Security).

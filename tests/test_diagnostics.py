@@ -147,7 +147,6 @@ async def test_diagnostics_show_entities_under_another_id(hass, remote, config_e
     """What #363 and the `_2` reports need, without asking the user for screenshots."""
     registry = er.async_get(hass)
     registry.async_get_or_create("switch", DOMAIN, f"{REMOTE_UUID[:16]}_switch.garage_pump", suggested_object_id="garage_pump")
-    registry.async_update_entity("switch.garage_pump", new_entity_id="switch.pool_pump")
     registry.async_get_or_create(
         "switch", DOMAIN, f"{REMOTE_UUID[:16]}_switch.garage_old", suggested_object_id="garage_old",
         disabled_by=er.RegistryEntryDisabler.USER,
@@ -158,11 +157,13 @@ async def test_diagnostics_show_entities_under_another_id(hass, remote, config_e
     remote.states["switch.pump"] = {"state": "on", "attributes": {}}
     await setup_entry(hass, config_entry)
     await wait_for(lambda: connection_state(hass) == "connected")  # what is not relayed is only told then
+    registry.async_update_entity("switch.garage_pump", new_entity_id="switch.pool_pump")
+    await hass.async_block_till_done()
 
     entities = (await _diagnostics(hass, config_entry))["entities"]
     assert entities["registered_under_another_id"] == ["switch.<prefix>pump -> switch.pool_pump"]
     # The disabled one is not relayed by choice.
-    assert entities["registered_not_relayed"] == ["sensor.<prefix>gone", "switch.pool_pump"]
+    assert entities["registered_not_relayed"] == ["sensor.<prefix>gone"]
     assert entities["disabled"] == ["switch.<prefix>old"]
 
 

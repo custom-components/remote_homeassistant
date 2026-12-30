@@ -20,6 +20,7 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
   [Only 1 or 2 entities](#the-integration-page-shows-only-1-or-2-entities) ·
   [Entities vanish on a drop](#entities-disappear-when-the-link-drops) ·
   [`_2` duplicates](#duplicate-entities-ending-in-_2) ·
+  [IDs after the update to 4.9](#an-entity-id-changed-after-the-update-to-49-or-a-rename-was-undone) ·
   [Cannot delete or edit](#this-entity-does-not-have-a-unique-id-or-you-can-only-delete-0-of-the-1-entities) ·
   [Endless prefixes](#thousands-of-entities-with-repeated-prefixes)
 - [Options do not save](#is-not-a-valid-option-when-saving-the-options)
@@ -35,7 +36,7 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 **Diagnostics file (4.7 and later).** On the main instance: Settings → Devices & services → Remote Home-Assistant →
 ⋮ next to the remote → Download diagnostics. It shows the versions on both sides, the kind of address in use (private
 IP, Tailscale, host name…), the last 20 link events with their reason, your filters and options, and entities
-registered under another ID or no longer relayed. Tokens, host names, IP addresses, the instance ID, the remote's name
+registered under another ID or no longer relayed, and those whose ID the update to 4.9 changed. Tokens, host names, IP addresses, the instance ID, the remote's name
 and your prefixes are left out. The file can also be downloaded for an entry that is disabled or failed to load.
 
 **Logs.** Settings → System → Logs, search for `remote_homeassistant`. For more detail: on the integration page,
@@ -190,8 +191,9 @@ More in [Data usage](filtering.md#data-usage-on-a-metered-link).
 
 ### The integration page shows only 1 or 2 entities
 
-Those are the link's own sensors: connection, and from 4.8 data received. Relayed entities are not attached to the entry: find them in Settings → Entities,
-filtered on Remote Home-Assistant or searched by their prefix.
+Before 4.9, those are the link's own sensors: connection, and from 4.8 data received. Relayed entities are not attached
+to the entry: find them in Settings → Entities, filtered on Remote Home-Assistant or searched by their prefix. From 4.9,
+every relayed entity is listed under its remote.
 
 ### Entities disappear when the link drops
 
@@ -207,21 +209,37 @@ alerted of a drop, trigger on the connection sensor leaving `connected`. Its sta
 
 ### Duplicate entities ending in `_2`
 
-**Why:** when a relayed entity's ID was already taken (by a local entity, or by an older registration), Home Assistant
-registered it as `…_2`, while its states are still written to the original ID
-([#363](https://github.com/custom-components/remote_homeassistant/issues/363)). The `_2` entry stays unavailable. If a
-local entity owns the original ID, the remote's states overwrite it.
+**Why:** before 4.9, when a relayed entity's ID was already taken (by a local entity, or by an older registration),
+Home Assistant registered it as `…_2`, while its states are still written to the original ID
+([#363](https://github.com/custom-components/remote_homeassistant/issues/363)). The `_2` entry stays unavailable.
 
-**Fix:** in Settings → Entities, select the unavailable `_2` entries, then Remove. If a local entity has the same ID,
-set an entity prefix in the integration options. From 4.7, the diagnostics list these entries under
-`registered_under_another_id` and `registered_not_relayed`.
+**Fix:** update to 4.9: the entity gets the original ID, the one with the state. The `_2` entries still unavailable
+after that are leftovers, of an import without the prefix for example: in Settings → Entities, select them, then Remove.
+
+From 4.9, a `_2` entity that works comes from a second remote with the same entity ID: set an entity prefix in the
+options of each remote. When a local entity has the ID, the remote's is not relayed: set a prefix too.
+
+### An entity ID changed after the update to 4.9, or a rename was undone
+
+The update keeps the ID that has the state, the one automations and dashboards use. Two repairs, under Settings →
+Repairs, list what is left:
+
+- **Some entity IDs changed**: two remotes wrote to the same ID in turn. One keeps it, the entity of the other has a new
+  ID. Update what uses it, or set an entity prefix in the options of each remote.
+- **Renaming entities now works**: you had renamed these entities, and their state stayed under the first ID. That one is
+  kept. Rename them again if you like. With the same name as the first time, Home Assistant leaves the history under
+  the first ID, because that name already has some. If the name is taken by an unavailable leftover, remove it first.
+
+While the other remote is not connected, an entity that shares its ID stays under it, as before the update.
 
 ### "This entity does not have a unique ID" or "You can only delete 0 of the 1 entities"
 
 **Why:** Home Assistant does not delete an entity that an integration still provides. "Does not have a unique ID"
-comes from the [`_2` case](#duplicate-entities-ending-in-_2): the state lives under an ID the registry does not know.
+comes from the [`_2` case](#duplicate-entities-ending-in-_2), before 4.9: the state lives under an ID the registry does
+not know.
 
-**Fix:** exclude the entity in the integration options. Once it is no longer relayed, delete the leftover in
+**Fix:** exclude the entity in the integration options. From 4.9, disabling it does not stop its state yet (except
+cameras). Once it is no longer relayed, delete the leftover in
 Settings → Entities.
 
 ### Thousands of entities with repeated prefixes

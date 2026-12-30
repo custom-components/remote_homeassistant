@@ -4,13 +4,31 @@ What changes in each version, as Home Assistant shows it when updating. Older ve
 
 ## 4.9
 
+Entities keep the IDs your automations and dashboards use, their settings and their history. The one exception, two remotes that used the same ID, is under "Check before updating".
+
 ### New
 
-- **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had; removing the remote also removes the selected entities from the entity registry. It takes entity IDs only, not patterns such as `sensor.*_battery`. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
+- **Renaming a relayed entity works.** Its state, its history and the actions follow the new ID (#363).
+- **A new entity prefix keeps the settings.** The entities take the new prefix with their name, icon, area, labels and history, instead of being created again next to `unavailable` leftovers. An entity you renamed here keeps its ID.
+- **An entity renamed on the remote is still the same one here**, with its settings and its history. Its ID follows, unless you renamed it here. It must have a unique ID on the remote.
+- **Entities are listed under their remote** in Settings → Devices & services (#290).
+- **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had. It takes entity IDs only, not patterns such as `sensor.*_battery`. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
 
 ### Fixes
 
+- **No more `_2` lines that stay `unavailable`** next to an entity that works: the entity and its line in the entity registry are one again (#363).
+- **Removing a remote removes its entities** from the entity registry (#302). Lines left by remotes removed before stay: remove them in Settings → Entities.
+- Updating from 4.6 with capitals in the entity prefix moved the cameras you had renamed to another ID.
 - **Two instances that relay each other no longer multiply their entities.** Each one leaves out its own entities when they come back from the other, cameras included, instead of copying them again and again with one more prefix (#294). An instance relayed through another one still works. The main instance alone needs this version, whatever 4.x the other one runs. Copies made before stay in the entity registry, `unavailable`: remove them in Settings → Entities.
+
+### Check before updating
+
+- **Two remotes with the same entity ID** wrote to it in turn. The one that has it in the entity registry keeps it, the entity of the other gets a new ID such as `sensor.temperature_2`. A repair lists the old and new IDs: update the automations and dashboards that use them. An entity prefix per remote avoids this.
+- **Entities you renamed before 4.9** keep the ID their state has always had, not the name you chose, which had no effect. A repair lists them: you can rename them again.
+- **To change the address or the token of a remote, use ⋮ → Reconfigure, never remove it and add it again.** Removing a remote now also removes the names, areas and labels of its entities.
+- **Going back to 4.8** needs no backup: IDs and settings stay. An entity you renamed in 4.9 is back under its ID without the new name, until you update again.
+
+More in [the entity IDs](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md#the-id-of-a-relayed-entity).
 
 ### Thanks
 

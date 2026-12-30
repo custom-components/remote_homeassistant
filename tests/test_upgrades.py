@@ -35,12 +35,23 @@ from .conftest import TOKEN, FakeRemote, MockConfigEntry, _heartbeat_timers_done
 RELEASES = sorted(path.stem for path in (Path(__file__).parent / "registries").glob("*.json"))
 ENTITY_FIELDS = ("id", "entity_id", "unique_id", "platform", "name", "icon", "area_id", "labels", "aliases",
                  "disabled_by", "hidden_by", "options")
-# 4.6 went on writing the state of a renamed camera under its first ID, the one in use: since 4.7 the registry follows.
-CAMERAS_MOVED_BACK = {
-    "4.6.1": {"camera.my_workshop_porch": "camera.porch", "camera.my_garage_porch": "camera.garage_porch"},
+# Renamed by the user before 4.9 (4.7 for the cameras), which had no effect: the entry gets the ID in use again.
+RENAMES_LEFT_OUT = {
+    "4.6.1": {"camera.my_garage_porch": "camera.garage_porch", "camera.my_cellar_porch": "camera.cellar_porch",
+              "input_boolean.my_garage_lamp": "input_boolean.garage_lamp",
+              "input_boolean.my_cellar_lamp": "input_boolean.cellar_lamp"},
+    "4.7.1": {"input_boolean.my_garage_lamp": "input_boolean.garage_lamp",
+              "input_boolean.my_cellar_lamp": "input_boolean.cellar_lamp"},
+    "4.8": {"input_boolean.my_workshop_lamp": "input_boolean.lamp",
+            "input_boolean.my_garage_lamp": "input_boolean.garage_lamp",
+            "input_boolean.my_cellar_lamp": "input_boolean.cellar_lamp"},
 }
-# Known bug, since 4.7: with capitals in the prefix, that does not work, and the state moves to the new ID.
-STATES_LOST = {"4.6.1": {"camera.cellar_porch"}}
+# The entry with the ID in use was the one of a leftover: they exchanged their unique IDs.
+UNIQUE_IDS_SWAPPED = {
+    "4.6.1": [("camera.porch", "camera.my_workshop_porch"), ("input_boolean.lamp", "input_boolean.my_workshop_lamp"),
+              ("zone.home", "zone.home_2")],
+    "4.7.1": [("input_boolean.lamp", "input_boolean.my_workshop_lamp"), ("zone.home", "zone.home_2")],
+}
 DEVICE_FIELDS = ("id", "identifiers", "name_by_user", "area_id", "labels", "disabled_by")
 
 
@@ -110,7 +121,8 @@ def _prefix(entry) -> str:
 
 def _entities(hass) -> dict[str, dict]:
     return {
-        entity_id: {field: getattr(entry, field) for field in ENTITY_FIELDS}
+        entity_id: {field: getattr(entry, field) for field in ENTITY_FIELDS} | {
+            "options": {domain: options for domain, options in entry.options.items() if domain != DOMAIN}}
         for entity_id, entry in er.async_get(hass).entities.items()
     }
 
@@ -133,10 +145,14 @@ async def test_registries_are_kept(hass, saved, upgraded):
         assert upgraded["entities"][f"camera.my_{host}_porch"]["name"] == "My porch"
 
     after = _entities(hass)
-    moved = CAMERAS_MOVED_BACK.get(saved["release"], {})
-    expected = {entity_id: entry for entity_id, entry in upgraded["entities"].items() if entity_id not in moved.values()}
-    for entity_id, first_id in moved.items():  # the leftover that had taken the first ID is dropped
+    expected = dict(upgraded["entities"])
+    for entity_id, first_id in RENAMES_LEFT_OUT.get(saved["release"], {}).items():
+        assert first_id not in expected
         expected[first_id] = {**expected.pop(entity_id), "entity_id": first_id}
+    for one, two in UNIQUE_IDS_SWAPPED.get(saved["release"], []):
+        unique_ids = expected[one]["unique_id"], expected[two]["unique_id"]
+        expected[two], expected[one] = ({**expected[entity_id], "unique_id": unique_id}
+                                        for entity_id, unique_id in zip((two, one), unique_ids))
     assert {entity_id: after.get(entity_id) for entity_id in expected} == expected
     # Only the sensors a newer version adds
     uuids = saved["remotes"]
@@ -148,11 +164,15 @@ async def test_registries_are_kept(hass, saved, upgraded):
 
 
 async def test_entities_stay_under_their_remote(hass, saved, upgraded):
-    """An entry attached to a remote stays attached to that one."""
+    """An entry attached to a remote stays attached to that one, and what is relayed is under its remote (#290)."""
     registry = er.async_get(hass)
     for entry in saved["storage"]["core.entity_registry"]["data"]["entities"]:
-        if entry["config_entry_id"]:
+        if entry["config_entry_id"] and entry["entity_id"] not in RENAMES_LEFT_OUT.get(saved["release"], {}):
             assert registry.async_get(entry["entity_id"]).config_entry_id == entry["config_entry_id"], entry["entity_id"]
+    remotes = {entry.unique_id[:16]: entry.entry_id for entry in hass.config_entries.async_entries(DOMAIN)}
+    for entity_id in saved["live"]:
+        entry = registry.async_get(entity_id)
+        assert entry.config_entry_id == remotes[entry.unique_id[:16]], entity_id
 
 
 async def test_states_stay_under_their_ids(hass, saved, upgraded):
@@ -161,7 +181,7 @@ async def test_states_stay_under_their_ids(hass, saved, upgraded):
         entity_id for entity_id in saved["live"]
         if (state := hass.states.get(entity_id)) is None or state.attributes.get("restored")
     }
-    assert lost == STATES_LOST.get(saved["release"], set())
+    assert not lost
     for entity_id in saved["local"]:
         assert state_of(hass, entity_id) == "local"
 
@@ -171,5 +191,6 @@ async def test_settings_are_kept(hass, saved, upgraded):
         entry = hass.config_entries.async_get_entry(stored["entry_id"])
         assert dict(entry.options) == stored["options"]
         assert (entry.title, entry.unique_id) == (stored["title"], stored["unique_id"])
-        assert {**entry.data, "host": None, "port": None, "access_token": None} == {
+        data = {key: value for key, value in entry.data.items() if key != "noted_prefix"}  # until the next start
+        assert {**data, "host": None, "port": None, "access_token": None} == {
             **stored["data"], "host": None, "port": None, "access_token": None}

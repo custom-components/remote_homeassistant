@@ -218,6 +218,14 @@
           "fix_on_remote": "Neopravené odtiaľto: oprava vyžaduje odpovede, prístupový token nepatrí správcovi alebo {remote} neodpovedal. Opravte ju tam: [Nastavenia → Opravy]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: niektoré ID entít sa zmenili",
+      "description": "Iná vzdialená inštancia používa rovnaké ID entít. Entity z {remote} majú teraz vlastné. Upravte automatizácie a panely, ktoré ich používajú:\n\n{entities}\n\nAby ste tomu predišli, nastavte každej vzdialenej inštancii v jej možnostiach predponu entít."
+    },
+    "renames_reset": {
+      "title": "{remote}: premenovanie entít už funguje",
+      "description": "Tieto entity ste premenovali, ale ich stav zostával pod predchádzajúcim ID. Toto ID sa zachováva, aby vaše automatizácie fungovali ďalej. Môžete ich znova premenovať. S iným názvom než prvýkrát sa presunie aj história, s rovnakým zostane pod starým ID. V zátvorkách je názov, ktorý ste zvolili:\n\n{entities}"
     }
   }
 }

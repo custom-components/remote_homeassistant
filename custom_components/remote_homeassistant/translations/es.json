@@ -218,6 +218,14 @@
           "fix_on_remote": "No se corrigió desde aquí: la reparación pide respuestas, el token de acceso no es de un administrador o {remote} no respondió. Corrígela allí: [Ajustes → Reparaciones]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: han cambiado algunos ID de entidad",
+      "description": "Otra instancia remota usa los mismos ID de entidad. Las entidades de {remote} tienen ahora los suyos. Actualiza las automatizaciones y los paneles que las usan:\n\n{entities}\n\nPara evitarlo, pon un prefijo de entidad a cada instancia remota en sus opciones."
+    },
+    "renames_reset": {
+      "title": "{remote}: ya se pueden renombrar las entidades",
+      "description": "Habías renombrado estas entidades, pero su estado seguía con el ID anterior. Se conserva ese ID para que tus automatizaciones sigan funcionando. Puedes renombrarlas de nuevo. Con un nombre distinto al de la primera vez, el historial las sigue; con el mismo, se queda en el ID antiguo. Entre paréntesis, el nombre que habías elegido:\n\n{entities}"
     }
   }
 }

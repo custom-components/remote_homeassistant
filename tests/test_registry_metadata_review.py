@@ -76,7 +76,7 @@ async def test_local_edits_survive_reapply_reload_and_deselection(hass, remote, 
     after = registry.async_get(entity_id)
     assert after.device_id == device_id
     assert after.entity_category is category_edit
-    assert after.config_entry_id is None
+    assert after.config_entry_id == config_entry.entry_id
     assert after.id == original_id
 
 

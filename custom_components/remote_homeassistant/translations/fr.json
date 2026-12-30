@@ -218,6 +218,14 @@
           "fix_on_remote": "Non corrigée d'ici : la réparation demande des réponses, le jeton d'accès n'est pas celui d'un administrateur, ou {remote} n'a pas répondu. Corrigez-la là-bas : [Paramètres → Réparations]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote} : des identifiants d'entités ont changé",
+      "description": "Un autre nœud distant utilise les mêmes identifiants. Les entités de {remote} ont maintenant les leurs. Mettez à jour les automatisations et tableaux de bord qui les utilisent :\n\n{entities}\n\nPour éviter cela, donnez un préfixe d'entité à chaque nœud distant dans ses options."
+    },
+    "renames_reset": {
+      "title": "{remote} : renommer les entités fonctionne maintenant",
+      "description": "Vous aviez renommé ces entités, mais leur état restait sous leur ancien identifiant. C'est lui qui est gardé, pour que vos automatisations continuent de fonctionner. Vous pouvez les renommer à nouveau. Avec un autre nom que la première fois, l'historique suit ; avec le même, il reste sous l'ancien identifiant. Entre parenthèses, le nom que vous aviez choisi :\n\n{entities}"
     }
   }
 }

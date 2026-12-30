@@ -218,6 +218,14 @@
           "fix_on_remote": "Not fixed from here: the repair asks for answers, the access token is not an administrator's, or {remote} did not answer. Fix it there: [Settings → Repairs]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: some entity IDs changed",
+      "description": "Another remote uses the same entity IDs. The entities of {remote} now have their own. Update the automations and dashboards that use them:\n\n{entities}\n\nTo avoid this, give each remote an entity prefix in its options."
+    },
+    "renames_reset": {
+      "title": "{remote}: renaming entities now works",
+      "description": "You had renamed these entities, but their state stayed under the ID they had before. That ID is kept, so your automations go on working. You can rename them again. With another name than the first time, their history follows; with the same one, it stays under the old ID. In brackets, the name you had chosen:\n\n{entities}"
     }
   }
 }

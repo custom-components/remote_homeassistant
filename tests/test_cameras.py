@@ -387,7 +387,7 @@ async def test_upgrade_takes_the_camera_id_back_from_an_older_registration(hass,
 
     await _connected(hass, remote, config_entry)
     assert registry.async_get("camera.garage_porch").unique_id == UNIQUE_ID
-    assert registry.async_get("camera.garage_porch_2") is None
+    assert registry.async_get("camera.garage_porch_2").unique_id == "fedcba9876543210_camera.garage_porch"  # not deleted
 
 
 async def test_upgrade_keeps_a_camera_the_user_renamed_in_4_7(hass, remote, config_entry):
@@ -399,8 +399,10 @@ async def test_upgrade_keeps_a_camera_the_user_renamed_in_4_7(hass, remote, conf
 
 
 async def test_diagnostics_count_only_cameras_with_a_state(hass, remote, config_entry):
+    config_entry.add_to_hass(hass)
     er.async_get(hass).async_get_or_create(
-        "camera", DOMAIN, UNIQUE_ID, suggested_object_id="garage_porch", disabled_by=er.RegistryEntryDisabler.USER
+        "camera", DOMAIN, UNIQUE_ID, suggested_object_id="garage_porch", disabled_by=er.RegistryEntryDisabler.USER,
+        config_entry=config_entry,  # else from 4.6, that showed it all the same
     )
     await _connected_plain(hass, remote, config_entry, lambda: state_of(hass, "switch.garage_pump") == "on")
     link = config_entry.runtime_data
@@ -518,7 +520,7 @@ async def test_camera_removed_on_the_remote_while_it_is_being_added_does_not_com
         await added(self)
 
     monkeypatch.setattr(Camera, "async_added_to_hass", slow)
-    link._update_camera("camera.yard", "camera.garage_yard", f"{REMOTE_UUID[:16]}_camera.garage_yard", "idle", {"friendly_name": "Yard"})
+    link._update_camera("camera.yard", f"{REMOTE_UUID[:16]}_camera.garage_yard", "idle", {"friendly_name": "Yard"})
     await asyncio.sleep(0.01)  # the add has started
     link.cameras.pop("camera.yard").async_remote_removed()  # what the removal event does
     await hass.async_block_till_done()

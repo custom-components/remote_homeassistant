@@ -67,12 +67,8 @@ class RegistryMetadata:
         source = self.entities.get(source_id)
         if source_id not in self.selected or source is None:
             return
-        # Do not attach a registration owned by a different config entry.
-        if local.config_entry_id not in (None, self.entry.entry_id):
-            return
         category = source.get("entity_category")
         fields = {
-            "config_entry_id": self.entry.entry_id,
             "entity_category": EntityCategory(category) if category in ("config", "diagnostic") else None,
         }
         if self.devices is not None:
@@ -108,7 +104,7 @@ class RegistryMetadata:
                 continue
             fields = {
                 key: value for key, value in saved["original"].items()
-                if getattr(local, key) == saved["applied"].get(key)
+                if key != "config_entry_id" and getattr(local, key) == saved["applied"].get(key)
             }
             if fields.get("entity_category") is not None:
                 fields["entity_category"] = EntityCategory(fields["entity_category"])

@@ -174,7 +174,7 @@ async def test_a_newer_state_wins_over_a_held_one(hass, remote, config_entry):
     link._placement["sensor.new"] = (frozenset(), None)
     link._relay("sensor.new", "6", {})
     link._release_held()
-    assert state_of(hass, "sensor.garage_new") == "6"
+    await wait_for(lambda: state_of(hass, "sensor.garage_new") == "6")
 
 
 async def test_a_relayed_entity_does_not_wait_for_the_registries(hass, remote, config_entry):

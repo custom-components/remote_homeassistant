@@ -218,6 +218,14 @@
           "fix_on_remote": "Buradan düzeltilemedi: onarım ek yanıt gerektiriyor, erişim belirteci yönetici yetkisine sahip değil veya {remote} yanıt vermedi. Oradan düzeltin: [Ayarlar → Onarımlar]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: bazı varlık kimlikleri değişti",
+      "description": "Başka bir uzak örnek aynı varlık kimliklerini kullanıyor. {remote} varlıklarının artık kendi kimlikleri var. Bunları kullanan otomasyonları ve panoları güncelleyin:\n\n{entities}\n\nBunu önlemek için her uzak örneğe seçeneklerinden bir varlık ön eki verin."
+    },
+    "renames_reset": {
+      "title": "{remote}: varlıkları yeniden adlandırma artık çalışıyor",
+      "description": "Bu varlıkları yeniden adlandırmıştınız, ancak durumları önceki kimlik altında kalıyordu. Otomasyonlarınız çalışmaya devam etsin diye o kimlik korundu. Varlıkları yeniden adlandırabilirsiniz. İlk seferkinden farklı bir ad verirseniz geçmişleri de taşınır; aynı adı verirseniz geçmiş eski kimlik altında kalır. Parantez içinde, seçmiş olduğunuz ad:\n\n{entities}"
     }
   }
 }

@@ -218,6 +218,14 @@
           "fix_on_remote": "Ez da hemendik konpondu: konponketak erantzunak eskatzen ditu, sarbide-tokena ez da administratzaile batena, edo {remote} instantziak ez du erantzun. Konpondu bertan: [Ezarpenak → Konponketak]({url})."
         }
       }
+    },
+    "ids_changed": {
+      "title": "{remote}: entitate-ID batzuk aldatu dira",
+      "description": "Urruneko beste instantzia batek entitate-ID berak erabiltzen ditu. {remote} instantziako entitateek bereak dituzte orain. Eguneratu erabiltzen dituzten automatizazioak eta panelak:\n\n{entities}\n\nHori saihesteko, eman entitate-aurrizki bat urruneko instantzia bakoitzari bere aukeretan."
+    },
+    "renames_reset": {
+      "title": "{remote}: entitateak berrizendatzeak badabil orain",
+      "description": "Entitate hauek berrizendatu zenituen, baina haien egoerak aurreko IDarekin jarraitzen zuen. ID hori mantendu da, zure automatizazioek funtzionatzen jarrai dezaten. Berriro berrizendatu ditzakezu. Lehen aldian ez bezalako izen batekin, historiak jarraituko die; izen berarekin, ID zaharrean geratuko da. Parentesi artean, aukeratu zenuen izena:\n\n{entities}"
     }
   }
 }

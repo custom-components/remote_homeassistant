@@ -74,6 +74,8 @@ class FakeRemote:
         self.registry_details: list[dict] = []
         self.registry_entities: list[dict] = []  # as list_for_display: ei, di, ai, lb
         self.registry_unique_ids: dict[str, str] = {}  # entity_id -> unique ID, as get_entries tells it
+        self.asked_about: list[str] = []  # the entity IDs of these commands
+        self.registry_ids: dict[str, str] = {}  # entity_id -> id of its entry, kept when it is renamed; same command
         self.devices: list[dict] = []  # id, area_id, labels
         self.labels: dict[str, str] = {}  # label_id -> name
         self.areas: dict[str, str] = {}  # area_id -> name
@@ -160,6 +162,7 @@ class FakeRemote:
     async def _handle(self, ws: web.WebSocketResponse, msg: dict) -> None:
         kind, msg_id = msg["type"], msg["id"]
         self.received[kind] += 1
+        self.asked_about += msg["entity_ids"] if kind == "config/entity_registry/get_entries" else []
         result = None
         if kind in self.silent_commands:
             return
@@ -187,8 +190,10 @@ class FakeRemote:
         elif kind == "config/entity_registry/list":
             result = self.registry_details
         elif kind == "config/entity_registry/get_entries":
-            ids = self.registry_unique_ids
-            result = {e: {"entity_id": e, "unique_id": ids[e]} if e in ids else None for e in msg["entity_ids"]}
+            result = {
+                e: {"entity_id": e, "id": self.registry_ids.get(e), "unique_id": self.registry_unique_ids.get(e)}
+                if e in self.registry_ids or e in self.registry_unique_ids else None for e in msg["entity_ids"]
+            }
         elif kind == "config/device_registry/list":
             result = self.devices
         elif kind == "config/label_registry/list":
