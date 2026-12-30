@@ -1041,3 +1041,13 @@ async def test_the_diagnostics_do_not_tell_a_former_prefix(hass, remote, config_
     await _start(hass, other.entry, other, "sensor.site_temp", prefix="site_")
     diagnostics = await async_get_config_entry_diagnostics(hass, other.entry)
     assert "changed_by_4_9" in str(diagnostics) and "family" not in str(diagnostics)
+
+
+async def test_a_group_listed_before_its_members(hass, remote, config_entry, other):
+    """The other remote has the same ID: the group is about the entity of its own remote."""
+    _has(remote, switch__pump="r1")
+    await _start(hass, config_entry, remote, "switch.pump", prefix="")
+    other.states["group.all"] = {"state": "on", "attributes": {"entity_id": ["switch.pump"]}}
+    other.states["switch.pump"] = ON
+    await _start(hass, other.entry, other, "group.all", "switch.pump_2")
+    assert hass.states.get("group.all").attributes["entity_id"] == ["switch.pump_2"]

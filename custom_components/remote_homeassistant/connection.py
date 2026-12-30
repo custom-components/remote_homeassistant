@@ -1003,7 +1003,7 @@ class RemoteConnection:
         ], self._source_ids)
         known = self._entities
         self._entities = set()
-        for entity in states:
+        for entity in sorted(states, key=lambda entity: entity["entity_id"].startswith("group.")):  # after their members
             try:
                 self._relay(entity["entity_id"], entity["state"], entity["attributes"])
             except Exception as err:  # pylint: disable=broad-except
