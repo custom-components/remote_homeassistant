@@ -84,6 +84,15 @@ async def test_ignored_unknown_and_untranslated(hass, remote, config_entry):
     assert issue.translation_placeholders["description"] == ""
 
 
+async def test_a_copy_is_not_copied_again(hass, remote, config_entry):
+    """Linked both ways, each instance would copy the other's copies, one level deeper each time."""
+    copy = {**RESTART, "domain": DOMAIN, "issue_id": "entry_marketplace_restart", "translation_key": "remote_fixable_issue"}
+    remote.issues = [copy, RESTART]
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: _shown(hass))
+    assert list(_shown(hass)) == [f"{config_entry.entry_id}_marketplace_restart_required_cudy"]
+
+
 async def test_remote_without_repairs(hass, remote, config_entry):
     """Before 2022.8: no repairs, the link works as before."""
     remote.unknown_commands = {"repairs/list_issues"}

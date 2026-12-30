@@ -2,6 +2,18 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
+## 4.8.1 - Repairs no longer loop between two linked instances
+
+Update as soon as you can if two of your instances are linked both ways, each one a remote of the other. Updating one of them stops the loop.
+
+### Fixes
+
+- **Two instances linked both ways no longer copy each other's repairs without end.** With 4.8, one repair on either side was enough: the list grew by several MB in seconds, kept the processor busy, then cut the link. The entity filters did not prevent it.
+
+### Check before updating
+
+- **Remotes in a chain.** An instance shows the repairs of its own remotes only, no longer those its remotes show from theirs.
+
 ## 4.8 - A link that heals by itself, and a new token without removing the remote
 
 Only the main instance needs this version. Remote nodes on any 4.x keep working. It also has the fixes of 4.7.1.
