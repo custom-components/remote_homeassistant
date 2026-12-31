@@ -137,6 +137,7 @@
           "service_prefix": "Préfixe des actions",
           "services": "Actions distantes",
           "camera_interval": "Secondes entre deux images de caméra",
+          "relay_repairs": "Afficher les réparations du distant",
           "registry_metadata_entities": "Copier les groupes d’appareils et les catégories de ces entités distantes"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Intégrations à charger sur cette instance pour que leurs actions existent pour les entités relayées.",
           "service_prefix": "Ajouté devant les actions du distant rendues disponibles ici.",
           "services": "Actions du distant à rendre disponibles sur cette instance.",
-          "camera_interval": "Nombre minimal de secondes entre deux images d'une caméra demandées au distant ; en attendant, la dernière image est réaffichée. Économise les données sur un lien facturé au volume (4G). Vide : au plus une image par seconde en vue en direct."
+          "camera_interval": "Nombre minimal de secondes entre deux images d'une caméra demandées au distant ; en attendant, la dernière image est réaffichée. Économise les données sur un lien facturé au volume (4G). Vide : au plus une image par seconde en vue en direct.",
+          "relay_repairs": "Affichées dans Paramètres → Réparations de cette instance, avec le nom du distant. Désactivé : elles restent uniquement sur le distant."
         }
       },
       "domain_entity_filters": {

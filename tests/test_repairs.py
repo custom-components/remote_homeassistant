@@ -176,3 +176,31 @@ async def test_left_to_the_remote(hass, hass_client, remote, config_entry, case)
         assert remote.fix_requests[-1] == ("DELETE", "/api/repairs/issues/fix/f1", None)
     else:
         assert [method for method, _path, _body in remote.fix_requests] == ["POST"]
+
+
+async def test_turned_off_in_the_options(hass, remote, config_entry):
+    """On unless turned off (#478): the ones shown go away, and the remote is no longer asked for them."""
+    remote.issues = [RESTART]
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: _shown(hass))
+    await wait_for(lambda: connection_state(hass) == "connected")
+    reads = remote.received["repairs/list_issues"]
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    field = next(key for key in result["data_schema"].schema if key.schema == "relay_repairs")
+    assert field.default() is True
+    for answer in ({"service_prefix": "garage_", "relay_repairs": False}, {"include": {}, "exclude": {}}, {}, {}):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
+    assert config_entry.options["relay_repairs"] is False
+
+    await wait_for(lambda: remote.connection_count == 2)  # saving reloads the entry
+    await wait_for(lambda: connection_state(hass) == "connected")
+    await remote.push_event({"action": "create"}, "repairs_issue_registry_updated")
+    await hass.async_block_till_done()
+    assert _shown(hass) == {}
+    assert remote.received["repairs/list_issues"] == reads
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    field = next(key for key in result["data_schema"].schema if key.schema == "relay_repairs")
+    assert field.default() is False
+    hass.config_entries.options.async_abort(result["flow_id"])
