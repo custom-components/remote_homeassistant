@@ -5,13 +5,14 @@ import asyncio
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.setup import async_setup_component
 
 try:
     from pytest_homeassistant.common import async_mock_service
 except ImportError:
     from pytest_homeassistant_custom_component.common import async_mock_service
 
-from .conftest import setup_entry, wait_for
+from .conftest import setup_entry, state_of, wait_for
 
 
 async def _connected(hass, remote, config_entry, **options):
@@ -35,6 +36,31 @@ async def test_call_on_a_relayed_entity_goes_to_the_remote(hass, remote, config_
     assert (call["domain"], call["service"]) == ("light", "turn_on")
     assert call["service_data"] == {"entity_id": ["light.desk"], "brightness": 80}
     assert len(local) == 1  # the local service still runs for the local entity
+
+
+@pytest.mark.parametrize("target, sent", [
+    ("light.garage_desk", [("light", ["light.desk"])]),
+    ("group.garage_all", [("light", ["light.desk"])]),  # Home Assistant calls its members
+    ("group.garage_partly", [("homeassistant", ["group.partly"])]),  # one is not relayed: only the remote knows it
+    ("vacuum.garage_robot", [("homeassistant", ["vacuum.robot"])]),  # no such action here
+])
+async def test_homeassistant_toggle_reaches_the_remote_once(hass, remote, config_entry, target, sent):
+    """Forwarded as homeassistant.toggle and as light.toggle, the second one undid the first."""
+    await async_setup_component(hass, "homeassistant", {})
+    remote.states["vacuum.robot"] = {"state": "docked", "attributes": {}}
+    remote.states["group.all"] = {"state": "on", "attributes": {"entity_id": ["light.desk"]}}
+    remote.states["group.partly"] = {"state": "on", "attributes": {"entity_id": ["light.desk", "light.hidden"]}}
+    await _connected(hass, remote, config_entry)
+    async_mock_service(hass, "light", "toggle")
+    await hass.services.async_call("homeassistant", "toggle", {"entity_id": target}, blocking=True)
+    await wait_for(lambda: remote.service_calls)
+    await remote.set_state("light.desk", "unknown")  # round trip: earlier messages are handled
+    await wait_for(lambda: state_of(hass, "light.garage_desk") == "unknown")
+    calls = [(call["domain"], call["service_data"]["entity_id"]) for call in remote.service_calls]
+    if target == "group.garage_partly":
+        assert sent[0] in calls
+    else:
+        assert calls == sent
 
 
 async def test_call_on_local_entities_stays_local(hass, remote, config_entry):
@@ -62,6 +88,10 @@ async def test_proxy_service_runs_on_the_remote(hass, remote, config_entry):
         await hass.services.async_call("script", "garage_restart_pump", {}, blocking=True)
     assert refusal.value.translation_key == "action_refused"
     assert refusal.value.translation_placeholders == {"remote": "Garage", "error": "Script is already running"}
+
+    remote.refuse_calls = ""  # an exception without a text on the remote: its code says more than nothing
+    with pytest.raises(HomeAssistantError, match="home_assistant_error"):
+        await hass.services.async_call("script", "garage_restart_pump", {}, blocking=True)
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert not hass.services.has_service("script", "garage_restart_pump")

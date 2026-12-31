@@ -37,7 +37,8 @@ Still stuck? Open a [bug report](https://github.com/custom-components/remote_hom
 ⋮ next to the remote → Download diagnostics. It shows the versions on both sides, the kind of address in use (private
 IP, Tailscale, host name…), the last 20 link events with their reason, your filters and options, and entities
 registered under another ID or no longer relayed, and those whose ID the update to 4.9 changed. Tokens, host names, IP addresses, the instance ID, the remote's name
-and your prefixes are left out. The file can also be downloaded for an entry that is disabled or failed to load.
+and your prefixes are left out. Home Assistant offers it while
+the entry is loaded, connected or not: enable a disabled one first.
 
 **Logs.** Settings → System → Logs, search for `remote_homeassistant`. For more detail: on the integration page,
 ⋮ → Enable debug logging, reproduce the problem, then ⋮ → Disable debug logging: Home Assistant downloads the log file.
@@ -194,7 +195,7 @@ More in [Data usage](filtering.md#data-usage-on-a-metered-link).
 ### The integration page shows only 1 or 2 entities
 
 Before 4.9, those are the link's own sensors: connection, and from 4.8 data received. Relayed entities are not attached
-to the entry: find them in Settings → Entities, filtered on Remote Home-Assistant or searched by their prefix. From 4.9,
+to the entry: find them in Settings → Devices & services → Entities, filtered on Remote Home-Assistant or searched by their prefix. From 4.9,
 every relayed entity is listed under its remote.
 
 ### Entities disappear when the link drops
@@ -225,15 +226,17 @@ Home Assistant registered it as `…_2`, while its states are still written to t
 ([#363](https://github.com/custom-components/remote_homeassistant/issues/363)). The `_2` entry stays unavailable.
 
 **Fix:** update to 4.9: the entity gets the original ID, the one with the state. The `_2` entries still unavailable
-after that are leftovers, of an import without the prefix for example: in Settings → Entities, select them, then Remove.
+after that, **once every remote is connected**, are leftovers, of an import without the prefix for example: in
+Settings → Devices & services → Entities, select them, then Delete selected. Before that, one can be the entity of a
+remote that is not connected: deleting it loses its name and settings.
 
-From 4.9, a `_2` entity that works comes from a second remote with the same entity ID: set an entity prefix in the
-options of each remote. When a local entity has the ID, the remote's is not relayed: set a prefix too.
+From 4.9, a `_2` entity that works comes from a second remote with the same entity ID, or from an ID you gave to another
+entity: set an entity prefix in the options of each remote. When a local entity has the ID, the remote's is not relayed: set a prefix too.
 
 ### An entity ID changed after the update to 4.9, or a rename was undone
 
 The update keeps the ID that has the state, the one automations and dashboards use. Two repairs, under Settings →
-Repairs, list what is left:
+System → Repairs, list what is left:
 
 - **Some entity IDs changed**: two remotes wrote to the same ID in turn. One keeps it, the entity of the other has a new
   ID. Update what uses it, or set an entity prefix in the options of each remote.
@@ -251,7 +254,7 @@ not know.
 
 **Fix:** exclude the entity in the integration options. From 4.9, disabling it does not stop its state yet (except
 cameras). Once it is no longer relayed, delete the leftover in
-Settings → Entities.
+Settings → Devices & services → Entities.
 
 ### Thousands of entities with repeated prefixes
 
@@ -261,7 +264,7 @@ Settings → Entities.
 ([#294](https://github.com/custom-components/remote_homeassistant/issues/294)).
 
 **Fix:** update at least one of the two to 4.9: it no longer takes its own entities back, which ends the growth. One
-that stays on an older version keeps one copy of its own entities. Then remove the leftovers in Settings → Entities,
+that stays on an older version keeps one copy of its own entities. Then remove the leftovers in Settings → Devices & services → Entities,
 filtered on Remote Home-Assistant.
 
 This is about two instances. With three or more in a circle (A relays B, B relays C, C relays A), list only the
@@ -338,7 +341,7 @@ remote, through the link, only while someone looks at them; nothing extra goes o
 - During a drop the camera shows unavailable; a camera removed on the remote shows unavailable and can be deleted.
 - A camera keeps the entity ID it had before 4.7. If a local camera already holds that ID, the remote one gets a
   `_2` ID and the log says `camera shown as camera.x_2, because camera.x belongs to another entity`: rename one of
-  them in Settings → Entities.
+  them in Settings → Devices & services → Entities.
 
 **Before 4.7**, relayed cameras are plain states, so the live view fails (`Camera not found`), and pictures load only
 if your browser can reach the remote directly, over HTTPS when your dashboard uses HTTPS. Workaround: add the camera

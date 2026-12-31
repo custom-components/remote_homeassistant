@@ -226,7 +226,7 @@ class FakeRemote:
             self.service_calls.append(msg)
             if not self.answer_calls:
                 return
-            if self.refuse_calls:
+            if self.refuse_calls is not None:
                 await ws.send_json(
                     {
                         "id": msg_id,

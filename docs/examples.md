@@ -31,7 +31,7 @@ actions:
       entity_id: light.hallway
 ```
 
-**Act on the remote, and know when it could not be done.** An action called while the link is down is not kept for later, so look at the link first:
+**Act on the remote, and know when it could not be done.** An action called while the link is down is not kept for later, so look at the link first. It tells that the remote was connected, not that the heater went off: for that, check the state of the switch a minute later.
 
 ```yaml
 triggers:

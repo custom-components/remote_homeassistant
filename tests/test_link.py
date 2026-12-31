@@ -730,3 +730,11 @@ async def test_an_entry_without_verify_ssl_checks_the_certificate(hass, config_e
     data = {key: value for key, value in config_entry.data.items() if key != "verify_ssl"}
     entry = MockConfigEntry(domain=config_entry.domain, unique_id=config_entry.unique_id, data=data)
     assert connection.RemoteConnection(hass, entry)._verify_ssl is True
+
+
+async def test_the_id_of_this_instance_is_read_before_the_link(hass, remote, config_entry):
+    """Home Assistant 2024.12 never ends that first read once cancelled: a link cut during it would wait for good."""
+    hass.data.pop("core.uuid", None)
+    remote.available = False
+    await setup_entry(hass, config_entry)
+    assert isinstance(hass.data["core.uuid"], str)

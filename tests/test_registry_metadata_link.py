@@ -150,6 +150,39 @@ async def test_only_a_copied_device_gone_from_the_remote_can_be_deleted(hass, re
     assert not await async_remove_config_entry_device(hass, config_entry, own)
 
 
+async def test_an_entity_deleted_here_has_its_device_again_when_it_comes_back(hass, remote, config_entry):
+    """Home Assistant restores what the integration had noted on it, without its device and its category."""
+    configure(hass, remote, config_entry)
+    await setup_entry(hass, config_entry)
+    await imported(hass)
+    rows = remote.registry_entities, remote.devices
+    remote.devices, remote.registry_entities = [], []
+    await remote.remove_state("number.timer")
+    await remote.push_event({"action": "remove", "entity_id": "number.timer"}, "entity_registry_updated")
+    await wait_for(lambda: config_entry.runtime_data.registry_metadata.devices == {})
+    dr.async_get(hass).async_remove_device(registered(hass).device_id)
+    await wait_for(lambda: registered(hass) is None)
+
+    remote.registry_entities, remote.devices = rows
+    await remote.push_event({"action": "create", "entity_id": "number.timer"}, "entity_registry_updated")
+    await remote.set_state("number.timer", "1")
+    await imported(hass)
+    assert registered(hass).entity_category == "config"
+
+
+async def test_changes_in_a_burst_are_read_once(hass, remote, config_entry):
+    configure(hass, remote, config_entry)
+    await setup_entry(hass, config_entry)
+    await imported(hass)
+    await wait_for(lambda: config_entry.runtime_data._metadata_task.done())
+    before = remote.received["config/device_registry/list"]
+    for _ in range(3):
+        await remote.push_event({"action": "update", "device_id": "plug"}, "device_registry_updated")
+    await wait_for(lambda: remote.received["config/device_registry/list"] > before)
+    await wait_for(lambda: config_entry.runtime_data._metadata_task.done())
+    assert remote.received["config/device_registry/list"] == before + 1
+
+
 async def test_a_copied_device_left_empty_can_be_deleted(hass, remote, config_entry):
     configure(hass, remote, config_entry)
     await setup_entry(hass, config_entry)

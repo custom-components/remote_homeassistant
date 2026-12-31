@@ -113,7 +113,7 @@ From 4.9, each relayed entity has an entry in the entity registry, listed under 
 | It is removed on the remote, or left out by a filter | Its entry stays, and has its settings if it comes back |
 | The remote is removed | Its entry is removed, with its settings. Use [Reconfigure](configuration.md#change-the-address-or-the-token) to change the address or the token |
 
-Name, icon, area, labels and history follow each time. Two limits come from Home Assistant: the history does not move to an ID that already has one, and an ID used by another entity is not taken: the entity then keeps the one it has, and the log says so. An entity renamed on the remote is recognised by its entry in the remote's registry: without a unique ID there, it is a new entity here. A device that takes the exact entity ID of one that is gone takes its place here too, settings included. Two entities that exchange their names on the remote while the link is down are not seen: here the settings stay with the names.
+Name, icon, area, labels and history follow each time. Two limits come from Home Assistant: the history does not move to an ID that already has one, and an ID used by another entity is not taken: the entity then keeps the one it has, and the log says so. An entity renamed on the remote is recognised by its entry in the remote's registry, which 4.9 learns at its first connection: renamed before that, or without a unique ID there, it is a new entity here. A device that takes the exact entity ID of one that is gone takes its place here too, settings included. Two entities that exchange their names on the remote while the link is down are not seen: here the settings stay with the names.
 
 When two remotes have the same entity ID, the second one gets another, such as `sensor.temperature_2`. An entity prefix for each remote avoids it.
 
@@ -178,6 +178,7 @@ The relayed entities becoming `unavailable` can be watched too. A trigger on any
 - **An action during an outage is lost**, and one in the first moments after it goes by the name the entity had before: see [When the link drops](#when-the-link-drops).
 - **A chatty sensor cannot be slowed down from here**, only left out: see [Data usage](filtering.md#data-usage-on-a-metered-link).
 - **An entity without a unique ID on the remote** is a new one here once renamed there, and filters by integration or hidden entities do not see it.
+- **`homeassistant.reload_config_entry` on a relayed entity** reloads the link to its remote, not an integration of the remote.
 - **Disabling a relayed entity here does not stop its state**, except for cameras: leave it out under Never.
 - **Three or more instances relaying each other in a circle** still copy each other's entities: see [Thousands of entities](troubleshooting.md#thousands-of-entities-with-repeated-prefixes).
 
@@ -194,7 +195,7 @@ The relayed entities becoming `unavailable` can be watched too. A trigger on any
 | HTTP requests | `GET /api/remote_homeassistant/discovery` before each connection, `GET /api/camera_proxy/<camera>` for images, both with the token |
 | Relayed entities | Written as states, under the ID of their entity registry entry. Unique ID: first 16 characters of the remote's instance ID, then prefix and entity ID on the remote, rewritten when one of them changes. The entry's options hold the rest: entity ID and registry ID on the remote, and the ID given here. Cameras are real camera entities |
 | Other events | Fired on the main instance's event bus with their data and context, marked as coming from a remote |
-| Label and area changes | Registries read again 2 seconds after the last change, then the subscription is renewed. A new entity waits for that read before it is relayed |
+| Label and area changes | Registries read again 2 seconds later, once for all the changes made in between, then the subscription is renewed if they matter to the filter. A new entity waits for that read before it is relayed |
 | Timers | Ping every 30 s (no answer in 15 s: link closed), retry every 10 s, 30 s for the discovery page, the connection and each command, 300 s for the full lists |
 | Logs | The remote is named `remote <end of its entry ID>`; addresses and state values are left out |
 

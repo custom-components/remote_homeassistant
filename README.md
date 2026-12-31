@@ -22,7 +22,7 @@ The main instance shows the entities of one or more remote instances as its own,
 **How it is kept reliable**
 
 - Follows the [Gold rules](custom_components/remote_homeassistant/quality_scale.yaml) of Home Assistant's [quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Our own assessment, with the exemptions explained: Home Assistant only grades its built-in integrations.
-- Each change runs over 600 tests, on the oldest supported Home Assistant and the current one, then links real instances of different versions. At least 95 % of the code is covered.
+- Each change runs over 600 tests, on the oldest supported Home Assistant and the current one. Each change to the code also links real instances of different versions. At least 95 % of the code is covered.
 - No cloud service needed, and the diagnostics leave out tokens and addresses.
 
 ## What is relayed
@@ -34,7 +34,7 @@ The main instance shows the entities of one or more remote instances as its own,
 | Actions on a relayed entity (`light.turn_on`…) | Forwarded to the remote; a refusal is written to the log |
 | Cameras | Camera entities; images fetched from the remote when someone looks (live view: 1 image per second, or fewer on a [metered link](docs/filtering.md#data-usage-on-a-metered-link); no video stream) |
 | `state_changed` events | Always (that is how states arrive). From Home Assistant 2024.9 on the remote, only for the entities your filter keeps, and only what changed: less data on metered links |
-| Repairs (restart required, add-on to update…) | Shown under Settings → Repairs, named after the remote. One that only asks for a confirmation, like a restart, is fixed from here: you confirm, it runs on the remote (administrator token). The others link to the remote. Gone once fixed there. Only the remote's own repairs, not those it shows from its own remotes. Can be turned off per remote, in the options |
+| Repairs (restart required, add-on to update…) | Shown under Settings → System → Repairs, named after the remote. One that only asks for a confirmation, like a restart, is fixed from here: you confirm, it runs on the remote (administrator token). The others link to the remote. Gone once fixed there. Only the remote's own repairs, not those it shows from its own remotes. Can be turned off per remote, in the options |
 | Other events | Only those listed under ["Subscribed events"](docs/filtering.md#subscribed-events) |
 | Actions without an entity (`hdmi_cec.volume`, a script) | Only through a [proxy action](docs/configuration.md#proxy-actions) |
 | Action responses (weather forecasts, to-do items, calendar events) | Not relayed |
