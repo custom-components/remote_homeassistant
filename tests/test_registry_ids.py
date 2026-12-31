@@ -91,7 +91,7 @@ async def _start(hass, entry, remote, *entity_ids, prefix=None, exclude=()):
 async def _settled(hass, entry):
     """The questions to the remote's registry are answered."""
     link = entry.runtime_data
-    await wait_for(lambda: link._states_subscribed and (link._origin_task is None or link._origin_task.done()))
+    await wait_for(lambda: link._states_subscribed and link._list_received and (link._origin_task is None or link._origin_task.done()))
     await hass.async_block_till_done()
 
 
@@ -1723,3 +1723,294 @@ async def test_too_many_devices_told_too_late(hass, remote, config_entry, monkey
     await asyncio.sleep(0.6)
     assert connection_state(hass) == "connected"
     assert remote.received["config/device_registry/list"] == 2
+
+
+# Actions reach the entity they were meant for
+
+
+async def _two_homes(hass, remote, config_entry, other, **options):
+    """The same names on both, without a prefix: the second one has `_2` IDs, and a group."""
+    _has(remote, switch__pump="a1", switch__lamp="a2")
+    await _start(hass, config_entry, remote, "switch.pump", "switch.lamp", prefix="")
+    other.entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(other.entry, options=options)
+    _has(other, switch__pump="b1", switch__lamp="b2", group__house=None)
+    other.states["group.house"]["attributes"]["entity_id"] = ["switch.pump", "switch.lamp"]
+    await _start(hass, other.entry, other, "switch.lamp_2", "group.house")
+
+
+def _members(hass):
+    return hass.states.get("group.house").attributes["entity_id"]
+
+
+async def test_a_group_never_names_the_entities_of_another_remote(hass, remote, config_entry, other):
+    """Its members went away, then one came back: the other one is not the one of the other home."""
+    await _two_homes(hass, remote, config_entry, other)
+    assert _members(hass) == ["switch.pump_2", "switch.lamp_2"]
+    await other.remove_state("switch.pump")
+    await other.remove_state("switch.lamp")
+    await wait_for(lambda: hass.states.get("switch.lamp_2") is None)
+    await other.set_state("switch.lamp", "on")
+    await wait_for(lambda: state_of(hass, "switch.lamp_2") == "on")
+    await _settled(hass, other.entry)
+    assert _members(hass) == ["switch.pump_2", "switch.lamp_2"]
+    await other.set_state("group.house", "off", entity_id=["switch.lamp", "switch.pump"])
+    await wait_for(lambda: state_of(hass, "group.house") == "off")
+    assert _members(hass) == ["switch.lamp_2", "switch.pump_2"]
+
+
+async def test_a_group_with_a_member_left_out(hass, remote, config_entry, other):
+    """It is not relayed, and the ID it would have is an entity of the other home. Once let in, it is named."""
+    config_entry.add_to_hass(hass)
+    _has(remote, switch__pump="a1", switch__lamp="a2")
+    await _two_homes(hass, remote, config_entry, other, filter=[{"entity_id": "switch.pump", "above": 10}])
+    other.states["switch.pump"]["state"] = "20"
+    other.entry.runtime_data.ids.release("switch.pump")
+    er.async_get(hass).async_remove("switch.pump_2")
+    await other.set_state("group.house", "off", entity_id=["switch.pump", "switch.lamp"])
+    await wait_for(lambda: state_of(hass, "group.house") == "off")
+    assert _members(hass) == ["switch.lamp_2"]
+    await other.set_state("switch.pump", "on")
+    await wait_for(lambda: state_of(hass, "switch.pump_2") == "on")
+    assert _members(hass) == ["switch.pump_2", "switch.lamp_2"]
+
+
+def _turn_off(hass, *entity_ids):
+    hass.bus.async_fire("call_service", {
+        "domain": "switch", "service": "turn_off", "service_data": {"entity_id": list(entity_ids)}})
+
+
+async def _replaced_during_an_outage(hass, remote, config_entry):
+    _has(remote, switch__pump="1", switch__lamp="2")
+    await _start(hass, config_entry, remote, "switch.pump", prefix="")
+    er.async_get(hass).async_update_entity("switch.pump", new_entity_id="switch.pool")
+    await wait_for(lambda: state_of(hass, "switch.pool") == "on")
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "switch.pool") == "unavailable")
+    _has(remote, switch__pump="3", switch__well="1", switch__lamp="2")
+
+
+async def test_an_action_as_soon_as_the_link_is_back(hass, remote, config_entry, monkeypatch):
+    """The device was replaced meanwhile: the action waits until it is known which one is which."""
+    await _replaced_during_an_outage(hass, remote, config_entry)
+    answer, sent = remote._handle, []
+
+    async def slow_registry(ws, msg):
+        if msg["type"] == "config/entity_registry/get_entries":
+            await asyncio.sleep(0.2)
+        await answer(ws, msg)
+
+    @callback
+    def back(event):
+        if not sent and event.data["entity_id"] == "switch.pool" and event.data["old_state"].state == "unavailable":
+            sent.append(True)
+            _turn_off(hass, "switch.pool")
+            hass.bus.async_fire("call_service", {
+                "domain": "switch", "service": "turn_on", "service_data": {"entity_id": "switch.pool"}})
+
+    monkeypatch.setattr(remote, "_handle", slow_registry)
+    hass.bus.async_listen("state_changed", back)
+    remote.available = True
+    await wait_for(lambda: len(remote.service_calls) == 2)
+    assert [(call["service"], call["service_data"]["entity_id"]) for call in remote.service_calls] == [
+        ("turn_off", ["switch.well"]), ("turn_on", ["switch.well"])]
+
+
+async def test_an_action_when_the_remote_does_not_tell_in_time(hass, remote, config_entry, monkeypatch, caplog):
+    """Not sent to what may be another device; what is known does not wait for it."""
+    monkeypatch.setattr(link_module, "IDENTIFY_TIMEOUT", 0.2, raising=False)
+    await _replaced_during_an_outage(hass, remote, config_entry)
+    remote.silent_commands = {"config/entity_registry/get_entries"}
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "switch.pool") == "on")
+    _turn_off(hass, "switch.pool")
+    await wait_for(lambda: "was not sent" in caplog.text)
+    assert remote.service_calls == []
+
+
+async def test_a_hidden_entity_that_takes_the_name_of_a_shown_one(hass, remote, config_entry):
+    _has(remote, switch__pump="1", switch__lamp="2")
+    remote.registry_entities = [{"ei": "switch.pump"}, {"ei": "switch.lamp"}, {"ei": "switch.spare", "hb": True}]
+    remote.registry_ids["switch.spare"] = "3"
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "exclude_hidden": True})
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    seen = []
+    hass.bus.async_listen("state_changed", callback(
+        lambda event: seen.append((event.data["new_state"] or event.data["old_state"]).state)))
+    remote.registry_ids = {"switch.old": "1", "switch.pump": "3", "switch.lamp": "2"}
+    remote.registry_entities = [{"ei": "switch.old"}, {"ei": "switch.lamp"}, {"ei": "switch.pump", "hb": True}]
+    for old, new, state in (("switch.pump", "switch.old", "on"), ("switch.spare", "switch.pump", "hidden one")):
+        await remote.push_event({"action": "update", "entity_id": new, "old_entity_id": old,
+                                 "changes": {"entity_id": old}}, "entity_registry_updated")
+        if old in remote.states:
+            await remote.remove_state(old)
+        await remote.set_state(new, state)
+    await wait_for(lambda: state_of(hass, "switch.garage_old") == "on")
+    await wait_for(lambda: not config_entry.runtime_data._placement_stale)
+    await _settled(hass, config_entry)
+    assert "hidden one" not in seen
+
+
+async def test_copied_category_after_a_rename_told_late(hass, remote, config_entry, monkeypatch):
+    """The registries are read again before the remote tells that it is the same entity."""
+    _has(remote, switch__a="r1", switch__lamp="r2")
+    remote.entity_categories = {"0": "config"}
+    remote.registry_entities = [{"ei": "switch.a", "ec": 0}, {"ei": "switch.lamp"}]
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, "registry_metadata_entities": ["switch.a"]})
+    await _start(hass, config_entry, remote, "switch.garage_a")
+    await wait_for(lambda: er.async_get(hass).async_get("switch.garage_a").entity_category)
+    link, answer = config_entry.runtime_data, remote._handle
+    reads = remote.received["config/entity_registry/list_for_display"]
+
+    async def after_the_registries(ws, msg):
+        if msg["type"] == "config/entity_registry/get_entries":
+            asyncio.create_task(late(ws, msg))
+        else:
+            await answer(ws, msg)
+
+    async def late(ws, msg):
+        await wait_for(lambda: remote.received["config/entity_registry/list_for_display"] > reads and link._metadata_task.done())
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", after_the_registries)
+    remote.registry_ids = {"switch.b": "r1", "switch.lamp": "r2"}
+    remote.registry_entities = [{"ei": "switch.b"}, {"ei": "switch.lamp"}]
+    await remote.push_event({"action": "update", "entity_id": "switch.b", "old_entity_id": "switch.a",
+                             "changes": {"entity_id": "switch.a"}}, "entity_registry_updated")
+    await remote.remove_state("switch.a")
+    await remote.set_state("switch.b", "on")
+    await wait_for(lambda: state_of(hass, "switch.garage_b") == "on")
+    await _settled(hass, config_entry)
+    assert er.async_get(hass).async_get("switch.garage_b").entity_category is None
+
+
+async def test_the_last_value_of_a_renamed_sensor(hass, remote, config_entry, monkeypatch):
+    """A filter leaves its new value out, and another refresh comes before the last answer."""
+    monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", 1)
+    config_entry.add_to_hass(hass)
+    _has(remote, sensor__a="1", switch__lamp="2")
+    remote.states["sensor.a"]["state"] = "20"
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, "filter": [{"entity_id": "sensor.*", "below": 10}]})
+    await _start(hass, config_entry, remote, "switch.lamp", prefix="")
+    er.async_get(hass).async_update_entity("sensor.a", new_entity_id="sensor.pool")
+    await wait_for(lambda: state_of(hass, "sensor.pool") == "20")
+    remote.available = False
+    await remote.drop()
+    _has(remote, sensor__a="3", sensor__b="1", switch__lamp="2", switch__yard="4")
+    remote.states["sensor.a"]["state"] = remote.states["sensor.b"]["state"] = "5"
+    answer, asked = remote._handle, []
+
+    async def refreshed_before_the_last_answer(ws, msg):
+        if msg["type"] == "config/entity_registry/get_entries" and "switch.yard" in msg["entity_ids"] and not asked:
+            link = config_entry.runtime_data
+            asked.append("sensor.b" in link._source_ids)
+            link._got_states([state for state in link._known_states() if state["entity_id"] != "sensor.a"])
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", refreshed_before_the_last_answer)
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "switch.yard") == "on")
+    await _settled(hass, config_entry)
+    assert asked == [True]
+    assert state_of(hass, "sensor.pool") == "20"
+
+
+async def test_a_registry_that_changes_during_each_read(hass, remote, config_entry, monkeypatch):
+    """What came before a read has its answer in it: it does not wait for the next one."""
+    _as_4_8(hass, "garage_", "switch.pump")
+    _has(remote, switch__z="z", switch__pump=None)
+    answer, reads = remote._handle, []
+
+    async def changes_during_the_read(ws, msg):
+        if msg["type"] == "subscribe_entities" and not reads or msg["type"] == "config/entity_registry/list_for_display":
+            reads.append(msg["type"])
+            await remote.push_event({"action": "update", "entity_id": "switch.z", "changes": {}}, "entity_registry_updated")
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", changes_during_the_read)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, "exclude_hidden": True})
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    assert config_entry.runtime_data._placement_stale
+
+
+async def test_devices_told_late_then_other_large_messages(hass, remote, config_entry, monkeypatch):
+    """The late answer came: what closes the link after it is not that one."""
+    monkeypatch.setattr(link_module, "METADATA_TIMEOUT", 0.05)
+    monkeypatch.setattr(link_module, "REGISTRY_DELAY", 0)
+    _has(remote, switch__pump="1")
+    answer, kind = remote._handle, "config/device_registry/list"
+
+    async def late(ws, msg):
+        if msg["type"] == kind:
+            remote.received[kind] += 1
+            await asyncio.sleep(0.15)
+            await ws.send_json({"id": msg["id"], "type": "result", "success": True, "result": []})
+        else:
+            await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", late)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, data={**config_entry.data, "max_message_size": 65536},
+        options={**config_entry.options, "registry_metadata_entities": ["switch.pump"]})
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    for count in (1, 2):
+        await wait_for(lambda: remote.received[kind] == count and connection_state(hass) == "connected")
+        await asyncio.sleep(0.3)
+        await remote.connections[0].send_json({"id": 1, "type": "event", "event": "x" * 100000})
+    await wait_for(lambda: remote.received[kind] == 3)
+
+
+@pytest.mark.parametrize("most", [500, 1])
+async def test_one_replaced_and_another_one_gone(hass, remote, config_entry, monkeypatch, most):
+    """All are asked for, the answers come together: the new device does not become the old one."""
+    monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", most)
+    _has(remote, switch__pump="1", switch__fan="2", switch__lamp="3")
+    await _start(hass, config_entry, remote, "switch.pump", prefix="")
+    er.async_get(hass).async_update_entity("switch.pump", new_entity_id="switch.pool")
+    await wait_for(lambda: state_of(hass, "switch.pool") == "on")
+    remote.available = False
+    await remote.drop()
+    _has(remote, switch__pump="4", switch__well="1", switch__lamp="3")
+    remote.states["switch.well"]["state"] = "off"
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "switch.pump") == "on")
+    await _settled(hass, config_entry)
+    assert (state_of(hass, "switch.pool"), state_of(hass, "switch.pump")) == ("off", "on")
+
+
+async def test_the_next_one_has_the_name_and_the_last_one_is_gone(hass, remote, config_entry):
+    """`fan` is now `pump`, whose device was removed: it keeps its own settings, not those of the removed one."""
+    _has(remote, switch__pump="1", switch__fan="2", switch__lamp="3")
+    await _start(hass, config_entry, remote, "switch.garage_pump", "switch.garage_fan")
+    _named(hass, "switch.garage_pump", "Pump")
+    _named(hass, "switch.garage_fan", "Fan")
+    remote.available = False
+    await remote.drop()
+    _has(remote, switch__pump="2", switch__lamp="3", switch__new="1")
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "switch.garage_new") == "on")
+    await _settled(hass, config_entry)
+    assert (_name(hass, "switch.garage_pump"), _name(hass, "switch.garage_new")) == ("Fan", "Pump")
+
+
+async def test_a_group_member_not_relayed_then_its_id_is_taken(hass, remote, config_entry, other):
+    """By an entity of the other home, or one the user renamed: the group no longer names that ID."""
+    await _two_homes(hass, remote, config_entry, other)
+    await other.set_state("group.house", "off", entity_id=["switch.lamp", "switch.heater", "switch.gate"])
+    await wait_for(lambda: state_of(hass, "group.house") == "off")
+    assert _members(hass) == ["switch.lamp_2", "switch.heater", "switch.gate"]
+    remote.registry_ids["switch.heater"] = "a3"
+    await remote.set_state("switch.heater", "on")
+    await wait_for(lambda: state_of(hass, "switch.heater") == "on")
+    assert _members(hass) == ["switch.lamp_2", "switch.gate"]
+    er.async_get(hass).async_update_entity("switch.lamp", new_entity_id="switch.gate")
+    await wait_for(lambda: state_of(hass, "switch.gate") == "on")
+    assert _members(hass) == ["switch.lamp_2"]

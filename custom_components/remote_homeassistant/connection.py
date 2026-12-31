@@ -64,6 +64,7 @@ HEARTBEAT = 30
 CALL_TIMEOUT = 30  # an answer to a command
 _LINK_ERRORS = (HomeAssistantError, TimeoutError, aiohttp.ClientError, ConnectionError)  # the remote's, not a bug
 METADATA_TIMEOUT = 10
+IDENTIFY_TIMEOUT = 10  # an action waits that long to know which entity it is for: later is worse than never
 SUGGESTED_PRECISION = "suggested_display_precision"  # in the "sensor" options of a registry entry
 REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
 ORIGINS_PER_CALL = 500  # about 1 KB each in the answer: a past loop can leave tens of thousands of entities (#320)
@@ -182,7 +183,10 @@ class RemoteConnection:
         self._origin_task = None
         self._source_ids = {}  # remote entity_id -> id of its entry in the remote's registry, as it answered
         self._source_ids_asked = False  # once per connection, for the entries that do not know theirs
-        self._metadata_asked, self._metadata_too_big = False, 0  # times in a row
+        self._metadata_asked = set()  # ids of the commands without an answer yet, even once it is too late for it
+        self._metadata_too_big = 0  # times in a row
+        self._moved = set()  # names given to another entity since the registries were read
+        self._identifying = asyncio.Lock()
         self._groups = {}  # the remote's groups -> their members, as named there
         self._list_received = False  # on this connection
         self._answered = set()  # held entities the remote's registry told about
@@ -396,6 +400,7 @@ class RemoteConnection:
 
     @callback
     def write_state(self, entity_id, state):
+        self._name_in_groups(entity_id)
         self._entities.add(entity_id)
         self._written.add(entity_id)
         self._hass.states.async_set(entity_id, state.state, state.attributes)
@@ -599,7 +604,7 @@ class RemoteConnection:
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
             was_connected = self._connection is not None
-            self._connection = None
+            self._connection, self._list_received = None, False
             self._subscriptions = {}
             for future in self._pending.values():
                 if not future.done():
@@ -683,6 +688,8 @@ class RemoteConnection:
                     _LOGGER.debug("received %s %s %s", message.get("type"), kind, describe_error(entities, None))
                     if message.get("success") is False:
                         _LOGGER.debug("refused: %s", describe_error((message.get("error") or {}).get("message", ""), None))
+                if message.get("type") == "result":
+                    self._metadata_asked.discard(message.get("id"))
                 future = self._pending.pop(message.get("id"), None)
                 on_answer = self._on_answer.pop(message.get("id"), None)
                 if future is not None:
@@ -706,10 +713,11 @@ class RemoteConnection:
         self.__id += 1
         return _id
 
-    async def call(self, message_type, timeout=None, on_answer=None, **extra_args) -> dict:
+    async def call(self, message_type, timeout=None, on_answer=None, unanswered=None, **extra_args) -> dict:
         """Send a command to the remote and return its answer.
 
         on_answer gets the result of a successful answer from the receive loop, in the order of the messages.
+        unanswered holds the id of the command until its answer, even one that comes too late.
         Raises HomeAssistantError at once when the link is down, or when no answer comes in time.
         """
         connection = self._connection
@@ -720,6 +728,8 @@ class RemoteConnection:
         future = self._pending[_id] = self._hass.loop.create_future()
         if on_answer is not None:
             self._on_answer[_id] = on_answer
+        if unanswered is not None:
+            unanswered.add(_id)
         try:
             await connection.send_json({"id": _id, "type": message_type, **extra_args})
             async with asyncio.timeout(timeout or CALL_TIMEOUT):
@@ -772,6 +782,24 @@ class RemoteConnection:
         if not self._is_stopping and not self._failing:
             self.set_connection_state(STATE_DISCONNECTED)
 
+    def _sources_of(self, entity_ids):
+        return {
+            source for entity_id in self._entities.intersection(entity_ids) if (source := self.ids.source_at(entity_id))
+        }
+
+    def _in_doubt(self, source):
+        """Whether another entity can have taken this name during the outage: the remote has not told yet."""
+        known = self.ids.source_id(source)
+        return bool(known) and self._connection is not None and self._source_ids.get(source) != known and (
+            not self._list_received or self._origin_task is not None and not self._origin_task.done())
+
+    async def _identify(self, entity_ids):
+        """Wait for these answers, one action after the other: they are sent in the order they came."""
+        with suppress(TimeoutError):
+            async with asyncio.timeout(IDENTIFY_TIMEOUT), self._identifying:
+                while any(map(self._in_doubt, self._sources_of(entity_ids))):
+                    await (asyncio.wait([self._origin_task]) if self._list_received else asyncio.sleep(0.05))
+
     async def _forward_call(self, event):
         """Send a local action to the remote instance.
 
@@ -795,9 +823,16 @@ class RemoteConnection:
         if isinstance(entity_ids, str):
             entity_ids = (entity_ids.lower(),)
 
-        entity_ids = {
-            source for entity_id in self._entities.intersection(entity_ids) if (source := self.ids.source_at(entity_id))
-        }
+        action = f"{event_data.get('domain')}.{event_data.get('service')}"
+        wanted, entity_ids = entity_ids, self._sources_of(entity_ids)
+        if any(map(self._in_doubt, entity_ids)):
+            await self._identify(wanted)
+            entity_ids = self._sources_of(wanted)
+            if doubtful := {source for source in entity_ids if self._in_doubt(source)}:
+                _LOGGER.warning(
+                    "%s for %s was not sent to %s: it did not tell in time whether these are still the same entities",
+                    action, describe_error(", ".join(sorted(doubtful)), None), self.log_name)
+                entity_ids -= doubtful
         if not entity_ids:
             return
 
@@ -811,7 +846,6 @@ class RemoteConnection:
         event_data.pop("service_call_id", None)
 
         # Not the service data: it can hold alarm codes or messages.
-        action = f"{event_data.get('domain')}.{event_data.get('service')}"
         targets = describe_error(", ".join(sorted(entity_ids)), None)
         _LOGGER.debug("forward %s to %s", action, targets)
 
@@ -843,13 +877,16 @@ class RemoteConnection:
 
         if (
             self._placement_stale
-            and entity_id not in self._placement
+            and not self._is_placed(entity_id)
             and (entity_id not in self.ids or entity_id in self._held)
         ):
             # New on the remote: its registry entry came just before, and a Never filter on its device's label or
             # area must know them before it is relayed or registered here (#424). Without a registry entry it is
             # relayed once the registries are read again, a moment later.
             self._held[entity_id] = (state, attr)
+            if entity_id not in self.ids and entity_id not in self._source_ids and self.ids.must_ask(entity_id):
+                self._unsure.add(entity_id)  # already: it can be the one another entity took the name of
+                self._ask_origins()
             return
         if entity_id in self._answered:
             self._held[entity_id] = (state, attr)  # its entry is still another one's, until _split_replaced
@@ -958,26 +995,34 @@ class RemoteConnection:
         if domain == "camera" and self.add_cameras is not None:
             self._update_camera(remote_entity_id, attr["unique_id"], state, attr)
             return
-        if entity_id != automatic_id and entity_id not in self._entities:
-            self._name_in_groups(remote_entity_id)
+        if entity_id not in self._entities:
+            self._name_in_groups(entity_id, remote_entity_id)
         self._entities.add(entity_id)
         self._written.add(entity_id)
         self._hass.states.async_set(entity_id, state, attr)
 
     def _members_here(self, members):
-        return [
-            self.ids.entity_id(member) or self.ids.automatic_id(member)
-            if isinstance(member, str) and valid_entity_id(member) else member
-            for member in members
-        ]
+        here = []
+        for member in members:
+            if isinstance(member, str) and valid_entity_id(member):
+                if (member := self.ids.last_id(member)) is None:
+                    continue  # that ID is another entity's, of another remote maybe: an action on the group would reach it
+            here.append(member)
+        return here
 
-    def _name_in_groups(self, member):
-        """A group relayed before this member had its entry names it by the automatic ID, maybe another entity's."""
-        for group, members in self._groups.items():
-            if (member in members and (here := self.ids.entity_id(group)) in self._entities
-                    and (state := self._hass.states.get(here)) is not None):
-                self._hass.states.async_set(
-                    here, state.state, {**state.attributes, CONF_ENTITY_ID: self._members_here(members)})
+    def _name_in_groups(self, entity_id, source=None):
+        """An entity appeared: groups relayed before name it by the ID it would have, or not at all.
+
+        Those of the other remotes can have given that ID to a member they do not relay: it is not that one.
+        """
+        # One this link wrote to before is not in those: this comes for each entity, at each list
+        for remote in (self,) if entity_id in self._written else self.all_remotes():
+            for group, members in remote._groups.items():
+                if (here := remote.ids.entity_id(group)) not in remote._entities or (state := self._hass.states.get(here)) is None:
+                    continue
+                if remote is self and source in members or entity_id in state.attributes.get(CONF_ENTITY_ID, ()):
+                    self._hass.states.async_set(
+                        here, state.state, {**state.attributes, CONF_ENTITY_ID: remote._members_here(members)})
 
     def _removed(self, entity_id):
         """The remote removed an entity."""
@@ -1034,17 +1079,20 @@ class RemoteConnection:
             self.cameras.pop(gone).async_remote_removed()
         for gone in self.ids.attached() - passing:
             self.ids.release(gone)
-            self._source_ids.pop(gone, None)  # asked again if it comes back: its decimals can change meanwhile
+        # The others are asked again if they come back: another entity can have the name, or its decimals change
+        self._source_ids = {source: known for source, known in self._source_ids.items() if source in passing}
         self._groups = {}
         self.ids.set_listed(listed)
         if self._placement_stale:  # _relay holds these. They get their entry now all the same: another can need its ID
             self._held.update({
                 entity["entity_id"]: (entity["state"], entity["attributes"]) for entity in states
-                if entity["entity_id"] not in self._placement and entity["entity_id"] not in self.ids})
+                if not self._is_placed(entity["entity_id"]) and entity["entity_id"] not in self.ids})
+        missing = {source_id for source_id, source in self.ids.by_source_id().items() if source is None} if self._answered else ()
         self.ids.attach([  # all at once: one can have the ID of another
             entity["entity_id"] for entity in states
             if entity["entity_id"] in passing and not self._is_unsure(entity["entity_id"], entity["attributes"])
-            and entity["entity_id"] not in self._answered  # its entry is still another one's, until _split_replaced
+            # Its entry can still be another one's, until _split_replaced
+            and (entity["entity_id"] not in self._answered or self._source_ids.get(entity["entity_id"]) in missing)
             and not self._came_back.get(entity["entity_id"]) and not self._is_own(entity["attributes"].get("unique_id"))
         ], self._source_ids)
         known = self._entities
@@ -1083,6 +1131,8 @@ class RemoteConnection:
     def _list_attached(self):
         """Every entity of the list has its entry: settle what depended on that, here and for the other remotes."""
         self.ids.mark_gone(self._held)
+        if self.registry_metadata.enabled:
+            self.registry_metadata.restore_deselected()  # those renamed on the remote out of the selection
         remotes = self.all_remotes()
         if any([remote.settle_ids() for remote in remotes]):  # all of them, not up to the first one
             for remote in remotes:  # the others too: one that changed its ID wrote to theirs until now
@@ -1218,6 +1268,12 @@ class RemoteConnection:
             if "options" in (data.get("changes") or {}) and _is_sensor(entity_id) and entity_id in self.ids and self._states_subscribed:
                 self._unsure.add(entity_id)  # its decimals, maybe
                 self._ask_origins()
+            names = {entity_id, data.get("old_entity_id", entity_id)}
+            if entity_id and (data.get("action") != "update" or len(names) > 1):  # another entity's from now on
+                for name in names:
+                    self._source_ids.pop(name, None)
+                if self._entity_filter.uses_registry:
+                    self._moved |= names
             if self._entity_filter.uses_registry:
                 self._registry_changes = self._placement_stale = True
                 self._start_refresh()
@@ -1245,15 +1301,12 @@ class RemoteConnection:
             self._metadata_changes = False
             await asyncio.sleep(REGISTRY_DELAY)
             try:
-                self._metadata_asked = True
                 # Limit optional work independently of the large state-list timeout.
                 results = await asyncio.gather(
-                    self.call("config/entity_registry/list_for_display", timeout=METADATA_TIMEOUT),
-                    self.call("config/device_registry/list", timeout=METADATA_TIMEOUT),
+                    self.call("config/entity_registry/list_for_display", METADATA_TIMEOUT, unanswered=self._metadata_asked),
+                    self.call("config/device_registry/list", METADATA_TIMEOUT, unanswered=self._metadata_asked),
                     return_exceptions=True,
                 )
-                # An answer can still come after its time, too large
-                self._metadata_asked = any(isinstance(reply, NoAnswer) for reply in results)
                 entities, devices = (
                     reply.get("result") if isinstance(reply, dict) and reply.get("success", True) else None
                     for reply in results
@@ -1284,8 +1337,11 @@ class RemoteConnection:
         while self._registry_changes:  # a change during a refresh may come after the remote read its registry
             await asyncio.sleep(REGISTRY_DELAY)  # changes come in bursts: read once after
             self._registry_changes = False
+            # Their registry entry came before their state: this answer has it, if there is one
+            waiting, moved = dict.fromkeys(self._held, NOWHERE), set(self._moved)
             try:
-                placement_now = await self._read_placement()
+                placement_now = waiting | await self._read_placement()
+                self._moved -= moved
                 changed = self._entity_filter.placed(placement_now) != self._entity_filter.placed(self._placement)
                 self._placement = placement_now
                 if changed and self._entities_subscription is None:
@@ -1303,9 +1359,13 @@ class RemoteConnection:
                 if self._connection is not None:
                     await self._connection.close()
                 return
-            if not self._registry_changes:  # else a later change is read on the next turn, and they wait for it
+            if not self._registry_changes:  # else what came during the read waits for the next turn
                 self._placement_stale = False
-                self._release_held()
+            self._release_held()
+
+    def _is_placed(self, entity_id):
+        """Whether the registries, as last read, tell of this entity, not of one that had its name before."""
+        return entity_id in self._placement and entity_id not in self._moved
 
     def _is_own(self, unique_id):
         """Whether a remote gave this unique ID to an entity it relays from this instance."""
@@ -1376,10 +1436,11 @@ class RemoteConnection:
                 self._came_back[entity_id] = self._is_own(found.get("unique_id"))
                 self._answered.add(entity_id)
             other = known.get(source_id, entity_id)
-            if other is None and entity_id not in self._held and before.get(entity_id):
-                self._replaced.add(entity_id)  # it was one now missing from the list: renamed during the outage
-            elif other not in (None, entity_id):
+            if other not in (None, entity_id):
                 self._replaced.add(other)
+            if entries is not None and entity_id not in self._held and (
+                    other not in (None, entity_id) or before.get(entity_id) not in (None, source_id)):
+                self._replaced.add(entity_id)  # another one has this name now: the one before can have a new name
             elif entries is not None:
                 self.ids.set_source_id(entity_id, source_id)
         more = self._unsure & self._held.keys()
@@ -1446,7 +1507,7 @@ class RemoteConnection:
         """Relay the entities (all by default) that waited for an answer of the remote's registries."""
         entity_ids = self._held.keys() & (self._held.keys() if entity_ids is None else entity_ids)
         if self._placement_stale:  # some also wait for that answer
-            entity_ids &= self._placement.keys()
+            entity_ids = set(filter(self._is_placed, entity_ids))
         held = {entity_id: self._held.pop(entity_id) for entity_id in entity_ids}
         for entity_id, (state, attr) in held.items():
             if self._entities_subscription is not None:
@@ -1537,7 +1598,7 @@ class RemoteConnection:
     async def _init(self):
         self._entities_subscription = None
         self._states_subscribed = self._list_received = self._registry_changes = self._placement_stale = False
-        self._metadata_asked = False
+        self._metadata_asked, self._moved = set(), set()
         self._held, self._unsure, self._came_back = {}, set(), {}  # read again with every state below
         self._source_ids, self._source_ids_asked, self._replaced, self._answered = {}, False, set(), set()
         self._precisions = {}
