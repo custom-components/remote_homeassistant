@@ -6,6 +6,7 @@ from homeassistant.core import valid_entity_id
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
 from .const import CONF_SERVICE_PREFIX, CONF_SERVICES, LIST_TIMEOUT, SERVICE_CALL_LIMIT
+from .permissions import async_check_user
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,12 +95,13 @@ class ProxyServices:
     async def _async_handle_service_call(self, event) -> None:
         """Handle service call to proxy service."""
         # Raised here, the remote's refusal reaches the frontend and the automation that called.
-        service_prefix = self.entry.options.get(CONF_SERVICE_PREFIX)
+        service = event.service[len(self.entry.options.get(CONF_SERVICE_PREFIX)):]
+        await async_check_user(self.hass, event.context, event.domain, service)
         message = await self.remote.call(
             "call_service",
             timeout=SERVICE_CALL_LIMIT,
             domain=event.domain,
-            service=event.service[len(service_prefix):],
+            service=service,
             service_data=event.data.copy(),
         )
         if not message.get("success", True):

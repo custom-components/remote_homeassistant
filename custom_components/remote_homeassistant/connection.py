@@ -27,7 +27,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  EVENT_STATE_CHANGED, MATCH_ALL, STATE_UNAVAILABLE)
 from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.core import Context, EventOrigin, callback, split_entity_id, valid_entity_id
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -43,8 +43,9 @@ from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
 from .entity_filter import NOWHERE, EntityFilter, placement
 from .registry_ids import NO_ANSWER, RelayedIds
 from .registry_metadata import RegistryMetadata
+from .permissions import async_check_user
 from .proxy_services import ProxyServices
-from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info
+from .rest_api import InvalidAuth, UnsupportedVersion, async_get_discovery_info, loads
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,6 +69,9 @@ SUGGESTED_PRECISION = "suggested_display_precision"  # in the "sensor" options o
 REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
 ORIGINS_PER_CALL = 500  # about 1 KB each in the answer: a past loop can leave tens of thousands of entities (#320)
 PLACEMENT_TURNS = 5  # reads of a registry that keeps changing, before a new entity is relayed all the same
+MAX_REPAIRS = 200
+MAX_REPAIR_TEXT = 10_000  # characters
+MAX_PLACEHOLDER = 1000
 REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
 
 
@@ -692,7 +696,7 @@ class RemoteConnection:
             self.bytes_received["messages"] += len(data.data.encode())
 
             try:
-                message = data.json()
+                message = data.json(loads=loads)
                 if _LOGGER.isEnabledFor(logging.DEBUG):  # can be turned on while connected
                     # Type and entity only: states hold locations, codes and other private data.
                     event = message.get("event") or {}
@@ -828,6 +832,9 @@ class RemoteConnection:
         The affected entity_id has to originate from that remote instance,
         otherwise the event is discarded.
         """
+        if event.origin is not EventOrigin.local:
+            return  # an action that ran on a remote, relayed by "Subscribed events": not one to run on another
+
         event_data = event.data
         service_data = event_data["service_data"]
 
@@ -845,12 +852,21 @@ class RemoteConnection:
         if isinstance(entity_ids, str):
             entity_ids = (entity_ids.lower(),)
 
-        entity_ids = {
-            source for entity_id in self._entities.intersection(entity_ids) if (source := self.ids.source_at(entity_id))
+        sources = {
+            entity_id: source
+            for entity_id in self._entities.intersection(entity_ids) if (source := self.ids.source_at(entity_id))
         }
+        entity_ids = set(sources.values())
         if event_data["domain"] == "homeassistant" and event_data["service"] in ("turn_on", "turn_off", "toggle"):
             entity_ids = self._not_split_here(entity_ids, event_data["service"])
         if not entity_ids:
+            return
+
+        try:
+            await async_check_user(self._hass, event.context, event_data["domain"], event_data["service"], sources)
+        except Unauthorized:  # Home Assistant fires the event before it checks the user
+            _LOGGER.warning("%s.%s was not sent to %s: the user who asked for it is not allowed to run it",
+                            event_data["domain"], event_data["service"], self.log_name)
             return
 
         event_data = copy.deepcopy(event_data)
@@ -1611,18 +1627,25 @@ class RemoteConnection:
     def _show_repairs(self, issues, texts):
         """Show the remote's repairs here; one the remote can fix runs there, after a confirmation here."""
         shown = set()
-        for issue in issues:
+        if len(issues) > MAX_REPAIRS:
+            _LOGGER.warning("%s has %s repairs, only the first %s are shown", self.log_name, len(issues), MAX_REPAIRS)
+        for issue in issues[:MAX_REPAIRS]:
             # Under the domain that raised it, as the frontend reads them; issue_domain only gives the icon.
             key = f"component.{issue['domain']}.issues.{issue['translation_key']}"
-            placeholders = issue.get("translation_placeholders") or {}
+            placeholders = {
+                name: str(value)[:MAX_PLACEHOLDER]
+                for name, value in (issue.get("translation_placeholders") or {}).items()
+            }
             # A fixable repair often has its text only in a step of its fix flow, named as its author chose.
             steps = sorted(k for k in texts if k.startswith(f"{key}.fix_flow.step.") and k.endswith(".description"))
 
             def text(full_key, placeholders=placeholders):
-                value = texts.get(full_key) or ""
-                for name, sub in placeholders.items():
-                    value = value.replace(f"{{{name}}}", str(sub))
-                return value
+                # In one pass, and short: placeholders that hold others could fill the memory from a small message.
+                return re.sub(
+                    r"\{([^{}]+)\}",
+                    lambda found: placeholders.get(found[1], found[0]),
+                    str(texts.get(full_key) or "")[:MAX_REPAIR_TEXT],
+                )[:MAX_REPAIR_TEXT]
 
             try:
                 severity = ir.IssueSeverity(issue.get("severity"))

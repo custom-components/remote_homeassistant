@@ -105,6 +105,7 @@ In the form, add one filter at a time (Entity ID, then the other fields, then Su
 
 State changes always come through: that is how states arrive. Other events of the remote are fired on the main instance only when their type is listed here, such as `zwave_js_notification` or `call_service`. Automations on the main instance can then trigger on them.
 
+- A `call_service` event is only information here: the action is not run again, on this remote or on another.
 - They are fired with their data and context, marked as coming from a remote.
 - A token without administrator rights only receives the events Home Assistant allows to every user. For the others, the log says `remote … does not send the … events: Unauthorized` (see [a dedicated user](configuration.md#a-dedicated-user-for-the-link)).
 - Events fired during an outage are lost.

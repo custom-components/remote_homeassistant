@@ -225,6 +225,8 @@ remote_homeassistant:
     - hdmi_cec.volume
 ```
 
+Who can call them on the main instance: administrators and automations, and the users allowed to control every entity, except for the actions Home Assistant reserves to administrators (`homeassistant.restart`, `hassio.*`, any `reload`). The main instance only knows which ones are reserved for the integrations it has itself: with [a dedicated user](#a-dedicated-user-for-the-link) that is not an administrator, the remote refuses them all.
+
 During an outage a proxy action fails at once. Action responses (weather forecasts, to-do items) are not relayed. A remote that refuses to list its actions still relays its states; its proxy actions are not available, and the log says so.
 
 ## Actions

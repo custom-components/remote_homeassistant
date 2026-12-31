@@ -1,12 +1,14 @@
 """What is asked of a remote without a link to it: its discovery page, and the choices of the setup form."""
 
 import asyncio
+import json
 import logging
 
 import aiohttp
 from homeassistant import exceptions
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_PORT, CONF_VERIFY_SSL
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util.json import json_loads
 
 from .const import CONF_MAX_MSG_SIZE, CONF_SECURE
 
@@ -41,6 +43,17 @@ class EndpointMissing(exceptions.HomeAssistantError):
     """Error to indicate there is invalid auth."""
 
 
+def loads(text):
+    """Read JSON of the remote, keeping only what Home Assistant can write back to its own files."""
+    try:
+        return json_loads(text)
+    except ValueError:
+        # Half of a surrogate pair in a name would block every save of the entity registry: it becomes "?".
+        # NaN, which Home Assistant sent before 2022, becomes null, as it sends it now.
+        text = json.dumps(json.loads(text, parse_constant=lambda _: None), ensure_ascii=False)
+        return json_loads(text.encode("utf-8", "replace"))
+
+
 async def async_get_discovery_info(hass, host, port, secure, access_token, verify_ssl):
     """Get discovery information from server."""
     url = API_URL.format(
@@ -62,12 +75,12 @@ async def async_get_discovery_info(hass, host, port, secure, access_token, verif
             raise InvalidAuth(f"HTTP {resp.status}")
         if resp.status != 200:
             raise ApiProblem(f"HTTP {resp.status}")
-        json = await resp.json()
-        if not isinstance(json, dict):
-            raise BadResponse(f"Bad response data: {json}")
-        if "uuid" not in json:
+        info = await resp.json(loads=loads)
+        if not isinstance(info, dict):
+            raise BadResponse(f"Bad response data: {info}")
+        if "uuid" not in info:
             raise UnsupportedVersion()
-        return json
+        return info
 
 
 async def async_ask(hass, conf, commands):
@@ -88,7 +101,7 @@ async def async_ask(hass, conf, commands):
             await connection.receive_json()  # auth_ok, else the connection closes
             for number, command in enumerate(commands, 1):
                 await connection.send_json({"id": number, "type": command})
-                answers[command] = await connection.receive_json()
+                answers[command] = await connection.receive_json(loads=loads)
     except (aiohttp.ClientError, OSError, TypeError, ValueError) as err:  # TypeError: closed instead of answering
         _LOGGER.debug("the setup form offers no choice for %s: %s",
                       ", ".join(command for command in commands if command not in answers), type(err).__name__)

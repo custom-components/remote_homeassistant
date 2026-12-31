@@ -23,6 +23,11 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 
 ### Fixes
 
+- **An action refused to a user here is no longer sent to the remote.** Home Assistant refused it on the main instance, but the remote ran it, with the rights of the link's token. This concerns users limited to reading or to some entities, and the actions reserved to administrators.
+- **Proxy actions check who calls them**, see "Check before updating".
+- **A remote can no longer act on another one.** With `call_service` or `*` under Subscribed events, an action that ran on a remote was run again on the others, and on itself without a prefix. Automations still see the event.
+- **The repairs of a remote can no longer fill the memory of the main instance**: their texts are cut at 10,000 characters, and 200 repairs are shown at most.
+- **A name that is not valid text no longer keeps Home Assistant from saving its entities.** The wrong character shows as `?`.
 - **`homeassistant.toggle` on a relayed entity works.** The remote received it twice, and the second one undid the first. `homeassistant.turn_on` and `turn_off` are sent once too.
 - **No more `_2` lines that stay `unavailable`** next to an entity that works: the entity and its line in the entity registry are one again (#363).
 - **Removing a remote removes its entities** from the entity registry (#302). Lines left by remotes removed before stay: remove them in Settings → Devices & services → Entities.
@@ -37,6 +42,7 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 - **Entities you renamed before 4.9** keep the ID their state has always had, not the name you chose, which had no effect. A repair lists them: you can rename them again.
 - **A remote added from the interface and also in `configuration.yaml`** now follows the interface only: check its options there if you were changing them in the file.
 - **To change the address or the token of a remote, use ⋮ → Reconfigure, never remove it and add it again.** Removing a remote now also removes the names, areas and labels of its entities.
+- **Proxy actions of users who are not administrators.** They need the right to control every entity, which ordinary users have. The actions Home Assistant reserves to administrators, such as `homeassistant.restart` or any `reload`, are now refused to them. Administrators and automations are not concerned; a script a user starts runs with the rights of that user.
 - **Going back to 4.8** keeps the IDs and the settings, with three exceptions. An entity you renamed in 4.9 is back under its ID without the new name, until you update again. Two remotes that used the same ID write to it in turn again. Filters by integration and hidden entities are ignored: replace them first, and remove these keys from the YAML, which 4.8 refuses. Make a backup before updating, as for any update.
 
 More in [the entity IDs](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md#the-id-of-a-relayed-entity).
