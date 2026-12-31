@@ -137,6 +137,7 @@
           "service_prefix": "Prefisso delle azioni",
           "services": "Azioni remote",
           "camera_interval": "Secondi tra le immagini della telecamera",
+          "relay_repairs": "Mostra le riparazioni del remoto",
           "registry_metadata_entities": "Copia raggruppamento dei dispositivi e categorie per queste entità remote"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Integrazioni da caricare su questa istanza perché le loro azioni esistano per le entità inoltrate.",
           "service_prefix": "Aggiunto davanti alle azioni del remoto rese disponibili qui.",
           "services": "Azioni del remoto da rendere disponibili su questa istanza.",
-          "camera_interval": "Secondi minimi tra due immagini di una telecamera richieste al remoto; nel frattempo viene mostrata di nuovo l'ultima immagine. Risparmia dati su una connessione a consumo (4G). Vuoto: al massimo un'immagine al secondo nella vista dal vivo."
+          "camera_interval": "Secondi minimi tra due immagini di una telecamera richieste al remoto; nel frattempo viene mostrata di nuovo l'ultima immagine. Risparmia dati su una connessione a consumo (4G). Vuoto: al massimo un'immagine al secondo nella vista dal vivo.",
+          "relay_repairs": "Mostrate in Impostazioni → Riparazioni di questa istanza, con il nome del remoto. Disattivato: restano solo sul remoto."
         }
       },
       "domain_entity_filters": {

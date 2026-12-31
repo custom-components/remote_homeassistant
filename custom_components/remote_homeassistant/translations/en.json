@@ -137,6 +137,7 @@
           "service_prefix": "Service prefix",
           "services": "Remote Services",
           "camera_interval": "Seconds between camera images",
+          "relay_repairs": "Show the remote's repairs",
           "registry_metadata_entities": "Copy device grouping and categories for these remote entities"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Integrations to load on this instance so that their actions exist for the relayed entities.",
           "service_prefix": "Added in front of the actions of the remote made available here.",
           "services": "Actions of the remote to make available on this instance.",
-          "camera_interval": "Fewest seconds between two images of a camera asked of the remote; until then, the last image is shown again. Saves data on a metered link (4G). Empty: at most one image per second in a live view."
+          "camera_interval": "Fewest seconds between two images of a camera asked of the remote; until then, the last image is shown again. Saves data on a metered link (4G). Empty: at most one image per second in a live view.",
+          "relay_repairs": "Shown under Settings → Repairs of this instance, named after the remote. Off: they stay on the remote only."
         }
       },
       "domain_entity_filters": {
