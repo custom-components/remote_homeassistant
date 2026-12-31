@@ -188,7 +188,7 @@ class RemoteConnection:
         self._metadata_too_big = 0  # times in a row
         self._moved = set()  # names given to another entity since the registries were read
         self._names_known = False  # whether the remote told, since the link is up, which entity has each name
-        self._checks = 0  # actions that wait for the remote to tell whether their entities are the same
+        self._turns = {}  # actions not sent yet: a future, done once they are -> their entities
         self._member_of = {}  # member -> the groups that had it, remote IDs; may tell of a group that no longer does
         self._appeared = set()  # local IDs that groups can give to another entity
         self._groups = {}  # the remote's groups -> their members, as named there
@@ -789,22 +789,20 @@ class RemoteConnection:
 
     async def _still_there(self, sources):
         """Those that, for the remote, are still the entities known here: another one can have taken the name."""
-        known = {source: self.ids.source_id(source) for source in sources}
         names, per_call = sorted(sources), self._origins_per_call
-        self._checks += 1
-        try:
-            # Sent now, all of them: the answers, and so the actions, keep the order of the actions
-            answers = await asyncio.gather(*(
-                self.call("config/entity_registry/get_entries", IDENTIFY_TIMEOUT, entity_ids=names[start:start + per_call])
-                for start in range(0, len(names), per_call)))
-        except NoAnswer:
-            return {source for source in sources if not known[source]}
-        finally:
-            self._checks -= 1
-        if not all(answer.get("success", True) for answer in answers):
-            return sources  # it cannot tell
-        entries = {source: entry for answer in answers for source, entry in (answer.get("result") or {}).items()}
-        return {source for source in sources if known[source] in (None, (entries.get(source) or {}).get("id"))}
+        batches = [names[start:start + per_call] for start in range(0, len(names), per_call)]
+        known = {source: self.ids.source_id(source) for source in names}
+        answers = await asyncio.gather(*(
+            self.call("config/entity_registry/get_entries", IDENTIFY_TIMEOUT, entity_ids=batch) for batch in batches
+        ), return_exceptions=True)
+        same = set()
+        for batch, answer in zip(batches, answers, strict=True):
+            if isinstance(answer, BaseException) and not isinstance(answer, NoAnswer):
+                raise answer
+            told = {} if isinstance(answer, NoAnswer) else answer.get("result") or {}
+            refused = not isinstance(answer, NoAnswer) and not answer.get("success", True)  # it cannot tell
+            same.update(source for source in batch if refused or known[source] in (None, (told.get(source) or {}).get("id")))
+        return same
 
     async def _forward_call(self, event):
         """Send a local action to the remote instance.
@@ -846,9 +844,17 @@ class RemoteConnection:
 
         # Not the service data: it can hold alarm codes or messages.
         targets = describe_error(", ".join(sorted(entity_ids)), None)
+        earlier = [turn for turn, theirs in self._turns.items() if not theirs.isdisjoint(entity_ids)]
+        turn = self._hass.loop.create_future()
+        self._turns[turn] = entity_ids
+
+        def sent():
+            if self._turns.pop(turn, None) is not None:
+                turn.set_result(None)
+
         try:
-            if self._connection is not None and (self._checks or not self._names_known and any(
-                    (known := self.ids.source_id(source)) and self._source_ids.get(source) != known for source in entity_ids)):
+            if self._connection is not None and not self._names_known and any(
+                    (known := self.ids.source_id(source)) and self._source_ids.get(source) != known for source in entity_ids):
                 same = await self._still_there(entity_ids)
                 if others := entity_ids - same:
                     _LOGGER.warning("%s for %s was not sent to %s: it did not confirm that these are the same entities as "
@@ -856,8 +862,11 @@ class RemoteConnection:
                 if not same:
                     return
                 entity_ids, targets = same, describe_error(", ".join(sorted(same)), None)
+            if earlier:  # each of them waits 10 seconds at most
+                await asyncio.wait(earlier)
             event_data["service_data"]["entity_id"] = list(entity_ids)
             _LOGGER.debug("forward %s to %s", action, targets)
+            sent()  # call() sends before another task runs
             message = await self.call(event.event_type, **event_data)
         except NoAnswer:
             # Sent: the remote answers a call_service when the action ends, a long script answers late.
@@ -870,6 +879,8 @@ class RemoteConnection:
             self._unsent_logged = True
             log("%s for %s was not sent to %s: %s", action, targets, self.log_name, self._describe(err))
             return
+        finally:
+            sent()
         if not message.get("success", True):
             _LOGGER.warning(
                 "%s refused %s for %s: %s",
@@ -972,7 +983,7 @@ class RemoteConnection:
             if self._source_ids_asked and remote_entity_id not in self._source_ids:
                 self._unsure.add(remote_entity_id)  # the first one with an entry there: not held, asked all the same
                 self._ask_origins()
-            self._copy_precisions()  # known since before, when a threshold filter left its first values out
+            self._copy_precisions([remote_entity_id])  # known since before it had an entry
             entity_id = registered.entity_id
         # A camera entity writes its own name, after customize: writing the remote's here too would make
         # the two alternate at every state change.
@@ -1007,7 +1018,7 @@ class RemoteConnection:
             self._update_camera(remote_entity_id, attr["unique_id"], state, attr)
             return
         if entity_id not in self._entities:
-            self._rename_members(self._member_of.get(remote_entity_id, ()))
+            self._rename_members(self._member_of.get(remote_entity_id, ()), entity_id)
             self._appeared.add(entity_id)
         self._entities.add(entity_id)
         self._written.add(entity_id)
@@ -1022,11 +1033,12 @@ class RemoteConnection:
             here.append(member)
         return here
 
-    def _rename_members(self, groups):
+    def _rename_members(self, groups, missing=None):
         """These groups of the remote were relayed before a member had its ID, or before another entity took it."""
         for group in groups:
             here = self.ids.entity_id(group)
-            if group in self._groups and here in self._entities and (state := self._hass.states.get(here)) is not None:
+            if (group in self._groups and here in self._entities and (state := self._hass.states.get(here)) is not None
+                    and (missing is None or missing not in state.attributes.get(CONF_ENTITY_ID, ()))):
                 self._hass.states.async_set(
                     here, state.state, {**state.attributes, CONF_ENTITY_ID: self._members_here(self._groups[group])})
 
@@ -1293,6 +1305,7 @@ class RemoteConnection:
             if entity_id and (data.get("action") != "update" or len(names) > 1):  # another entity's from now on
                 for name in names:
                     self._source_ids.pop(name, None)
+                    self._came_back.pop(name, None)
                 if self._entity_filter.uses_registry:
                     self._moved |= names
             if self._entity_filter.uses_registry:
@@ -1494,9 +1507,9 @@ class RemoteConnection:
                 chosen = options.get("display_precision")
                 self._precisions[entity_id] = options.get(SUGGESTED_PRECISION) if chosen is None else chosen
 
-    def _copy_precisions(self):
+    def _copy_precisions(self, sources=None):
         """Show as many decimals as the remote (#231). What the user chooses here is another option, which wins."""
-        for entity_id in [*self._precisions]:
+        for entity_id in [*self._precisions] if sources is None else self._precisions.keys() & sources:
             if (entry := self.ids.entry(entity_id)) is None:
                 continue  # still held
             precision, options = self._precisions.pop(entity_id), dict(entry.options.get("sensor") or {})

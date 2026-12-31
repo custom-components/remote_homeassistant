@@ -2035,7 +2035,7 @@ def _call(hass, service, entity_id):
         "domain": "switch", "service": service, "service_data": {"entity_id": entity_id}})
 
 
-async def _back_with_one_missing(hass, remote, config_entry, monkeypatch, late):
+async def _back_with_one_missing(hass, remote, config_entry, monkeypatch, late, in_order=True):
     """All the names are asked for, one per message; those of `late` are not told yet."""
     monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", 1)
     _has(remote, switch__a="1", switch__b="2", switch__c="3")
@@ -2045,7 +2045,7 @@ async def _back_with_one_missing(hass, remote, config_entry, monkeypatch, late):
     await remote.drop()
     await wait_for(lambda: state_of(hass, "switch.a") == "unavailable")
     _has(remote, switch__a="1", switch__b="2")
-    go = _slow_registry(monkeypatch, remote, *late)
+    go = _slow_registry(monkeypatch, remote, *late, in_order=in_order)
     remote.available = True
     await wait_for(lambda: state_of(hass, "switch.a") == "on" and config_entry.runtime_data._list_received)
     return go
@@ -2300,3 +2300,75 @@ async def test_the_names_are_not_known_before_the_last_answer(hass, remote, conf
     assert not link._names_known
     go.set()
     await wait_for(lambda: link._names_known)
+
+
+async def test_a_late_answer_does_not_hold_what_another_one_confirmed(hass, remote, config_entry, monkeypatch):
+    monkeypatch.setattr(link_module, "IDENTIFY_TIMEOUT", 0.3)
+    go = await _back_with_one_missing(hass, remote, config_entry, monkeypatch, ["switch.b"], in_order=False)
+    _call(hass, "turn_off", ["switch.a", "switch.b"])
+    await wait_for(lambda: remote.service_calls)
+    assert remote.service_calls[0]["service_data"]["entity_id"] == ["switch.a"]
+    go.set()
+    await _settled(hass, config_entry)
+
+
+async def test_actions_ask_nothing_once_the_names_are_known(hass, remote, config_entry, monkeypatch):
+    go = await _back_with_one_missing(hass, remote, config_entry, monkeypatch, ["switch.b"])
+    link, asked = config_entry.runtime_data, []
+    await wait_for(lambda: not link._unsure)
+    call = link.call
+    monkeypatch.setattr(link, "call", lambda command, *args, **data: asked.append(command) or call(command, *args, **data))
+    _call(hass, "turn_on", ["switch.a", "switch.b"])
+    await wait_for(lambda: asked.count("config/entity_registry/get_entries") == 2)
+    link._names_known = True
+    for _ in range(5):
+        _call(hass, "turn_off", "switch.a")
+    await asyncio.sleep(0.1)
+    assert (asked.count("config/entity_registry/get_entries"), remote.service_calls) == (2, []), asked
+    go.set()
+    await wait_for(lambda: len(remote.service_calls) == 6)
+    assert [call["service"] for call in remote.service_calls] == ["turn_on"] + ["turn_off"] * 5
+    assert link._turns == {}
+
+
+async def test_a_native_entity_that_takes_the_name_of_a_copy(hass, remote, config_entry):
+    """The remote said that this name is one of ours, before another entity had it."""
+    _has(remote, switch__pump="1", switch__lamp="2")
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    await _settled(hass, config_entry)
+    link = config_entry.runtime_data
+    link._came_back["switch.new"] = True
+    remote.registry_ids["switch.new"] = "3"
+    await remote.push_event({"action": "create", "entity_id": "switch.new"}, "entity_registry_updated")
+    await remote.set_state("switch.new", "on")
+    await wait_for(lambda: state_of(hass, "switch.garage_new") == "on")
+
+
+async def test_a_large_group_whose_members_come_late(hass, remote, config_entry, monkeypatch):
+    """Neither the group nor the decimals of the others are looked at for each of them."""
+    await _hidden_left_out(hass, remote, config_entry, switch__pump="1", switch__lamp="2")
+    link, asked, checked = config_entry.runtime_data, [], []
+    remote.available = False
+    await remote.drop()
+    await wait_for(lambda: state_of(hass, "switch.pump") == "unavailable")
+    members = {f"sensor__s{i}": f"s{i}" for i in range(100)}
+    _has(remote, switch__pump="1", switch__lamp="2", group__all=None, **members)
+    remote.states["group.all"]["attributes"]["entity_id"] = [name.replace("__", ".") for name in members]
+    find, entry, answer, pushed = link.ids.entity_id, link.ids.entry, remote._handle, []
+    monkeypatch.setattr(link.ids, "entity_id", lambda source: asked.append(source) or find(source))
+    monkeypatch.setattr(link.ids, "entry", lambda source: checked.append(source) or entry(source))
+
+    async def handle(ws, msg):
+        if msg["type"] == "subscribe_entities" and not pushed:
+            pushed.append(True)
+            remote.registry_entities = [{"ei": source} for source in remote.states]
+            await remote.push_event({"action": "create", "entity_id": "sensor.s99"}, "entity_registry_updated")
+        await answer(ws, msg)
+
+    monkeypatch.setattr(remote, "_handle", handle)
+    remote.available = True
+    await wait_for(lambda: state_of(hass, "sensor.s99") == "on" and not link._placement_stale)
+    await _settled(hass, config_entry)
+    assert len(asked) < 2500
+    assert len(checked) < 5000
+    assert len(hass.states.get("group.all").attributes["entity_id"]) == 100
