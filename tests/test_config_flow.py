@@ -528,6 +528,26 @@ def test_yaml_filters_become_options(yaml, options):
     assert (data, result) == ({"host": "garage.lan"}, options)
 
 
+@pytest.mark.parametrize("how", ["start", "reload"])
+async def test_yaml_does_not_replace_a_remote_added_from_the_ui(hass, remote, config_entry, monkeypatch, caplog, how):
+    """Its prefix and its filters would go, and its entity IDs with them."""
+    instance = {"host": "127.0.0.1", "port": remote.server.port, "access_token": TOKEN, "entity_prefix": "shed_"}
+    config = integration.CONFIG_SCHEMA({DOMAIN: {"instances": [instance]}})
+    config_entry.add_to_hass(hass)
+    data, options = config_entry.data, config_entry.options
+
+    async def _read_yaml(hass, domain):
+        return config
+
+    monkeypatch.setattr(integration, "async_integration_yaml_config", _read_yaml)
+    assert await async_setup_component(hass, DOMAIN, config if how == "start" else {})
+    if how == "reload":
+        await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    await wait_for(lambda: "YAML remote instance #1 is ignored" in caplog.text)
+    assert (config_entry.data, config_entry.options) == (data, options)
+    assert hass.config_entries.async_entries(DOMAIN) == [config_entry]
+
+
 async def test_yaml_reload_ignores_a_remote_without_entry(hass, remote):
     conf = {**_details(remote), "secure": False, "verify_ssl": True}
     await integration._async_update_config_entry_if_from_yaml(hass, {}, conf, 1)  # nothing to update, no error

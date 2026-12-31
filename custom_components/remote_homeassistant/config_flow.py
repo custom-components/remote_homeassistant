@@ -31,7 +31,7 @@ from homeassistant.helpers.selector import (NumberSelector, NumberSelectorConfig
                                             SelectSelectorMode)
 from homeassistant.util import slugify
 
-from . import async_yaml_to_config_entry, describe_error
+from . import async_yaml_to_config_entry, describe_error, yaml_applies
 from .const import (
     CONF_CAMERA_INTERVAL,
     CONF_ENTITY_PREFIX,  # pylint:disable=unused-import
@@ -460,7 +460,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # before setting up an entry
         conf[CONF_OPTIONS] = options
 
-        await self.async_set_unique_id(info["uuid"], raise_on_progress=False)  # the YAML wins over a discovery
+        entry = await self.async_set_unique_id(info["uuid"], raise_on_progress=False)  # the YAML wins over a discovery
+        if entry and not yaml_applies(entry, self.context.get("yaml_position")):
+            return self.async_abort(reason="already_configured")
         self._abort_if_unique_id_configured(updates=conf)
 
         return self.async_create_entry(title=f"{info['title']} (YAML)", data=conf)

@@ -8,7 +8,7 @@ import asyncio
 from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntryState
 from homeassistant.core import CoreState, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -992,6 +992,7 @@ async def test_a_power_cut_after_a_prefix_that_some_names_had(hass, remote, conf
 async def test_a_new_prefix_in_yaml_keeps_the_noted_one(hass, remote, config_entry):
     """The data of the entry is replaced by the one of the YAML section."""
     from custom_components.remote_homeassistant import _async_update_config_entry_if_from_yaml
+    object.__setattr__(config_entry, "source", SOURCE_IMPORT)
     _as_4_8(hass, "garage_", "switch.pump")
     _has(remote, switch__pump="r1")
     await _start(hass, config_entry, remote, "switch.garage_pump")

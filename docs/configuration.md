@@ -101,7 +101,7 @@ Revoking the token, or deleting the user, cuts the link at once.
 
 ## YAML
 
-Remotes can also be set up in `configuration.yaml` of the main instance. They show in Settings → Devices & services like the others, but are changed in the file; `remote_homeassistant.reload` applies the changes without a restart.
+Remotes can also be set up in `configuration.yaml` of the main instance. They show in Settings → Devices & services like the others, but are changed in the file; `remote_homeassistant.reload` applies the changes without a restart. A remote added from the UI is not changed by the YAML (from 4.9): the log says so when it is in both.
 
 Simple example:
 
