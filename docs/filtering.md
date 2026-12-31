@@ -69,7 +69,7 @@ The diagnostics say which with `filtered_by_remote`, and count what the remote s
 <details>
 <summary>How the filter is sent to the remote</summary>
 
-Home Assistant's own filter knows domains, entity IDs and patterns, not labels, areas, integrations nor hidden entities. So the main instance reads the remote's entity and device registries, and sends them as the list of entities they match. When something changes in these registries, the registries are read again 2 seconds after the last change and the subscription is renewed. An entity that appears on the remote in the meantime waits for that read before it is relayed, so one that Never matches never shows on the main instance.
+Home Assistant's own filter knows domains, entity IDs and patterns, not labels, areas, integrations nor hidden entities. So the main instance reads the remote's entity and device registries, and sends them as the list of entities they match. When something changes in these registries, the registries are read again 2 seconds later, once for all the changes made in between, and the subscription is renewed if they matter to the filter. An entity that appears on the remote in the meantime waits for that read before it is relayed, so one that Never matches never shows on the main instance.
 
 When both Only and Never are set, only Only goes to the remote; Never is then applied on the main instance. The remote never sends less than what is relayed.
 
@@ -115,11 +115,13 @@ On a link paid by volume, three things decide what the link costs:
 
 | What | Costs | What you can do |
 |---|---|---|
-| States | Each change of each relayed entity | Relay less with [Only and Never](#only-and-never). With a remote on Home Assistant 2024.9 or later, what is not relayed never leaves the remote |
+| States | Each change of each relayed entity | Relay less with [Only and Never](#only-and-never). With a remote on Home Assistant 2024.9 or later, what is not relayed never leaves the remote, except when both Only and Never are set: what Only takes in and Never leaves out still crosses the link |
 | Camera images | One image per request, often 20 to 300 kB | "Seconds between camera images" in the options (step 1), or Never → domain `camera` |
 | Subscribed events | Each event of the listed types | List only the events you use |
 
 **Measure it.** Each remote has a **Data received** sensor, on the remote's device next to the connection sensor: what the link brought in since it started, the remote's messages and the camera images. It goes back to 0 when Home Assistant restarts or the remote is reloaded; its statistics (the history graph, a utility meter) give the data per day or per month. The diagnostics split it under `bytes_received`: `messages` and `camera_images`. It counts what Home Assistant received: the network adds a few percent (TLS, TCP), and your operator counts those too.
+
+The forms cost something too: adding a remote, or opening its options, asks for the whole list of states once. The sensor counts it for the options, not when adding a remote.
 
 **Camera images.** Set "Seconds between camera images", for example to 30: each camera then asks the remote for one image every 30 seconds at most, and in between every card and live view shows the last image again. Left empty, a live view takes one image per second and a picture card one every 10 seconds. In YAML: `camera_interval: 30`.
 

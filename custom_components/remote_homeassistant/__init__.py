@@ -17,6 +17,7 @@ from homeassistant.const import (CONF_ABOVE, CONF_ACCESS_TOKEN, CONF_BELOW,
                                  CONF_PORT, CONF_UNIT_OF_MEASUREMENT,
                                  CONF_VERIFY_SSL, SERVICE_RELOAD)
 from homeassistant.core import HomeAssistant, callback, valid_domain
+from homeassistant.helpers.instance_id import async_get as async_get_instance_id
 from homeassistant.helpers.reload import async_integration_yaml_config
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
@@ -31,7 +32,7 @@ from .entity_filter import is_pattern
 from .connection import (  # noqa: F401  re-exported: sensor, diagnostics, config flow, tests
     DATA_CUSTOMIZE, STATE_AUTH_INVALID, STATE_AUTH_REQUIRED, STATE_CONNECTED, STATE_CONNECTING,
     STATE_DISCONNECTED, STATE_INIT, STATE_RECONNECTING, RemoteConnection, describe_error)
-from .registry_ids import NOTED_PREFIX, delete_issues, forget, note_sources
+from .registry_ids import NOTED_PREFIX, delete_issues, forget, ids_in_use, note_sources
 from .rest_api import async_get_discovery_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -228,6 +229,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         hass.async_create_task(setup_remote_instance(hass))
         return True
     else:
+        await async_get_instance_id(hass)  # here: a link cut during its first read would block 2024.12 for good
         remote = RemoteConnection(hass, entry)
         entry.runtime_data = remote
         entry.async_on_unload(entry.add_update_listener(_update_listener))
@@ -240,7 +242,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
         # Awaited here: since 2026.12, Home Assistant raises when a forward started
         # during setup ends after it, and the link would then never connect.
-        await hass.config_entries.async_forward_entry_setups(entry, ["sensor", "binary_sensor"])
+        with ids_in_use(hass, entry):
+            await hass.config_entries.async_forward_entry_setups(entry, ["sensor", "binary_sensor"])
         reason = ""
         try:
             await hass.config_entries.async_forward_entry_setups(entry, ["camera"])

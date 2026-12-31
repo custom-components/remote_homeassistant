@@ -3,10 +3,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import DOMAIN
-from .registry_ids import SOURCE
+from .registry_ids import COPIED as BACKUP, SOURCE
 
 OPTION = "registry_metadata_entities"
-BACKUP = "registry_metadata"
 
 
 class RegistryMetadata:

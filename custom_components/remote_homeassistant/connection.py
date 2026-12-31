@@ -185,6 +185,8 @@ class RemoteConnection:
         self._source_ids_asked = False  # once per connection, for the entries that do not know theirs
         self._metadata_asked = set()  # ids of the commands without an answer yet, even once it is too late for it
         self._metadata_too_big = 0  # times in a row
+        self._origins_asked = False  # waiting for entries of the remote's registry
+        self._origins_share = 1  # divides how many are asked for at a time
         self._moved = set()  # names given to another entity since the registries were read
         self._member_of = {}  # member -> the groups that had it, remote IDs; may tell of a group that no longer does
         self._appeared = set()  # local IDs that groups can give to another entity
@@ -359,7 +361,7 @@ class RemoteConnection:
 
     def refused(self, message):
         """The error for an action the remote refused, with its reason."""
-        reason = (message.get("error") or {}).get("message") or "refused by the remote"
+        reason = self._reason(message)
         return HomeAssistantError(reason, **self._translated("action_refused", error=str(reason)))
 
     def _translated(self, key, **placeholders):
@@ -675,6 +677,8 @@ class RemoteConnection:
                     self._note("heartbeat_timeout")
                 if getattr(data.data, "code", None) == aiohttp.WSCloseCode.MESSAGE_TOO_BIG:
                     _LOGGER.error(f"please consider increasing message size with `{CONF_MAX_MSG_SIZE}`")
+                    if self._origins_asked:
+                        self._origins_share *= 8  # or another message was: fewer at a time costs little
                     if self._metadata_asked:
                         self._metadata_too_big += 1  # or another message was
                         if self._metadata_too_big == 2:  # the next connections would close on the same answer
@@ -770,8 +774,13 @@ class RemoteConnection:
             self._subscriptions.pop(_id, None)
         return _id, message
 
+    @staticmethod
+    def _reason(message):
+        error = message.get("error") or {}
+        return error.get("message") or error.get("code") or "no reason given"  # some errors have no text
+
     def _error_of(self, message):
-        return self._describe((message.get("error") or {}).get("message", ""))
+        return self._describe(self._reason(message))
 
     async def subscribe(self, handler, event_type):
         """Have handler called with each event of this type fired on the remote."""
@@ -794,6 +803,24 @@ class RemoteConnection:
         # A reload or an options save is not a drop, nor a new failure of the same outage: automations watch this state.
         if not self._is_stopping and not self._failing:
             self.set_connection_state(STATE_DISCONNECTED)
+
+    def _not_split_here(self, sources, service):
+        """What is left to forward of homeassistant.toggle: Home Assistant calls light.toggle for the lights, groups included.
+
+        That one is forwarded too: both would cancel out.
+        """
+        left, seen, sources = set(), set(), list(sources)
+        while sources:
+            source = sources.pop()
+            if source in seen:
+                continue
+            seen.add(source)
+            if source in self._groups:
+                sources += [member for member in self._groups[source] if isinstance(member, str)]
+            elif self.ids.last_id(source) not in self._entities or not self._hass.services.has_service(
+                    source.partition(".")[0], service):
+                left.add(source)
+        return left
 
     async def _forward_call(self, event):
         """Send a local action to the remote instance.
@@ -821,6 +848,8 @@ class RemoteConnection:
         entity_ids = {
             source for entity_id in self._entities.intersection(entity_ids) if (source := self.ids.source_at(entity_id))
         }
+        if event_data["domain"] == "homeassistant" and event_data["service"] in ("turn_on", "turn_off", "toggle"):
+            entity_ids = self._not_split_here(entity_ids, event_data["service"])
         if not entity_ids:
             return
 
@@ -1301,8 +1330,8 @@ class RemoteConnection:
         except _LINK_ERRORS:
             return  # read again on a registry change or the next connection
         while self._metadata_changes and self._metadata_too_big < 2:
-            self._metadata_changes = False
             await asyncio.sleep(REGISTRY_DELAY)
+            self._metadata_changes = False  # those of the wait are in what is read now
             try:
                 # Limit optional work independently of the large state-list timeout.
                 results = await asyncio.gather(
@@ -1405,7 +1434,7 @@ class RemoteConnection:
         """
         await asyncio.sleep(0)  # the first states come as one list: ask once for all of them
         while self._unsure:
-            asked = sorted(self._unsure, key=lambda entity_id: (entity_id not in self._held, entity_id))[:self._origins_per_call]
+            asked = sorted(self._unsure, key=lambda entity_id: (entity_id not in self._held, entity_id))[:self._origins_per_call or None]
             self._unsure.difference_update(asked)
             try:
                 # Applied in the order of the messages: the entity can be replaced right after
@@ -1423,16 +1452,22 @@ class RemoteConnection:
 
     @property
     def _origins_per_call(self):
-        """An answer over the size limit closes the link, and the next one would ask the same."""
-        return min(ORIGINS_PER_CALL, max(1, (self._max_msg_size or DEFAULT_MAX_MSG_SIZE) // 4096))
+        """An answer over the size limit closes the link. 0: even one entry was too large, ask no more."""
+        most = min(ORIGINS_PER_CALL, max(1, (self._max_msg_size or DEFAULT_MAX_MSG_SIZE) // 4096))
+        return max(1, most // self._origins_share) if self._origins_share < most * 8 else 0
 
     async def _get_entries(self, entity_ids, on_answer):
         """The remote's registry entries of these entities. False when it does not answer."""
+        if not self._origins_per_call:
+            return False
+        self._origins_asked = True
         try:
             message = await self.call("config/entity_registry/get_entries", timeout=LIST_TIMEOUT,
                                       entity_ids=entity_ids, on_answer=on_answer)
         except NoAnswer:
             return False
+        finally:
+            self._origins_asked = False
         return message.get("success", True)
 
     def _got_origins(self, asked, entries):
@@ -1498,7 +1533,7 @@ class RemoteConnection:
             self._note_precisions(entries)
 
         done, seen = 0, set(others)
-        while asked := others[done:done + self._origins_per_call]:
+        while asked := others[done:done + (self._origins_per_call or len(others))]:
             done += len(asked)
             if not await self._get_entries(asked, lambda entries, asked=asked: got(entries, asked)):
                 for entity_id in asked:  # at least, it is not the one it was

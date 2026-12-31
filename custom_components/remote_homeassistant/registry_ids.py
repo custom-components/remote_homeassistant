@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import logging
 import re
+from contextlib import contextmanager
 
 from homeassistant.components.homeassistant import exposed_entities
 from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import slugify
 
 from .const import CONF_ENTITY_PREFIX, DOMAIN
 
@@ -26,6 +29,7 @@ GONE = "gone"  # not in the last list of the remote; without a source: left by a
 WAS = "was"  # the entity ID in use before 4.9, taken by another remote's entity
 CHOSEN = "chosen"  # the name the user gave before 4.9, which never got the state
 OWN_OPTIONS = (SOURCE, SOURCE_ID, GIVEN, GONE, WAS, CHOSEN)
+COPIED = "registry_metadata"  # what registry_metadata.py copied: restored without its device when it was deleted here
 NOTED_PREFIX = "noted_prefix"  # in the data of the config entry
 NO_ANSWER = ""  # instead of a source_id: the remote did not tell
 ISSUES = {"ids_changed": WAS, "renames_reset": CHOSEN}
@@ -86,6 +90,28 @@ def forget(hass, config_entry):
             registry.async_remove(entry.entity_id)
 
 
+@contextmanager
+def ids_in_use(hass, config_entry):
+    """While the Connectivity sensor gets its ID, once: not one where a renamed entity from before 4.9 has its state."""
+    registry, held = er.async_get(hass), []
+    if registry.async_get_entity_id("binary_sensor", DOMAIN, f"{config_entry.unique_id}_connectivity") is None:
+        device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"remote_{config_entry.unique_id}")})
+        name = device and (device.name_by_user or device.name) or config_entry.title
+        for entry in registry.entities.values():
+            if _is_relayed(entry) and not {GIVEN, GONE} & _options(entry).keys():
+                entity_id = RelayedIds._first_id(entry)
+                if (entity_id.startswith(f"binary_sensor.{slugify(name)}_") and registry.async_get(entity_id) is None
+                        and hass.states.async_available(entity_id)):
+                    hass.states.async_reserve(entity_id)
+                    held.append(entity_id)
+    try:
+        yield
+    finally:
+        for entity_id in held:
+            if hass.states.get(entity_id) is None:  # else another remote came up in the meantime
+                hass.states.async_remove(entity_id)
+
+
 def delete_issues(hass, config_entry):
     for issue in ISSUES:
         ir.async_delete_issue(hass, DOMAIN, f"{config_entry.entry_id}_{issue}")
@@ -110,6 +136,7 @@ class RelayedIds:
         self._listed = set()
         self._knows_source_ids = any(_options(entry).get(SOURCE_ID) for entry in _entries_of(self._registry, config_entry))
         self._to_report = set()
+        self._to_show = set(ISSUES.values())  # not saved by Home Assistant: it would add them to the diagnostics
 
     # What the link asks
 
@@ -250,7 +277,8 @@ class RelayedIds:
         fields = {SOURCE: source, **({GIVEN: entry.entity_id} if is_new else {})}
         if (source_id := source_ids.get(source, NO_ANSWER)) != NO_ANSWER:
             fields[SOURCE_ID] = source_id
-        _save(self._registry, entry, drop=(GONE,), **fields)
+            self._knows_source_ids |= source_id is not None
+        _save(self._registry, entry, drop=(GONE, COPIED), **fields)
         if is_new and entry.entity_id != wanted:
             _LOGGER.warning("%s: %s shown as %s, because %s belongs to another entity", self._remote.log_name,
                             domain, self._remote._describe(entry.entity_id), self._remote._describe(wanted))
@@ -312,6 +340,7 @@ class RelayedIds:
         fields, changes = {SOURCE: source}, {}
         if (source_id := source_ids.get(source, NO_ANSWER)) != NO_ANSWER:
             fields[SOURCE_ID] = source_id
+            self._knows_source_ids |= source_id is not None
         if entry.domain == "camera" and GIVEN not in _options(entry):
             if entry.config_entry_id is not None:  # since 4.7 a camera has the ID of its entry, a chosen one included
                 first = self._first_id(entry)
@@ -436,11 +465,12 @@ class RelayedIds:
         now = now or self._hass.state is CoreState.running
         force = False
         while sources:  # one can wait for the ID or unique ID another one leaves
-            waiting = [source for source in sources if not self._follow_one(source, now, set(sources), force)]
+            moving = {self._entries[source] for source in sources}
+            waiting = [source for source in sources if not self._follow_one(source, now, moving, force)]
             force = len(waiting) == len(sources)  # they exchange theirs
             sources = waiting
 
-    def _follow_one(self, source, now, moving, force):
+    def _follow_one(self, source, now, moving_ids, force):
         entry, unique_id = self.entry(source), self._unique_id(source)
         target, used = self.automatic_id(source).lower(), self._first_id(entry)
         if GIVEN not in _options(entry):
@@ -463,7 +493,6 @@ class RelayedIds:
                 self._registry.async_get(target) if renames else None,
             ) if holder is not None and holder.id != entry.id
         ]
-        moving_ids = {self._entries[other] for other in moving}
         if not force and any(holder.id in moving_ids for holder in holders):
             return False
         old, previous = entry.unique_id, holders[0] if holders and holders[0].unique_id == unique_id else None
@@ -602,7 +631,8 @@ class RelayedIds:
     def report(self):
         """Tell the user, once per change, which IDs changed at the update and which renames were left out."""
         for issue, option in ISSUES.items():
-            if option not in self._to_report:
+            is_new = option in self._to_report
+            if not is_new and option not in self._to_show:
                 continue
             lines = sorted(
                 f"- `{options[WAS]}` → `{entry.entity_id}`" if option == WAS
@@ -610,16 +640,19 @@ class RelayedIds:
                 for entry in _entries_of(self._registry, self._entry)
                 if option in (options := _options(entry)) and (option == WAS or options.get(GIVEN) == entry.entity_id)
             )
-            _LOGGER.warning("%s: %s:\n%s", self._remote.log_name,
-                            "entity IDs changed, another remote uses the same" if option == WAS
-                            else "renamed before 4.9 without effect, the ID in use is kept (the name chosen)",
-                            self._remote._describe("\n".join(lines)))
+            if not lines:
+                continue
+            if is_new:
+                _LOGGER.warning("%s: %s:\n%s", self._remote.log_name,
+                                "entity IDs changed, another remote uses the same" if option == WAS
+                                else "renamed before 4.9 without effect, the ID in use is kept (the name chosen)",
+                                self._remote._describe("\n".join(lines)))
+                ir.async_delete_issue(self._hass, DOMAIN, f"{self._entry.entry_id}_{issue}")  # an ignored one would stay so
             if len(lines) > MAX_LINES:
                 lines[MAX_LINES:] = [f"- … (+{len(lines) - MAX_LINES})"]
-            ir.async_delete_issue(self._hass, DOMAIN, f"{self._entry.entry_id}_{issue}")  # an ignored one would stay so
             ir.async_create_issue(
-                self._hass, DOMAIN, f"{self._entry.entry_id}_{issue}", is_fixable=False, is_persistent=True,
+                self._hass, DOMAIN, f"{self._entry.entry_id}_{issue}", is_fixable=False,
                 severity=ir.IssueSeverity.WARNING, translation_key=issue,
                 translation_placeholders={"remote": self._entry.title, "entities": "\n".join(lines)},
             )
-        self._to_report = set()
+        self._to_report, self._to_show = set(), set()

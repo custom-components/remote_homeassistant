@@ -70,7 +70,8 @@ Settings → Devices & services → Remote Home-Assistant → **Configure**. Fou
 | 1 | Load component | Integrations to load here so that the actions of relayed entities exist (see [Missing components](#missing-components)) |
 | 1 | Service prefix, Remote Services | [Proxy actions](#proxy-actions) |
 | 1 | Seconds between camera images | Each camera asks the remote for one image at most this often; meanwhile the last image is shown again. Empty: one per second in a live view. See [Data usage](filtering.md#data-usage-on-a-metered-link) |
-| 1 | Show the remote's repairs | On by default: they show under Settings → Repairs, named after the remote. Off: they stay on the remote only (from 4.8.2). Not available in YAML |
+| 1 | Copy device grouping and categories for these remote entities | None by default. See [Copy device grouping and categories](#copy-device-grouping-and-categories) (from 4.9) |
+| 1 | Show the remote's repairs | On by default: they show under Settings → System → Repairs, named after the remote. Off: they stay on the remote only (from 4.8.2). Not available in YAML |
 | 2 | Only / Never | What is relayed, by domain, integration, label, area, entity or pattern, hidden entities or not. Only empty: everything. Never wins over Only. See [Choosing what is relayed](filtering.md#only-and-never) |
 | 3 | Filters | Ignore numeric states above or below a value, for entities matching a pattern (`sensor.*_power`) and a unit. See [filters](filtering.md#ignore-outliers-filters-above--below) |
 | 4 | Subscribed events | Event types of the remote fired here as well. See [subscribed events](filtering.md#subscribed-events) |
@@ -132,8 +133,7 @@ remote_homeassistant:
       - switch
       - group
       entities:
-      - zwave.controller
-      - zwave.desk_light
+      - vacuum.robot
       - sensor.*_battery
     exclude:
       domains:
@@ -152,10 +152,9 @@ remote_homeassistant:
       unit_of_measurement: W
       below: 500
     subscribe_events:
-    - zwave.network_ready
-    - zwave.node_event
+    - zwave_js_notification
     load_components:
-    - zwave
+    - vacuum
     service_prefix: instance02_
     services:
     - hdmi_cec.volume
@@ -181,20 +180,22 @@ remote_homeassistant:
 | `load_components` | list | | Integrations to load on the main instance, see [Missing components](#missing-components) |
 | `service_prefix` | string | `remote_` | Prefix of the proxy actions. Must be unique for all remotes |
 | `services` | list | | Actions of the remote to mirror as [proxy actions](#proxy-actions) |
+| `registry_metadata_entities` | list | | Entity IDs on the remote whose device and category are copied, see [Copy device grouping and categories](#copy-device-grouping-and-categories) |
 | `camera_interval` | number, 0 to 3600 | | Seconds between two images of a camera asked of the remote, see [Data usage](filtering.md#data-usage-on-a-metered-link) |
 
 </details>
 
 ## Missing components
 
-An action on a relayed entity must exist on the main instance (see [the path of an action](how-it-works.md#the-path-of-an-action)). If the remote has a domain the main instance does not load (`zwave`, say), list it under "Load component" in the options, or `load_components` in YAML. Otherwise the call fails with `Call service failed` or "Action not found".
+An action on a relayed entity must exist on the main instance (see [the path of an action](how-it-works.md#the-path-of-an-action)). If the remote has a domain the main instance does not load (`vacuum`, say), list it under "Load component" in the options, or `load_components` in YAML. Otherwise the call fails with `Call service failed` or "Action not found".
 
 ```yaml
 remote_homeassistant:
   instances:
   - host: 10.0.0.2
+    access_token: !secret remote_token
     load_components:
-    - zwave
+    - vacuum
 ```
 
 ## Proxy actions
@@ -218,6 +219,7 @@ The proxy action is named `<domain>.<service prefix><action>`: with the prefix `
 remote_homeassistant:
   instances:
   - host: 10.0.0.2
+    access_token: !secret remote_token
     service_prefix: remote_
     services:
     - hdmi_cec.volume
@@ -273,8 +275,8 @@ Home Assistant refuses while the remote still has the device and entities here u
 On the main instance:
 
 1. Settings → Devices & services → Remote Home-Assistant, then ⋮ next to the remote → Delete. The relayed states go away at once and, from 4.9, the entities with them.
-2. Remove the `remote_homeassistant:` section from `configuration.yaml` if you used YAML, otherwise the remote is added again at the next restart.
-3. Relayed entities still listed under Settings → Entities, left by a version before 4.9 (shown as no longer provided by the integration) can be selected and deleted there.
-4. Remove the integration in HACS, or delete the `custom_components/remote_homeassistant` folder, and restart Home Assistant.
+2. If this remote is in `configuration.yaml`, remove its item under `instances:` there (the whole `remote_homeassistant:` section when it is the last one), otherwise it is added again at the next restart.
+3. Relayed entities still listed under Settings → Devices & services → Entities, left by a version before 4.9 (shown as no longer provided by the integration) can be selected and deleted there.
+4. To remove the integration itself, once no remote is left: remove it in HACS, or delete the `custom_components/remote_homeassistant` folder, and restart Home Assistant.
 
 On the remote instance: delete the "Remote instance" entry and the `remote_homeassistant:` line of `configuration.yaml`, then step 4. You can also revoke the long-lived access token of the link (user profile → Security).

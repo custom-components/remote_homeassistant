@@ -11,31 +11,31 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 - **Renaming a relayed entity works.** Its state, its history and the actions follow the new ID (#363).
 - **A new entity prefix keeps the settings.** The entities take the new prefix with their name, icon, area, labels and history, instead of being created again next to `unavailable` leftovers. An entity you renamed here keeps its ID.
 - **Numbers show as many decimals as on the remote**, instead of all of them (#231). It follows a change made there while the link is up; decimals chosen here, in the settings of the entity, win.
-- **An entity renamed on the remote is still the same one here**, with its settings and its history. Its ID follows, unless you renamed it here. It must have a unique ID on the remote.
+- **An entity renamed on the remote is still the same one here**, with its settings and its history. Its ID follows, unless you renamed it here. It must have a unique ID on the remote, and 4.9 must have connected once before the rename.
 - **Prefix and filters when adding a remote.** They are asked before anything is created, so no entity is left under an ID or in a history you did not want (#305).
 - **Choose what is relayed by integration** (`mqtt`, `zha`…), under Only or Never: no more long lists of entities (#347). **Hidden entities** of the remote can be left out too, with one switch under Never (#219). Both follow what changes on the remote, without a reload. In YAML: `integrations` under `include` and `exclude`, `hidden: true` under `exclude`. Nothing changes until you use them.
 - **Entities are listed under their remote** in Settings → Devices & services (#290).
 - **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had. It takes entity IDs only, not patterns such as `sensor.*_battery`. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
 - **A Connectivity sensor per remote**, on while the link is up and off otherwise, for automations and alerts (#221). The connection sensor, which tells why, stays as it is.
-
 - **Errors in your language.** When a camera control or a proxy action fails because the remote is not connected, does not answer or refuses it, the message is in the language of the interface and names the remote.
 - **A copied device the remote no longer has can be deleted** from its page (⋮ → Delete), with its entities.
 - The connection sensor has an icon for each state, and the documentation has [examples](https://github.com/custom-components/remote_homeassistant/blob/master/docs/examples.md) and the [known limitations](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md#known-limitations).
 
 ### Fixes
 
+- **`homeassistant.toggle` on a relayed entity works.** The remote received it twice, and the second one undid the first. `homeassistant.turn_on` and `turn_off` are sent once too.
 - **No more `_2` lines that stay `unavailable`** next to an entity that works: the entity and its line in the entity registry are one again (#363).
-- **Removing a remote removes its entities** from the entity registry (#302). Lines left by remotes removed before stay: remove them in Settings → Entities.
+- **Removing a remote removes its entities** from the entity registry (#302). Lines left by remotes removed before stay: remove them in Settings → Devices & services → Entities.
 - With only labels or areas under Only, and no entity in them yet, the remote sent every state, for nothing. It sends none now.
 - Updating from 4.6 with capitals in the entity prefix moved the cameras you had renamed to another ID.
-- **Two instances that relay each other no longer multiply their entities.** Each one leaves out its own entities when they come back from the other, cameras included, instead of copying them again and again with one more prefix (#294). An instance relayed through another one still works. The main instance alone needs this version, whatever 4.x the other one runs. Copies made before stay in the entity registry, `unavailable`: remove them in Settings → Entities.
+- **Two instances that relay each other no longer multiply their entities.** Each one leaves out its own entities when they come back from the other, cameras included, instead of copying them again and again with one more prefix (#294). An instance relayed through another one still works. The main instance alone needs this version, whatever 4.x the other one runs. Copies made before stay in the entity registry, `unavailable`: remove them in Settings → Devices & services → Entities.
 
 ### Check before updating
 
 - **Two remotes with the same entity ID** wrote to it in turn. The one that has it in the entity registry keeps it, the entity of the other gets a new ID such as `sensor.temperature_2`. A repair lists the old and new IDs: update the automations and dashboards that use them. An entity prefix per remote avoids this.
 - **Entities you renamed before 4.9** keep the ID their state has always had, not the name you chose, which had no effect. A repair lists them: you can rename them again.
 - **To change the address or the token of a remote, use ⋮ → Reconfigure, never remove it and add it again.** Removing a remote now also removes the names, areas and labels of its entities.
-- **Going back to 4.8** needs no backup: IDs and settings stay. An entity you renamed in 4.9 is back under its ID without the new name, until you update again.
+- **Going back to 4.8** keeps the IDs and the settings, with three exceptions. An entity you renamed in 4.9 is back under its ID without the new name, until you update again. Two remotes that used the same ID write to it in turn again. Filters by integration and hidden entities are ignored: replace them first, and remove these keys from the YAML, which 4.8 refuses. Make a backup before updating, as for any update.
 
 More in [the entity IDs](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md#the-id-of-a-relayed-entity).
 

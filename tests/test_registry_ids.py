@@ -142,7 +142,11 @@ async def test_a_rename_that_had_no_effect_is_told(hass, remote, config_entry, c
     assert hass.states.get("switch.pool_pump") is None
     issue = _issue(hass, config_entry, "renames_reset")
     assert issue.translation_placeholders == {"remote": "Garage", "entities": "- `switch.garage_pump` (`switch.pool_pump`)"}
-    assert issue.is_persistent and "`switch.pool_pump`" in caplog.text
+    assert "`switch.pool_pump`" in caplog.text
+    assert "pump" not in str(issue.to_json())  # Home Assistant adds it to the diagnostics people post
+    ir.async_delete_issue(hass, DOMAIN, issue.issue_id)  # as a restart does
+    await _start(hass, config_entry, remote, "switch.garage_pump")
+    assert _issue(hass, config_entry, "renames_reset").translation_placeholders == issue.translation_placeholders
 
     # Ignored: not told again at the next start, but another one is
     ir.async_ignore_issue(hass, DOMAIN, issue.issue_id, True)
@@ -154,6 +158,35 @@ async def test_a_rename_that_had_no_effect_is_told(hass, remote, config_entry, c
     _has(remote, switch__pump="r1", switch__lamp="r2")
     await _start(hass, config_entry, remote, "switch.garage_pump", "switch.garage_lamp")
     assert _issue(hass, config_entry, "renames_reset").dismissed_version is None
+
+
+async def test_the_connectivity_sensor_leaves_the_id_in_use(hass, remote, config_entry):
+    """An entity renamed in 4.8 has its state under the ID the new sensor would take."""
+    await async_setup_component(hass, "homeassistant", {})
+    _as_4_8(hass, "garage_", "binary_sensor.connectivity")
+    er.async_get(hass).async_update_entity("binary_sensor.garage_connectivity", new_entity_id="binary_sensor.my_link")
+    _has(remote, binary_sensor__connectivity="r1")
+    remote.states["binary_sensor.connectivity"]["state"] = "off"
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "binary_sensor.garage_connectivity") == "off")
+    await wait_for(lambda: state_of(hass, "binary_sensor.garage_connectivity_2") == "on")
+    assert state_of(hass, "binary_sensor.garage_connectivity") == "off"
+    assert registry_ids._options(er.async_get(hass).async_get("binary_sensor.garage_connectivity"))["source"] == "binary_sensor.connectivity"
+
+
+async def test_the_ids_in_use_stay_free_for_other_integrations(hass, remote, config_entry):
+    """Held only while the new sensor is added: an entity whose ID is held is refused by Home Assistant."""
+    registry = er.async_get(hass)
+    for name in ("door", "window"):
+        _as_4_8(hass, "garage_", f"binary_sensor.{name}")
+        registry.async_update_entity(f"binary_sensor.garage_{name}", new_entity_id=f"binary_sensor.my_{name}")
+    registry.async_get_or_create("binary_sensor", "demo", "d", suggested_object_id="garage_door")
+    held, reserve = [], type(hass.states).async_reserve
+    with patch.object(type(hass.states), "async_reserve", lambda self, entity_id: (held.append(entity_id), reserve(self, entity_id))):
+        remote.available = False
+        await setup_entry(hass, config_entry)
+    assert "binary_sensor.garage_window" in held and "binary_sensor.garage_door" not in held
+    assert hass.states.async_available("binary_sensor.garage_window")
 
 
 async def test_the_entry_with_the_id_in_use_keeps_its_settings(hass, remote, config_entry):
@@ -1180,6 +1213,41 @@ async def test_the_answers_stay_under_the_size_limit(hass, remote, config_entry,
     hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "max_message_size": 8192})
     await _start(hass, config_entry, remote, "switch.garage_c")
     assert remote.received["config/entity_registry/get_entries"] == 2
+
+
+@pytest.mark.parametrize("size", [10_000, 100_000])
+async def test_registry_answers_over_the_size_limit_do_not_keep_the_link_down(hass, remote, config_entry, monkeypatch, size):
+    """Aliases and capabilities have no limit: fewer entities at a time, then none if a single one is too large."""
+    _has(remote, **{f"switch__s{i}": f"r{i}" for i in range(20)})
+    remote.registry_options = {f"switch.s{i}": {"x": {"y": "z" * size}} for i in range(20)}
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "max_message_size": 65536})
+    await _start(hass, config_entry, remote, *(f"switch.garage_s{i}" for i in range(20)))
+    link = config_entry.runtime_data
+    await wait_for(lambda: connection_state(hass) == "connected" and link._source_ids_asked and link._origin_task.done()
+                   and not link._unsure)
+    count = remote.connection_count
+    await asyncio.sleep(0.3)
+    assert (connection_state(hass), remote.connection_count) == ("connected", count)
+    known = {registry_ids._options(link.ids.entry(f"switch.s{i}")).get("source_id") for i in range(20)}
+    assert known == ({f"r{i}" for i in range(20)} if size == 10_000 else {None})
+
+
+async def test_renamed_there_after_a_first_connection_with_a_restored_state(hass, remote, config_entry):
+    """The remote was starting: its entity was not up yet. Renamed there later, it is still the same one."""
+    _has(remote, switch__pump="1")
+    remote.states["switch.pump"] = {"state": "unavailable", "attributes": {"restored": True}}
+    await setup_entry(hass, config_entry)
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "unavailable" and connection_state(hass) == "connected")
+    await _settled(hass, config_entry)
+    _named(hass, "switch.garage_pump", "Pool")
+    await remote.set_state("switch.pump", "on")
+    await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
+    remote.registry_ids = {"switch.well": "1"}
+    await remote.remove_state("switch.pump")
+    await remote.set_state("switch.well", "on")
+    await wait_for(lambda: state_of(hass, "switch.garage_well") == "on")
+    assert _name(hass, "switch.garage_well") == "Pool"
 
 
 async def test_a_new_entity_with_the_id_chosen_for_a_member(hass, remote, config_entry):
