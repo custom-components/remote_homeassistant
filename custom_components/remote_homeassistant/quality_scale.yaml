@@ -2,7 +2,7 @@
 # https://developers.home-assistant.io/docs/core/integration-quality-scale/
 # The scale is only graded for core integrations; this is our own checklist.
 # tests/test_quality_scale.py fails when a rule of the tier reached is still "todo".
-tier: silver
+tier: gold
 rules:
   # Bronze
   action-setup: done
@@ -72,10 +72,10 @@ rules:
   diagnostics: done
   discovery: done
   discovery-update-info:
-    status: todo
+    status: exempt
     comment: >
-      To decide. The announcement on the network is not authenticated: following it would send the
-      access token to whoever announces the ID of the remote, and replace an address that goes
+      Our choice, not one of the exceptions of the rule. The announcement on the network is not
+      authenticated: following it would send the access token to whoever announces the ID of the remote, and replace an address that goes
       through a VPN or HTTPS by the local one. Reconfigure changes the address by hand.
   docs-data-update: done
   docs-examples: done

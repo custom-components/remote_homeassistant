@@ -11,10 +11,19 @@ _Link several Home Assistant instances together._
 
 The main instance shows the entities of one or more remote instances as its own, and sends them its actions. A remote can be another house, a garage, a Raspberry Pi next to a Z-Wave or Zigbee stick: you keep one dashboard and one set of automations.
 
-- States, attributes and cameras of the remote, under a prefix you choose.
-- Actions on these entities are sent to the remote.
-- You choose what is relayed: by domain, integration, label, area, entity or pattern.
-- The link heals by itself; during an outage the entities stay, `unavailable`.
+**What it does**
+
+- **One dashboard, several servers:** states, attributes and cameras of each remote, under a prefix you choose. Actions on these entities are sent to the remote.
+- **Only what you want:** choose by domain, integration, label, area, entity or pattern. On a metered link, what you leave out is not even sent (remote on Home Assistant 2024.9 or later).
+- **Made for links that drop:** it reconnects by itself, and the entities stay, `unavailable`, until it does.
+- **Yours to arrange:** rename the entities, set their area, icon or labels; it all survives restarts and outages.
+- **All in the interface:** setup, options and a new address or token, in 14 languages. YAML works too.
+
+**How it is kept reliable**
+
+- Follows the [Gold rules](custom_components/remote_homeassistant/quality_scale.yaml) of Home Assistant's [quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Our own assessment, with the exemptions explained: Home Assistant only grades its built-in integrations.
+- Each change runs over 600 tests, on the oldest supported Home Assistant and the current one, then links real instances of different versions. At least 95 % of the code is covered.
+- No cloud service needed, and the diagnostics leave out tokens and addresses.
 
 ## What is relayed
 

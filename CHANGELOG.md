@@ -45,6 +45,7 @@ More in [the entity IDs](https://github.com/custom-components/remote_homeassista
 
 ### Behind the scenes
 
+- The integration follows the Gold rules of Home Assistant's quality scale, by our own assessment: [the list](https://github.com/custom-components/remote_homeassistant/blob/master/custom_components/remote_homeassistant/quality_scale.yaml).
 - Updates are tested from the entity and device registries that 4.6.1, 4.7.1 and 4.8 really write: entity IDs, names and settings must come through unchanged.
 
 ## 4.8.2 - Choose whether to show the remote's repairs
