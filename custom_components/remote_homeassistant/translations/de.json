@@ -137,6 +137,7 @@
           "service_prefix": "Servicepräfix",
           "services": "Remote Services",
           "camera_interval": "Sekunden zwischen Kamerabildern",
+          "relay_repairs": "Reparaturen des Remotes anzeigen",
           "registry_metadata_entities": "Gerätegruppierung und Kategorien für diese entfernten Entitäten übernehmen"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Integrationen, die auf dieser Instanz geladen werden, damit ihre Aktionen für die weitergegebenen Entitäten existieren.",
           "service_prefix": "Wird den hier bereitgestellten Aktionen der Gegenstelle vorangestellt.",
           "services": "Aktionen der Gegenstelle, die auf dieser Instanz bereitgestellt werden.",
-          "camera_interval": "Mindestabstand in Sekunden zwischen zwei Bildern einer Kamera, die beim Remote abgefragt werden; bis dahin wird das letzte Bild erneut gezeigt. Spart Daten bei einer Verbindung mit Volumentarif (4G). Leer: höchstens ein Bild pro Sekunde in der Live-Ansicht."
+          "camera_interval": "Mindestabstand in Sekunden zwischen zwei Bildern einer Kamera, die beim Remote abgefragt werden; bis dahin wird das letzte Bild erneut gezeigt. Spart Daten bei einer Verbindung mit Volumentarif (4G). Leer: höchstens ein Bild pro Sekunde in der Live-Ansicht.",
+          "relay_repairs": "Werden unter Einstellungen → Reparaturen dieser Instanz mit dem Namen des Remotes angezeigt. Aus: Sie bleiben nur auf dem Remote."
         }
       },
       "domain_entity_filters": {

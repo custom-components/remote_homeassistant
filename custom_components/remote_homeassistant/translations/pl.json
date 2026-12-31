@@ -137,6 +137,7 @@
           "service_prefix": "Prefiks akcji",
           "services": "Akcje zdalne",
           "camera_interval": "Sekundy między obrazami z kamery",
+          "relay_repairs": "Pokazuj naprawy zdalnej instancji",
           "registry_metadata_entities": "Kopiuj grupowanie urządzeń i kategorie tych zdalnych encji"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Integracje do załadowania na tej instancji, aby ich akcje istniały dla przekazywanych encji.",
           "service_prefix": "Dodawany przed akcjami instancji zdalnej udostępnionymi tutaj.",
           "services": "Akcje instancji zdalnej do udostępnienia na tej instancji.",
-          "camera_interval": "Minimalna liczba sekund między dwoma obrazami kamery pobieranymi ze zdalnej instancji; do tego czasu pokazywany jest ostatni obraz. Oszczędza dane na łączu z limitem (4G). Puste: najwyżej jeden obraz na sekundę w podglądzie na żywo."
+          "camera_interval": "Minimalna liczba sekund między dwoma obrazami kamery pobieranymi ze zdalnej instancji; do tego czasu pokazywany jest ostatni obraz. Oszczędza dane na łączu z limitem (4G). Puste: najwyżej jeden obraz na sekundę w podglądzie na żywo.",
+          "relay_repairs": "Widoczne w Ustawienia → Naprawy tej instancji, z nazwą zdalnej instancji. Wyłączone: pozostają tylko w zdalnej instancji."
         }
       },
       "domain_entity_filters": {

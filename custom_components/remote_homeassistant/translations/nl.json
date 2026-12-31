@@ -137,6 +137,7 @@
           "service_prefix": "Voorvoegsel van acties",
           "services": "Externe acties",
           "camera_interval": "Seconden tussen camerabeelden",
+          "relay_repairs": "Reparaties van de remote tonen",
           "registry_metadata_entities": "Apparaatgroepering en categorieën voor deze externe entiteiten kopiëren"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Integraties die op deze instantie worden geladen, zodat hun acties bestaan voor de doorgegeven entiteiten.",
           "service_prefix": "Wordt voor de acties van de externe instantie gezet die hier beschikbaar worden gemaakt.",
           "services": "Acties van de externe instantie die op deze instantie beschikbaar worden gemaakt.",
-          "camera_interval": "Minimaal aantal seconden tussen twee beelden van een camera die bij de remote worden opgevraagd; tot dan wordt het laatste beeld opnieuw getoond. Bespaart data op een verbinding met datalimiet (4G). Leeg: hoogstens één beeld per seconde in de liveweergave."
+          "camera_interval": "Minimaal aantal seconden tussen twee beelden van een camera die bij de remote worden opgevraagd; tot dan wordt het laatste beeld opnieuw getoond. Bespaart data op een verbinding met datalimiet (4G). Leeg: hoogstens één beeld per seconde in de liveweergave.",
+          "relay_repairs": "Getoond onder Instellingen → Reparaties van deze instantie, met de naam van de remote. Uit: ze blijven alleen op de remote."
         }
       },
       "domain_entity_filters": {

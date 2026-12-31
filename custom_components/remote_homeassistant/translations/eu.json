@@ -137,6 +137,7 @@
           "service_prefix": "Ekintzen aurrizkia",
           "services": "Urruneko ekintzak",
           "camera_interval": "Kameraren irudien arteko segundoak",
+          "relay_repairs": "Erakutsi urruneko instantziaren konponketak",
           "registry_metadata_entities": "Kopiatu gailuen taldekatzea eta kategoriak urruneko entitate hauetarako"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Instantzia honetan kargatu beharreko integrazioak, birtransmititutako entitateek haien ekintzak izan ditzaten.",
           "service_prefix": "Hemen erabilgarri jartzen diren urruneko instantziaren ekintzen aurrean gehitzen da.",
           "services": "Instantzia honetan erabilgarri jarri beharreko urruneko instantziaren ekintzak.",
-          "camera_interval": "Urruneko instantziari eskatutako kamera bateko bi irudiren arteko gutxieneko segundoak; bitartean, azken irudia erakusten da berriro. Datuak aurrezten ditu kontsumoaren araberako konexio batean (4G). Hutsik: gehienez irudi bat segundoko zuzeneko ikuspegian."
+          "camera_interval": "Urruneko instantziari eskatutako kamera bateko bi irudiren arteko gutxieneko segundoak; bitartean, azken irudia erakusten da berriro. Datuak aurrezten ditu kontsumoaren araberako konexio batean (4G). Hutsik: gehienez irudi bat segundoko zuzeneko ikuspegian.",
+          "relay_repairs": "Instantzia honetako Ezarpenak → Konponketak atalean erakusten dira, urruneko instantziaren izenarekin. Desaktibatuta: urruneko instantzian bakarrik geratzen dira."
         }
       },
       "domain_entity_filters": {

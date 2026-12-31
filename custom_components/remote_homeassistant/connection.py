@@ -38,7 +38,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .const import (CONF_ENTITY_FRIENDLY_NAME_PREFIX, CONF_ENTITY_PREFIX,
-                    CONF_FILTER, CONF_MAX_MSG_SIZE, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
+                    CONF_FILTER, CONF_MAX_MSG_SIZE, CONF_RELAY_REPAIRS, CONF_SECURE, CONF_SUBSCRIBE_EVENTS,
                     DEFAULT_MAX_MSG_SIZE, DOMAIN, LIST_TIMEOUT, SERVICE_CALL_LIMIT)
 from .entity_filter import NOWHERE, EntityFilter, placement
 from .registry_ids import NO_ANSWER, RelayedIds
@@ -1572,9 +1572,10 @@ class RemoteConnection:
                     )
             if not self._entity_filter.uses_registry:  # after the task above: an event would start it without the devices
                 await self.subscribe(self._registry_changed, "entity_registry_updated")
-            _id, message = await self._subscribe(self._repairs_changed, type="subscribe_events", event_type=REPAIRS_EVENT)
-            if message.get("success", True):  # before 2022.8 the remote has no repairs
-                await self._read_repairs()
+            if self._entry.options.get(CONF_RELAY_REPAIRS, True):
+                _id, message = await self._subscribe(self._repairs_changed, type="subscribe_events", event_type=REPAIRS_EVENT)
+                if message.get("success", True):  # before 2022.8 the remote has no repairs
+                    await self._read_repairs()
         except _LINK_ERRORS as err:
             # Connected without its states is worse than a retry: close, the loop reconnects, the outage goes on.
             _LOGGER.debug("%s: could not read the states: %s", self.log_name, self._describe(err))

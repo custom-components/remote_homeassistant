@@ -64,7 +64,7 @@ sequenceDiagram
     M->>R: subscribe to state_changed, then get_states
     R-->>M: every state, filtered by the main instance
   end
-  M->>R: repairs/list_issues, then follow its changes
+  M->>R: repairs/list_issues, then follow its changes (unless turned off)
   Note over M: connected: the sensor says so once the states are in
   Note over M,R: 3. While connected
   loop

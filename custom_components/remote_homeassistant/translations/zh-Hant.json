@@ -137,6 +137,7 @@
           "service_prefix": "服務前綴",
           "services": "遠端服務",
           "camera_interval": "攝影機影像間隔秒數",
+          "relay_repairs": "顯示遠端的修復項目",
           "registry_metadata_entities": "複製這些遠端實體的裝置分組與類別"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "要在此執行個體上載入的整合，讓被轉送的實體可以使用其操作。",
           "service_prefix": "加在此處可用的遠端操作前面。",
           "services": "要在此執行個體上開放使用的遠端操作。",
-          "camera_interval": "向遠端要求攝影機影像的最短間隔秒數，在此之前會重複顯示最後一張影像。可在計量付費的連線（4G）上節省流量。留空：即時檢視時每秒最多一張影像。"
+          "camera_interval": "向遠端要求攝影機影像的最短間隔秒數，在此之前會重複顯示最後一張影像。可在計量付費的連線（4G）上節省流量。留空：即時檢視時每秒最多一張影像。",
+          "relay_repairs": "顯示在本實例的「設定 → 修復」中，並標示遠端的名稱。關閉後，僅在遠端上顯示。"
         }
       },
       "domain_entity_filters": {

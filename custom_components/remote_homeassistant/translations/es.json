@@ -137,6 +137,7 @@
           "service_prefix": "Prefijo de las acciones",
           "services": "Acciones remotas",
           "camera_interval": "Segundos entre imágenes de cámara",
+          "relay_repairs": "Mostrar las reparaciones del remoto",
           "registry_metadata_entities": "Copiar la agrupación de dispositivos y las categorías de estas entidades remotas"
         },
         "data_description": {
@@ -145,7 +146,8 @@
           "load_components": "Integraciones que se cargan en esta instancia para que existan sus acciones para las entidades retransmitidas.",
           "service_prefix": "Se añade delante de las acciones del remoto que se ponen a disposición aquí.",
           "services": "Acciones del remoto que se ponen a disposición en esta instancia.",
-          "camera_interval": "Mínimo de segundos entre dos imágenes de una cámara pedidas al remoto; mientras tanto se vuelve a mostrar la última imagen. Ahorra datos en una conexión de pago por consumo (4G). Vacío: como mucho una imagen por segundo en la vista en directo."
+          "camera_interval": "Mínimo de segundos entre dos imágenes de una cámara pedidas al remoto; mientras tanto se vuelve a mostrar la última imagen. Ahorra datos en una conexión de pago por consumo (4G). Vacío: como mucho una imagen por segundo en la vista en directo.",
+          "relay_repairs": "Se muestran en Ajustes → Reparaciones de esta instancia, con el nombre del remoto. Desactivado: solo se ven en el remoto."
         }
       },
       "domain_entity_filters": {
