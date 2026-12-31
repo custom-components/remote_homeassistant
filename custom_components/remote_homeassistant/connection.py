@@ -67,6 +67,7 @@ METADATA_TIMEOUT = 10
 SUGGESTED_PRECISION = "suggested_display_precision"  # in the "sensor" options of a registry entry
 REPAIRS_EVENT = "repairs_issue_registry_updated"  # open to a non-admin token, like repairs/list_issues
 ORIGINS_PER_CALL = 500  # about 1 KB each in the answer: a past loop can leave tens of thousands of entities (#320)
+PLACEMENT_TURNS = 5  # reads of a registry that keeps changing, before a new entity is relayed all the same
 REGISTRY_DELAY = 2  # a label set on a device changes its entities one by one: read the registries once after
 
 
@@ -182,7 +183,11 @@ class RemoteConnection:
         self._origin_task = None
         self._source_ids = {}  # remote entity_id -> id of its entry in the remote's registry, as it answered
         self._source_ids_asked = False  # once per connection, for the entries that do not know theirs
-        self._metadata_asked, self._metadata_too_big = False, 0  # times in a row
+        self._metadata_asked = set()  # ids of the commands without an answer yet, even once it is too late for it
+        self._metadata_too_big = 0  # times in a row
+        self._moved = set()  # names given to another entity since the registries were read
+        self._member_of = {}  # member -> the groups that had it, remote IDs; may tell of a group that no longer does
+        self._appeared = set()  # local IDs that groups can give to another entity
         self._groups = {}  # the remote's groups -> their members, as named there
         self._list_received = False  # on this connection
         self._answered = set()  # held entities the remote's registry told about
@@ -396,6 +401,8 @@ class RemoteConnection:
 
     @callback
     def write_state(self, entity_id, state):
+        self._appeared.add(entity_id)
+        self._name_in_groups()
         self._entities.add(entity_id)
         self._written.add(entity_id)
         self._hass.states.async_set(entity_id, state.state, state.attributes)
@@ -683,6 +690,8 @@ class RemoteConnection:
                     _LOGGER.debug("received %s %s %s", message.get("type"), kind, describe_error(entities, None))
                     if message.get("success") is False:
                         _LOGGER.debug("refused: %s", describe_error((message.get("error") or {}).get("message", ""), None))
+                if message.get("type") == "result":
+                    self._metadata_asked.discard(message.get("id"))
                 future = self._pending.pop(message.get("id"), None)
                 on_answer = self._on_answer.pop(message.get("id"), None)
                 if future is not None:
@@ -706,10 +715,11 @@ class RemoteConnection:
         self.__id += 1
         return _id
 
-    async def call(self, message_type, timeout=None, on_answer=None, **extra_args) -> dict:
+    async def call(self, message_type, timeout=None, on_answer=None, unanswered=None, **extra_args) -> dict:
         """Send a command to the remote and return its answer.
 
         on_answer gets the result of a successful answer from the receive loop, in the order of the messages.
+        unanswered holds the id of the command until its answer, even one that comes too late.
         Raises HomeAssistantError at once when the link is down, or when no answer comes in time.
         """
         connection = self._connection
@@ -720,6 +730,8 @@ class RemoteConnection:
         future = self._pending[_id] = self._hass.loop.create_future()
         if on_answer is not None:
             self._on_answer[_id] = on_answer
+        if unanswered is not None:
+            unanswered.add(_id)
         try:
             await connection.send_json({"id": _id, "type": message_type, **extra_args})
             async with asyncio.timeout(timeout or CALL_TIMEOUT):
@@ -843,13 +855,16 @@ class RemoteConnection:
 
         if (
             self._placement_stale
-            and entity_id not in self._placement
+            and not self._is_placed(entity_id)
             and (entity_id not in self.ids or entity_id in self._held)
         ):
             # New on the remote: its registry entry came just before, and a Never filter on its device's label or
             # area must know them before it is relayed or registered here (#424). Without a registry entry it is
             # relayed once the registries are read again, a moment later.
             self._held[entity_id] = (state, attr)
+            if entity_id not in self.ids and entity_id not in self._source_ids and self.ids.must_ask(entity_id):
+                self._unsure.add(entity_id)  # already: it can be the one another entity took the name of
+                self._ask_origins()
             return
         if entity_id in self._answered:
             self._held[entity_id] = (state, attr)  # its entry is still another one's, until _split_replaced
@@ -927,7 +942,7 @@ class RemoteConnection:
             if self._source_ids_asked and remote_entity_id not in self._source_ids:
                 self._unsure.add(remote_entity_id)  # the first one with an entry there: not held, asked all the same
                 self._ask_origins()
-            self._copy_precisions()  # known since before, when a threshold filter left its first values out
+            self._copy_precisions([remote_entity_id])  # known since before it had an entry
             entity_id = registered.entity_id
         # A camera entity writes its own name, after customize: writing the remote's here too would make
         # the two alternate at every state change.
@@ -944,6 +959,9 @@ class RemoteConnection:
         if domain == "group" and isinstance(attr.get(CONF_ENTITY_ID), list):
             if CONF_ENTITY_ID not in custom:
                 self._groups[remote_entity_id] = attr[CONF_ENTITY_ID]
+                for member in attr[CONF_ENTITY_ID]:
+                    if isinstance(member, str):
+                        self._member_of.setdefault(member, set()).add(remote_entity_id)
             attr[CONF_ENTITY_ID] = self._members_here(attr[CONF_ENTITY_ID])
 
         # Add local customization data
@@ -958,26 +976,41 @@ class RemoteConnection:
         if domain == "camera" and self.add_cameras is not None:
             self._update_camera(remote_entity_id, attr["unique_id"], state, attr)
             return
-        if entity_id != automatic_id and entity_id not in self._entities:
-            self._name_in_groups(remote_entity_id)
+        if entity_id not in self._entities:
+            self._rename_members(self._member_of.get(remote_entity_id, ()), entity_id)
+            self._appeared.add(entity_id)
         self._entities.add(entity_id)
         self._written.add(entity_id)
         self._hass.states.async_set(entity_id, state, attr)
 
     def _members_here(self, members):
-        return [
-            self.ids.entity_id(member) or self.ids.automatic_id(member)
-            if isinstance(member, str) and valid_entity_id(member) else member
-            for member in members
-        ]
+        here = []
+        for member in members:
+            if isinstance(member, str) and valid_entity_id(member):
+                if (member := self.ids.last_id(member)) is None:
+                    continue  # that ID is another entity's, of another remote maybe: an action on the group would reach it
+            here.append(member)
+        return here
 
-    def _name_in_groups(self, member):
-        """A group relayed before this member had its entry names it by the automatic ID, maybe another entity's."""
-        for group, members in self._groups.items():
-            if (member in members and (here := self.ids.entity_id(group)) in self._entities
-                    and (state := self._hass.states.get(here)) is not None):
+    def _rename_members(self, groups, missing=None):
+        """These groups of the remote were relayed before a member had its ID, or before another entity took it."""
+        for group in groups:
+            here = self.ids.entity_id(group)
+            if (group in self._groups and here in self._entities and (state := self._hass.states.get(here)) is not None
+                    and (missing is None or missing not in state.attributes.get(CONF_ENTITY_ID, ()))):
                 self._hass.states.async_set(
-                    here, state.state, {**state.attributes, CONF_ENTITY_ID: self._members_here(members)})
+                    here, state.state, {**state.attributes, CONF_ENTITY_ID: self._members_here(self._groups[group])})
+
+    def _name_in_groups(self):
+        """Entities appeared: a group, of another remote maybe, can have given their ID to a member it does not relay."""
+        if not self._appeared:
+            return
+        appeared, self._appeared = self._appeared, set()
+        for remote in self.all_remotes():
+            remote._rename_members([
+                group for group in remote._groups if (state := self._hass.states.get(remote.ids.entity_id(group) or ""))
+                and any(isinstance(member, str) and member in appeared for member in state.attributes.get(CONF_ENTITY_ID) or ())
+            ])
 
     def _removed(self, entity_id):
         """The remote removed an entity."""
@@ -1010,6 +1043,7 @@ class RemoteConnection:
                 self._removed(data["entity_id"])
             else:
                 self._relay(data["entity_id"], data["new_state"]["state"], data["new_state"]["attributes"])
+                self._name_in_groups()
             return
         self._hass.bus.async_fire(
             event_type=event["event_type"],
@@ -1034,17 +1068,20 @@ class RemoteConnection:
             self.cameras.pop(gone).async_remote_removed()
         for gone in self.ids.attached() - passing:
             self.ids.release(gone)
-            self._source_ids.pop(gone, None)  # asked again if it comes back: its decimals can change meanwhile
-        self._groups = {}
+        # The others are asked again if they come back: another entity can have the name, or its decimals change
+        self._source_ids = {source: known for source, known in self._source_ids.items() if source in passing}
+        self._groups, self._member_of = {}, {}
         self.ids.set_listed(listed)
         if self._placement_stale:  # _relay holds these. They get their entry now all the same: another can need its ID
             self._held.update({
                 entity["entity_id"]: (entity["state"], entity["attributes"]) for entity in states
-                if entity["entity_id"] not in self._placement and entity["entity_id"] not in self.ids})
+                if not self._is_placed(entity["entity_id"]) and entity["entity_id"] not in self.ids})
+        missing = {source_id for source_id, source in self.ids.by_source_id().items() if source is None} if self._answered else ()
         self.ids.attach([  # all at once: one can have the ID of another
             entity["entity_id"] for entity in states
             if entity["entity_id"] in passing and not self._is_unsure(entity["entity_id"], entity["attributes"])
-            and entity["entity_id"] not in self._answered  # its entry is still another one's, until _split_replaced
+            # Its entry can still be another one's, until _split_replaced
+            and (entity["entity_id"] not in self._answered or self._source_ids.get(entity["entity_id"]) in missing)
             and not self._came_back.get(entity["entity_id"]) and not self._is_own(entity["attributes"].get("unique_id"))
         ], self._source_ids)
         known = self._entities
@@ -1055,6 +1092,7 @@ class RemoteConnection:
             except Exception as err:  # pylint: disable=broad-except
                 # one entity we cannot relay must not hide the others
                 _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        self._name_in_groups()
         # Still listed and let through: a threshold filter that left its current value out keeps its last state,
         # the one from before the outage rather than unavailable.
         kept = (known - self._entities) & {self.ids.entity_id(entity_id) for entity_id in passing}
@@ -1077,12 +1115,14 @@ class RemoteConnection:
         self._list_received = True
         if self._unsure:
             self._ask_origins()  # and then:
-        elif self._states_subscribed:  # else _init does it
+        elif self._states_subscribed and (self._origin_task is None or self._origin_task.done()):  # else done after it
             self._list_attached()
 
     def _list_attached(self):
         """Every entity of the list has its entry: settle what depended on that, here and for the other remotes."""
         self.ids.mark_gone(self._held)
+        if self.registry_metadata.enabled:
+            self.registry_metadata.restore_deselected()  # those renamed on the remote out of the selection
         remotes = self.all_remotes()
         if any([remote.settle_ids() for remote in remotes]):  # all of them, not up to the first one
             for remote in remotes:  # the others too: one that changed its ID wrote to theirs until now
@@ -1151,6 +1191,7 @@ class RemoteConnection:
                     self._relay(entity_id, known[0], dict(known[1]))
                 except Exception as err:  # pylint: disable=broad-except
                     _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        self._name_in_groups()
         for entity_id in event.get("r", ()):
             self._remote_states.pop(entity_id, None)
             self._removed(entity_id)
@@ -1218,6 +1259,13 @@ class RemoteConnection:
             if "options" in (data.get("changes") or {}) and _is_sensor(entity_id) and entity_id in self.ids and self._states_subscribed:
                 self._unsure.add(entity_id)  # its decimals, maybe
                 self._ask_origins()
+            names = {entity_id, data.get("old_entity_id", entity_id)}
+            if entity_id and (data.get("action") != "update" or len(names) > 1):  # another entity's from now on
+                for name in names:
+                    self._source_ids.pop(name, None)
+                    self._came_back.pop(name, None)
+                if self._entity_filter.uses_registry:
+                    self._moved |= names
             if self._entity_filter.uses_registry:
                 self._registry_changes = self._placement_stale = True
                 self._start_refresh()
@@ -1245,15 +1293,12 @@ class RemoteConnection:
             self._metadata_changes = False
             await asyncio.sleep(REGISTRY_DELAY)
             try:
-                self._metadata_asked = True
                 # Limit optional work independently of the large state-list timeout.
                 results = await asyncio.gather(
-                    self.call("config/entity_registry/list_for_display", timeout=METADATA_TIMEOUT),
-                    self.call("config/device_registry/list", timeout=METADATA_TIMEOUT),
+                    self.call("config/entity_registry/list_for_display", METADATA_TIMEOUT, unanswered=self._metadata_asked),
+                    self.call("config/device_registry/list", METADATA_TIMEOUT, unanswered=self._metadata_asked),
                     return_exceptions=True,
                 )
-                # An answer can still come after its time, too large
-                self._metadata_asked = any(isinstance(reply, NoAnswer) for reply in results)
                 entities, devices = (
                     reply.get("result") if isinstance(reply, dict) and reply.get("success", True) else None
                     for reply in results
@@ -1281,11 +1326,17 @@ class RemoteConnection:
             )
 
     async def _refresh_placement(self):
+        turns = {}  # held entity -> how many reads it waited for
         while self._registry_changes:  # a change during a refresh may come after the remote read its registry
             await asyncio.sleep(REGISTRY_DELAY)  # changes come in bursts: read once after
             self._registry_changes = False
+            # Their registry entry came before their state: this answer has it, if there is one
+            waiting = dict.fromkeys(self._held, NOWHERE)
+            turns = {entity_id: turns.get(entity_id, 0) + 1 for entity_id in self._held}
+            late = {entity_id for entity_id, count in turns.items() if count >= PLACEMENT_TURNS}
             try:
-                placement_now = await self._read_placement()
+                placement_now = waiting | await self._read_placement()
+                self._moved = self._moved - late if self._registry_changes else set()
                 changed = self._entity_filter.placed(placement_now) != self._entity_filter.placed(self._placement)
                 self._placement = placement_now
                 if changed and self._entities_subscription is None:
@@ -1303,9 +1354,15 @@ class RemoteConnection:
                 if self._connection is not None:
                     await self._connection.close()
                 return
-            if not self._registry_changes:  # else a later change is read on the next turn, and they wait for it
+            if not self._registry_changes:
                 self._placement_stale = False
                 self._release_held()
+            elif late:  # it never stops changing: with what is known, rather than never
+                self._release_held(late)
+
+    def _is_placed(self, entity_id):
+        """Whether the registries, as last read, tell of this entity, not of one that had its name before."""
+        return entity_id in self._placement and entity_id not in self._moved
 
     def _is_own(self, unique_id):
         """Whether a remote gave this unique ID to an entity it relays from this instance."""
@@ -1376,10 +1433,11 @@ class RemoteConnection:
                 self._came_back[entity_id] = self._is_own(found.get("unique_id"))
                 self._answered.add(entity_id)
             other = known.get(source_id, entity_id)
-            if other is None and entity_id not in self._held and before.get(entity_id):
-                self._replaced.add(entity_id)  # it was one now missing from the list: renamed during the outage
-            elif other not in (None, entity_id):
+            if other not in (None, entity_id):
                 self._replaced.add(other)
+            if entries is not None and entity_id not in self._held and (
+                    other not in (None, entity_id) or before.get(entity_id) not in (None, source_id)):
+                self._replaced.add(entity_id)  # another one has this name now: the one before can have a new name
             elif entries is not None:
                 self.ids.set_source_id(entity_id, source_id)
         more = self._unsure & self._held.keys()
@@ -1390,7 +1448,12 @@ class RemoteConnection:
             and not (more and before.get(entity_id) not in (None, source_id))
         ]
         self._answered.difference_update(ready)
-        self.ids.attach([entity_id for entity_id in ready if not self._came_back.get(entity_id)], self._source_ids)
+        self.ids.attach([
+            entity_id for entity_id in ready if not self._came_back.get(entity_id)
+            # Maybe left out by a filter, once placed: _relay tells. By its name alone, it could take the entry of another
+            and (self._source_ids.get(entity_id) in known or not self._placement_stale or self._is_placed(entity_id)
+                 and self._entity_filter(entity_id, self._placement[entity_id]))
+        ], self._source_ids)
         self._release_held(ready)
         self._note_precisions(entries or {})
         self._copy_precisions()
@@ -1402,9 +1465,9 @@ class RemoteConnection:
                 chosen = options.get("display_precision")
                 self._precisions[entity_id] = options.get(SUGGESTED_PRECISION) if chosen is None else chosen
 
-    def _copy_precisions(self):
+    def _copy_precisions(self, sources=None):
         """Show as many decimals as the remote (#231). What the user chooses here is another option, which wins."""
-        for entity_id in [*self._precisions]:
+        for entity_id in [*self._precisions] if sources is None else self._precisions.keys() & sources:
             if (entry := self.ids.entry(entity_id)) is None:
                 continue  # still held
             precision, options = self._precisions.pop(entity_id), dict(entry.options.get("sensor") or {})
@@ -1446,8 +1509,14 @@ class RemoteConnection:
         """Relay the entities (all by default) that waited for an answer of the remote's registries."""
         entity_ids = self._held.keys() & (self._held.keys() if entity_ids is None else entity_ids)
         if self._placement_stale:  # some also wait for that answer
-            entity_ids &= self._placement.keys()
+            entity_ids = set(filter(self._is_placed, entity_ids))
         held = {entity_id: self._held.pop(entity_id) for entity_id in entity_ids}
+        self.ids.attach([  # those already asked about, all at once: _relay does it one by one
+            entity_id for entity_id, (_, attr) in held.items()
+            if entity_id in self._source_ids and entity_id not in self._answered and not self._came_back.get(entity_id)
+            and not self._is_unsure(entity_id, attr) and not self._is_own(attr.get("unique_id"))
+            and self._entity_filter(entity_id, self._placement.get(entity_id, NOWHERE))
+        ], self._source_ids)
         for entity_id, (state, attr) in held.items():
             if self._entities_subscription is not None:
                 # The remote's latest state; none if its new filter leaves the entity out
@@ -1458,6 +1527,7 @@ class RemoteConnection:
                 self._relay(entity_id, state, attr)
             except Exception as err:  # pylint: disable=broad-except
                 _LOGGER.warning("%s: could not relay an entity: %s", self.log_name, self._describe(err))
+        self._name_in_groups()
 
     def _repairs_changed(self, message):
         """A repair appeared, changed or went away on the remote: read the list again (its result went to _subscribe)."""
@@ -1537,7 +1607,7 @@ class RemoteConnection:
     async def _init(self):
         self._entities_subscription = None
         self._states_subscribed = self._list_received = self._registry_changes = self._placement_stale = False
-        self._metadata_asked = False
+        self._metadata_asked, self._moved = set(), set()
         self._held, self._unsure, self._came_back = {}, set(), {}  # read again with every state below
         self._source_ids, self._source_ids_asked, self._replaced, self._answered = {}, False, set(), set()
         self._precisions = {}

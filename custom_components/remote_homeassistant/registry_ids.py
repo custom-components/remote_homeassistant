@@ -148,6 +148,25 @@ class RelayedIds:
         domain, _, object_id = source.partition(".")
         return f"{domain}.{self._prefix}{object_id}"
 
+    def last_id(self, source):
+        """The ID of an entity that may be missing now: the one it had, or would have. None: another relayed one has it.
+
+        A local entity with that ID can be the very one: the remote relays it from here.
+        """
+        if (entity_id := self.entity_id(source)) is not None:
+            return entity_id
+        entity_id = self.automatic_id(source).lower()
+        entry = self._registry.async_get(
+            self._registry.async_get_entity_id(source.partition(".")[0], DOMAIN, self._unique_id(source)) or "")
+        if entry is not None and GIVEN in (options := _options(entry)) and options.get(SOURCE, source) == source:
+            return entry.entity_id
+        holder = self._registry.async_get(entity_id)
+        return None if holder is not None and holder is not entry and _is_relayed(holder) else entity_id
+
+    def source_id(self, source):
+        """What the remote told of it before: the id of its registry entry there."""
+        return _options(entry).get(SOURCE_ID) if (entry := self.entry(source)) else None
+
     def by_source_id(self):
         """The entity attached to each entry the remote told the id of. None: one missing from its list for now."""
         used = {entry_id: source for source, entry_id in self._entries.items()}

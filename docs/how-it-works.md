@@ -153,6 +153,7 @@ These are the states of the connection sensor of each remote: automations can wa
 - relayed entities stay, `unavailable`, with their last attributes;
 - actions are not sent, and not kept for later: the log says so, once per outage;
 - once the link is back, every state is written again, and entities removed on the remote in the meantime go away. An entity whose new value a [filter above / below](filtering.md#ignore-outliers-filters-above--below) ignores gets back its value from before the outage. What happened during the outage is not recorded in the history.
+- right after the link is back, for the moment the remote takes to tell which entity has each name, an action goes to the name the entity had before the outage. If another entity took that name meanwhile, that one gets the action.
 
 When the remote refuses the token, the link stops trying, so that the remote does not ban the main instance, and Home Assistant asks for a new token (see [Change the address or the token](configuration.md#change-the-address-or-the-token)).
 
