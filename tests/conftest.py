@@ -62,6 +62,7 @@ class FakeRemote:
         self.discovery_body = None  # anything else than the usual answer
         self.websocket_token = TOKEN
         self.websocket_hello = "auth_required"
+        self.is_admin = True  # the user of the token
         self.refuse_calls: str | None = None  # error message for call_service
         self.answer_calls = True  # False: a call_service is received and never answered
         self._subscriptions: dict[web.WebSocketResponse, dict[str, int]] = {}
@@ -222,7 +223,23 @@ class FakeRemote:
             result = [{"entity_id": e, **s} for e, s in self.states.items()]
         elif kind == "get_services":
             result = self.services
-        elif kind == "call_service":
+        elif kind == "auth/current_user":
+            result = {"id": "u1", "name": "Link", "is_owner": False, "is_admin": self.is_admin}
+        elif kind in ("call_service", "execute_script"):
+            if kind == "execute_script":  # as its scripts do: finds an entity by the id of its registry entry
+                (step,) = msg["sequence"]
+                names = {entry_id: name for name, entry_id in self.registry_ids.items()}
+                targets = [names.get(target, target) for target in step["target"]["entity_id"]]
+                error = None if self.is_admin else {"code": "unauthorized", "message": "Unauthorized"}
+                if gone := [target for target in targets if "." not in target]:
+                    error = {"code": "home_assistant_error", "message": f"Template rendered invalid entity IDs: {gone}"}
+                if error:
+                    await ws.send_json({"id": msg_id, "type": "result", "success": False, "error": error})
+                    return
+                assert step["data"] == "{{ data }}"
+                domain, service = step["service"].split(".")
+                msg = {"id": msg_id, "type": kind, "domain": domain, "service": service,
+                       "service_data": {**msg["variables"]["data"], "entity_id": targets}}
             self.service_calls.append(msg)
             if not self.answer_calls:
                 return
