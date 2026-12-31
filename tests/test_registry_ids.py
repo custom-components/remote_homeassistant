@@ -91,7 +91,7 @@ async def _start(hass, entry, remote, *entity_ids, prefix=None, exclude=()):
 async def _settled(hass, entry):
     """The questions to the remote's registry are answered."""
     link = entry.runtime_data
-    await wait_for(lambda: link._states_subscribed and link._names_known and (link._origin_task is None or link._origin_task.done()))
+    await wait_for(lambda: link._list_received and link._states_subscribed and not link._unsure and (link._origin_task is None or link._origin_task.done()))
     await hass.async_block_till_done()
 
 
@@ -1775,72 +1775,6 @@ async def test_a_group_with_a_member_left_out(hass, remote, config_entry, other)
     assert _members(hass) == ["switch.pump_2", "switch.lamp_2"]
 
 
-def _turn_off(hass, *entity_ids):
-    hass.bus.async_fire("call_service", {
-        "domain": "switch", "service": "turn_off", "service_data": {"entity_id": list(entity_ids)}})
-
-
-async def _replaced_during_an_outage(hass, remote, config_entry):
-    _has(remote, switch__pump="1", switch__lamp="2")
-    await _start(hass, config_entry, remote, "switch.pump", prefix="")
-    er.async_get(hass).async_update_entity("switch.pump", new_entity_id="switch.pool")
-    await wait_for(lambda: state_of(hass, "switch.pool") == "on")
-    remote.available = False
-    await remote.drop()
-    await wait_for(lambda: state_of(hass, "switch.pool") == "unavailable")
-    _has(remote, switch__pump="3", switch__well="1", switch__lamp="2")
-
-
-def _turn_off_once_back(hass, entity_id):
-    """As an automation on the return of an entity does."""
-    sent = []
-
-    @callback
-    def back(event):
-        if not sent and event.data["entity_id"] == entity_id and event.data["old_state"].state == "unavailable":
-            sent.append(True)
-            _turn_off(hass, entity_id)
-
-    hass.bus.async_listen("state_changed", back)
-
-
-async def test_an_action_as_soon_as_the_link_is_back(hass, remote, config_entry):
-    """The device was renamed meanwhile, and a new one has its name: the action still reaches it."""
-    await _replaced_during_an_outage(hass, remote, config_entry)
-    _turn_off_once_back(hass, "switch.pool")
-    remote.available = True
-    await wait_for(lambda: remote.service_calls)
-    await _settled(hass, config_entry)
-    _turn_off(hass, "switch.pool")
-    await wait_for(lambda: len(remote.service_calls) == 2)
-    assert [call["service_data"] for call in remote.service_calls] == [{"entity_id": ["switch.well"]}] * 2
-    assert [call["type"] for call in remote.service_calls] == ["execute_script", "call_service"]
-
-
-async def test_an_action_on_a_device_that_is_gone(hass, remote, config_entry, caplog):
-    """Nothing is sent to the one that has its name."""
-    await _replaced_during_an_outage(hass, remote, config_entry)
-    remote.states.pop("switch.well")
-    remote.registry_ids.pop("switch.well")
-    _turn_off_once_back(hass, "switch.pool")
-    remote.silent_commands = {"config/entity_registry/get_entries"}
-    remote.available = True
-    await wait_for(lambda: "the one that now has its name did not get the action" in caplog.text)
-    assert remote.service_calls == []
-
-
-async def test_an_action_without_an_administrator_token(hass, remote, config_entry):
-    """The remote would refuse to look for the entity: by name, as once the names are known."""
-    await _replaced_during_an_outage(hass, remote, config_entry)
-    remote.is_admin = False
-    remote.silent_commands = {"config/entity_registry/get_entries"}
-    remote.available = True
-    await wait_for(lambda: state_of(hass, "switch.pool") == "on")
-    _turn_off(hass, "switch.pool")
-    await wait_for(lambda: remote.service_calls)
-    assert [call["type"] for call in remote.service_calls] == ["call_service"]
-
-
 async def test_a_hidden_entity_that_takes_the_name_of_a_shown_one(hass, remote, config_entry):
     _has(remote, switch__pump="1", switch__lamp="2")
     remote.registry_entities = [{"ei": "switch.pump"}, {"ei": "switch.lamp"}, {"ei": "switch.spare", "hb": True}]
@@ -2028,113 +1962,6 @@ async def test_a_group_member_not_relayed_then_its_id_is_taken(hass, remote, con
     assert _members(hass) == ["switch.lamp_2"]
 
 
-def _slow_registry(monkeypatch, remote, *late, in_order=True):
-    """Its answers about these entities wait for the returned event."""
-    answer, go, order = remote._handle, asyncio.Event(), asyncio.Lock()
-
-    async def handle(ws, msg):
-        if msg["type"] == "config/entity_registry/get_entries" and (
-                in_order and hasattr(go, "tasks") or set(late).intersection(msg["entity_ids"])):  # it answers in the order it was asked
-            async def later():
-                async with order:
-                    await go.wait()
-                    await answer(ws, msg)
-            go.tasks = [*getattr(go, "tasks", ()), asyncio.ensure_future(later())]
-        else:
-            await answer(ws, msg)
-
-    monkeypatch.setattr(remote, "_handle", handle)
-    return go
-
-
-def _call(hass, service, entity_id):
-    hass.bus.async_fire("call_service", {
-        "domain": "switch", "service": service, "service_data": {"entity_id": entity_id}})
-
-
-async def _back_with_one_missing(hass, remote, config_entry, monkeypatch, late, in_order=True):
-    """All the names are asked for, one per message; those of `late` are not told yet."""
-    monkeypatch.setattr(link_module, "ORIGINS_PER_CALL", 1)
-    _has(remote, switch__a="1", switch__b="2", switch__c="3")
-    await _start(hass, config_entry, remote, "switch.a", prefix="")
-    await _settled(hass, config_entry)
-    remote.available = False
-    await remote.drop()
-    await wait_for(lambda: state_of(hass, "switch.a") == "unavailable")
-    _has(remote, switch__a="1", switch__b="2")
-    go = _slow_registry(monkeypatch, remote, *late, in_order=in_order)
-    remote.available = True
-    await wait_for(lambda: state_of(hass, "switch.a") == "on" and config_entry.runtime_data._list_received)
-    return go
-
-
-async def test_actions_on_one_entity_keep_their_order(hass, remote, config_entry, monkeypatch):
-    """The names are told between the two: the second one must not go another way, and arrive first."""
-    go = await _back_with_one_missing(hass, remote, config_entry, monkeypatch, ["switch.b"])
-    link = config_entry.runtime_data
-    remote.answer_calls = False
-    _call(hass, "turn_on", ["switch.a", "switch.b"])
-    await wait_for(lambda: len(remote.service_calls) == 2)
-    go.set()
-    await wait_for(lambda: link._names_known)
-    _call(hass, "turn_off", "switch.a")
-    await wait_for(lambda: len(remote.service_calls) == 3)
-    assert {call["type"] for call in remote.service_calls} == {"execute_script"}
-    for call in remote.service_calls:
-        await remote.send_raw({"id": call["id"], "type": "result", "success": True, "result": None})
-    await wait_for(lambda: not link._sent_by_id)
-    remote.answer_calls = True
-    _call(hass, "turn_on", "switch.a")
-    await wait_for(lambda: len(remote.service_calls) == 4)
-    assert remote.service_calls[-1]["type"] == "call_service"
-
-
-async def test_home_assistant_finds_an_entity_by_its_registry_id(hass, remote, config_entry, monkeypatch, hass_ws_client):
-    """The real one, with the command as the link sends it: the data arrives as it was, the entity under its new name."""
-    go = await _back_with_one_missing(hass, remote, config_entry, monkeypatch, ["switch.a", "switch.b"])
-    registry = er.async_get(hass)
-    pump = registry.async_get_or_create("light", "demo", "pump", suggested_object_id="pump")
-    registry.async_update_entity("light.pump", new_entity_id="light.well")
-    registry.async_get_or_create("light", "demo", "new", suggested_object_id="pump")
-    link, commands, got = config_entry.runtime_data, [], []
-    monkeypatch.setattr(link.ids, "source_id", lambda source: pump.id)
-
-    async def call(command, **data):
-        commands.append({"type": command, **data})
-        return {"success": True}
-
-    monkeypatch.setattr(link, "call", call)
-    data = {"code": "0123", "text": "{{ 1 + 1 }} {% it's \"\n", "level": 1.5, "on": True, "no": None, "rgb": [1, 2, {"a": "7"}]}
-    hass.bus.async_fire("call_service", {
-        "domain": "light", "service": "dim", "service_data": {"entity_id": "switch.a", **data}})
-    _call(hass, "turn_on", "switch.a")
-    await wait_for(lambda: len(commands) == 2)
-    hass.services.async_register("light", "dim", callback(lambda call: got.append(dict(call.data))))
-    hass.services.async_register("switch", "turn_on", callback(lambda call: got.append(dict(call.data))))
-    client = await hass_ws_client(hass)
-    for command in commands:
-        await client.send_json_auto_id(command)
-        assert (await client.receive_json())["success"]
-    assert got == [{"entity_id": ["light.well"], **data}, {"entity_id": ["light.well"]}]
-    registry.async_remove("light.well")
-    await client.send_json_auto_id(commands[0])
-    answer = await client.receive_json()
-    assert not answer["success"] and pump.id in answer["error"]["message"] and len(got) == 2
-    go.set()
-
-
-async def test_a_waiting_action_keeps_its_data(hass, remote, config_entry, monkeypatch):
-    """A script can use the same dictionary for the next one."""
-    go = await _back_with_one_missing(hass, remote, config_entry, monkeypatch, ["switch.a", "switch.b"])
-    data = {"entity_id": "switch.a", "level": 17}
-    hass.bus.async_fire("call_service", {"domain": "switch", "service": "turn_on", "service_data": data})
-    await asyncio.sleep(0.1)
-    data |= {"entity_id": "switch.b", "level": 25}
-    go.set()
-    await wait_for(lambda: remote.service_calls)
-    assert remote.service_calls[0]["service_data"] == {"entity_id": ["switch.a"], "level": 17}
-
-
 async def _hidden_left_out(hass, remote, config_entry, **sources):
     _has(remote, **sources)
     remote.registry_entities = [{"ei": source} for source in remote.states]
@@ -2218,17 +2045,6 @@ async def test_a_group_member_whose_registry_entry_was_deleted(hass, remote, con
     assert hass.states.get("group.garage_all").attributes["entity_id"] == ["switch.garage_pump"]
 
 
-async def test_a_device_replaced_before_the_names_are_known(hass, remote, config_entry, monkeypatch, caplog):
-    """The other entity of the action gets it."""
-    go = await _back_with_one_missing(hass, remote, config_entry, monkeypatch, ["switch.a", "switch.b"])
-    remote.registry_ids["switch.a"] = "9"
-    _call(hass, "turn_off", ["switch.a", "switch.b"])
-    await wait_for(lambda: remote.service_calls and "did not get the action" in caplog.text)
-    assert [call["service_data"]["entity_id"] for call in remote.service_calls] == [["switch.b"]]
-    go.set()
-    await _settled(hass, config_entry)
-
-
 async def test_a_new_hidden_entity_on_a_registry_that_keeps_changing(hass, remote, config_entry, monkeypatch):
     """It came after the other reads: its own first one is not the last resort."""
     await _hidden_left_out(hass, remote, config_entry, switch__pump="1", switch__lamp="2")
@@ -2297,18 +2113,6 @@ async def test_held_entities_find_their_entries_at_once(hass, remote, config_ent
     await wait_for(lambda: state_of(hass, "sensor.s99") == "on" and not link._placement_stale)
     await _settled(hass, config_entry)
     assert len(reads) < 60
-
-
-async def test_the_names_are_not_known_before_the_last_answer(hass, remote, config_entry, monkeypatch):
-    """Not even when the whole list is relayed again meanwhile, for another remote."""
-    go = await _back_with_one_missing(hass, remote, config_entry, monkeypatch, ["switch.b"])
-    link = config_entry.runtime_data
-    await wait_for(lambda: hasattr(go, "tasks") and not link._unsure)
-    link.relay_again()
-    await asyncio.sleep(0.1)
-    assert not link._names_known
-    go.set()
-    await wait_for(lambda: link._names_known)
 
 
 async def test_a_native_entity_that_takes_the_name_of_a_copy(hass, remote, config_entry):

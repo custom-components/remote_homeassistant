@@ -186,9 +186,6 @@ class RemoteConnection:
         self._metadata_asked = set()  # ids of the commands without an answer yet, even once it is too late for it
         self._metadata_too_big = 0  # times in a row
         self._moved = set()  # names given to another entity since the registries were read
-        self._names_known = False  # whether the remote told, since the link is up, which entity has each name
-        self._is_admin = False  # the token's user on the remote
-        self._sent_by_id = 0  # actions of _send_by_id without an answer yet
         self._member_of = {}  # member -> the groups that had it, remote IDs; may tell of a group that no longer does
         self._appeared = set()  # local IDs that groups can give to another entity
         self._groups = {}  # the remote's groups -> their members, as named there
@@ -609,7 +606,7 @@ class RemoteConnection:
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
             was_connected = self._connection is not None
-            self._connection, self._names_known = None, False
+            self._connection = None
             self._subscriptions = {}
             for future in self._pending.values():
                 if not future.done():
@@ -635,18 +632,6 @@ class RemoteConnection:
             self._auth_failed(STATE_AUTH_INVALID, "auth_invalid")
         if message.get("type") != api.TYPE_AUTH_OK:
             raise _LinkError("connect_failed", f"unexpected answer: {message.get('type')}", "could not log in to %s: %s")
-        self._is_admin = await self._ask_is_admin(connection)
-
-    async def _ask_is_admin(self, connection):
-        """Before anything else is sent: an action as soon as the link is up depends on it."""
-        try:
-            await connection.send_json({"id": self._next_id(), "type": "auth/current_user"})
-            message = await connection.receive_json(timeout=CALL_TIMEOUT)
-            return bool(message["result"]["is_admin"])
-        except (aiohttp.ClientError, OSError, TimeoutError) as err:
-            raise _LinkError("connect_failed", err, "could not log in to %s: %s") from err
-        except (TypeError, ValueError, KeyError):  # refused, or a link that closed: the next read tells
-            return False
 
     def _auth_failed(self, state, event):
         """Stop: more attempts could get this instance banned by the remote, and only the user can fix it."""
@@ -829,6 +814,7 @@ class RemoteConnection:
             return
 
         event_data = copy.deepcopy(event_data)
+        event_data["service_data"]["entity_id"] = list(entity_ids)
         for target in LOCAL_TARGETS:
             event_data["service_data"].pop(target, None)
 
@@ -836,46 +822,13 @@ class RemoteConnection:
         # doesn't accept that one
         event_data.pop("service_call_id", None)
 
-        # Until the remote told which entity has each name, a name can be the one of another device by now.
-        # And as long as such an action has no answer, for the next ones not to overtake it.
-        if self._is_admin and self._connection is not None and (not self._names_known or self._sent_by_id):
-            await self._send_by_id(entity_ids, **event_data)
-            return
-        event_data["service_data"]["entity_id"] = list(entity_ids)
-        await self._send_action(event_data, entity_ids, self.call(event.event_type, **event_data))
-
-    async def _send_by_id(self, entity_ids, domain, service, service_data):
-        """Send an action to entities by the ID of their registry entry, which a rename does not change.
-
-        The remote finds them itself when it runs the action, and refuses it for one that is gone. Only its scripts
-        take such an ID, and only for an administrator. One command each: a refusal must not stop the others.
-        """
-        del service_data["entity_id"]
-        known = {source: self.ids.source_id(source) for source in entity_ids}
-        self._sent_by_id += 1
-        try:
-            await asyncio.gather(*(
-                self._send_action({"domain": domain, "service": service}, {source}, self.call(
-                    "execute_script",
-                    sequence=[{
-                        "service": f"{domain}.{service}",
-                        "target": {"entity_id": [entry_id or source]},
-                        "data": "{{ data }}",  # not the data itself: the remote would render a template in it
-                    }],
-                    variables={"data": service_data},
-                ), entry_id) for source, entry_id in known.items()
-            ))
-        finally:
-            self._sent_by_id -= 1
-
-    async def _send_action(self, event_data, entity_ids, call, entry_id=None):
-        """Await the call of an action, and log what went wrong."""
-        action = f"{event_data.get('domain')}.{event_data.get('service')}"
         # Not the service data: it can hold alarm codes or messages.
+        action = f"{event_data.get('domain')}.{event_data.get('service')}"
         targets = describe_error(", ".join(sorted(entity_ids)), None)
+        _LOGGER.debug("forward %s to %s", action, targets)
+
         try:
-            _LOGGER.debug("forward %s to %s", action, targets)
-            message = await call
+            message = await self.call(event.event_type, **event_data)
         except NoAnswer:
             # Sent: the remote answers a call_service when the action ends, a long script answers late.
             _LOGGER.debug("%s for %s: no answer from %s yet, it may still be running", action, targets, self.log_name)
@@ -888,10 +841,10 @@ class RemoteConnection:
             log("%s for %s was not sent to %s: %s", action, targets, self.log_name, self._describe(err))
             return
         if not message.get("success", True):
-            error = self._error_of(message)
-            if entry_id and entry_id in str((message.get("error") or {}).get("message")):
-                error = "this entity was removed there, the one that now has its name did not get the action"
-            _LOGGER.warning("%s refused %s for %s: %s", self.log_name, action, targets, error)
+            _LOGGER.warning(
+                "%s refused %s for %s: %s",
+                self.log_name, action, targets, self._error_of(message),
+            )
 
     def _relay(self, entity_id, state, attr):
         """Publish a remote state on this instance, unless a filter leaves it out. Changes attr."""
@@ -1167,7 +1120,6 @@ class RemoteConnection:
 
     def _list_attached(self):
         """Every entity of the list has its entry: settle what depended on that, here and for the other remotes."""
-        self._names_known = True
         self.ids.mark_gone(self._held)
         if self.registry_metadata.enabled:
             self.registry_metadata.restore_deselected()  # those renamed on the remote out of the selection

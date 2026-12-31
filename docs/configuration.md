@@ -94,7 +94,6 @@ The token does not need an administrator. On the remote:
 | Works with a non-administrator token | Refused to it |
 |---|---|
 | States, actions on entities, proxy actions, cameras | Actions reserved to administrators (restarting the remote, for one) |
-| Actions right after a reconnection, by name | The same by registry ID, which finds an entity [renamed during the outage](how-it-works.md#when-the-link-drops) |
 | `state_changed` and `service_registered` events | Events outside the list Home Assistant allows to every user; the log says `remote … does not send the … events: Unauthorized` |
 
 Revoking the token, or deleting the user, cuts the link at once.
