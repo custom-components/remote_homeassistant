@@ -142,3 +142,17 @@ async def test_deselection_restores_original_category_and_device(hass, config_en
     assert after.entity_category is EntityCategory.DIAGNOSTIC
     assert after.device_id == original_device.id
     assert after.id == before.id
+
+
+async def test_a_copied_device_deleted_here_is_made_again_when_an_entity_needs_it(hass, config_entry):
+    item = metadata(hass, config_entry)
+    registry, devices = er.async_get(hass), dr.async_get(hass)
+    first = local(hass)
+    item.apply("number.timer", first)
+    device = devices.async_get(registry.async_get(first.entity_id).device_id)
+    registry.async_remove(first.entity_id)
+    assert item.removable(device)
+    devices.async_remove_device(device.id)
+    again = local(hass, unique_id="again")
+    item.apply("number.timer", again)
+    assert devices.async_get(registry.async_get(again.entity_id).device_id).name == "Plug"

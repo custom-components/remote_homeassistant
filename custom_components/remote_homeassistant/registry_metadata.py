@@ -48,8 +48,9 @@ class RegistryMetadata:
     def device(self, remote_id):
         if not remote_id or remote_id not in self.devices:
             return None
-        if remote_id in self.local_devices:
-            return self.local_devices[remote_id]
+        known = self.local_devices.get(remote_id)
+        if known and dr.async_get(self.hass).async_get(known):  # else deleted here meanwhile
+            return known
         source = self.devices[remote_id]
         device = dr.async_get(self.hass).async_get_or_create(
             config_entry_id=self.entry.entry_id,
