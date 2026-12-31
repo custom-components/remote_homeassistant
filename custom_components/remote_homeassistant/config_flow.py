@@ -48,6 +48,7 @@ from .const import (
     CONF_LOAD_COMPONENTS,
     CONF_MAIN,
     CONF_OPTIONS,
+    CONF_RELAY_REPAIRS,
     CONF_REMOTE,
     CONF_SECURE,
     CONF_SERVICE_PREFIX,
@@ -458,6 +459,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         NumberSelectorConfig(min=0, max=3600, step=1, unit_of_measurement="s",
                                              mode=NumberSelectorMode.BOX)
                     ),
+                    vol.Optional(CONF_RELAY_REPAIRS, default=self.config_entry.options.get(CONF_RELAY_REPAIRS, True)): bool,
                 }
             ),
         )

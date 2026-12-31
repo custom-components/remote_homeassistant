@@ -83,7 +83,8 @@
           "load_components": "加载尚未加载的组件",
           "service_prefix": "服务前缀",
           "services": "远程服务",
-          "camera_interval": "摄像头图像间隔（秒）"
+          "camera_interval": "摄像头图像间隔（秒）",
+          "relay_repairs": "显示远程实例的修复项"
         },
         "data_description": {
           "entity_prefix": "添加到从此远程实例转发的实体 ID 前，例如 garage_。",
@@ -91,7 +92,8 @@
           "load_components": "在本实例上加载这些集成，以便对转发的实体执行相应动作。",
           "service_prefix": "添加到本实例可用的远程动作名称前。",
           "services": "选择要在本实例上使用的远程动作。",
-          "camera_interval": "向远程实例请求同一摄像头图像的最短间隔（秒）。间隔内会重复显示上一张图像，以节省按流量计费的网络（如 4G）的用量。留空时，实时画面每秒最多显示一张图像。"
+          "camera_interval": "向远程实例请求同一摄像头图像的最短间隔（秒）。间隔内会重复显示上一张图像，以节省按流量计费的网络（如 4G）的用量。留空时，实时画面每秒最多显示一张图像。",
+          "relay_repairs": "显示在本实例的“设置 → 修复”中，并标有远程实例的名称。关闭后，仅在远程实例上显示。"
         }
       },
       "domain_entity_filters": {

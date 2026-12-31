@@ -83,7 +83,8 @@
           "load_components": "Carregar componente (se não estiver carregado)",
           "service_prefix": "Prefixo do serviço",
           "services": "Serviços remotos",
-          "camera_interval": "Segundos entre imagens da câmera"
+          "camera_interval": "Segundos entre imagens da câmera",
+          "relay_repairs": "Mostrar os reparos do remoto"
         },
         "data_description": {
           "entity_prefix": "Adicionado antes dos IDs das entidades retransmitidas deste remoto, como garage_.",
@@ -91,7 +92,8 @@
           "load_components": "Integrações a carregar nesta instância para que suas ações existam para as entidades retransmitidas.",
           "service_prefix": "Adicionado antes das ações do remoto disponibilizadas aqui.",
           "services": "Ações do remoto a disponibilizar nesta instância.",
-          "camera_interval": "Mínimo de segundos entre duas imagens de uma câmera pedidas ao remoto; até lá, a última imagem é mostrada de novo. Economiza dados em uma conexão tarifada (4G). Vazio: no máximo uma imagem por segundo na visualização ao vivo."
+          "camera_interval": "Mínimo de segundos entre duas imagens de uma câmera pedidas ao remoto; até lá, a última imagem é mostrada de novo. Economiza dados em uma conexão tarifada (4G). Vazio: no máximo uma imagem por segundo na visualização ao vivo.",
+          "relay_repairs": "Mostrados em Configurações → Reparos desta instância, com o nome do remoto. Desativado: ficam apenas no remoto."
         }
       },
       "domain_entity_filters": {

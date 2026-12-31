@@ -2,6 +2,12 @@
 
 What changes in each version, as Home Assistant shows it when updating. Older versions: [GitHub releases](https://github.com/custom-components/remote_homeassistant/releases).
 
+## 4.8.2 - Choose whether to show the remote's repairs
+
+### New
+
+- **The remote's repairs can be turned off.** "Show the remote's repairs", in the first step of the options of each remote. Off, they stay on the remote only. On by default: nothing changes until you turn it off (#478). Not available for remotes set up in YAML.
+
 ## 4.8.1 - Repairs no longer loop between two linked instances
 
 Update as soon as you can if two of your instances are linked both ways, each one a remote of the other. Updating one of them stops the loop.
