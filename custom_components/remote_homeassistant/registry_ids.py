@@ -149,7 +149,10 @@ class RelayedIds:
         return f"{domain}.{self._prefix}{object_id}"
 
     def last_id(self, source):
-        """The ID of an entity that may be missing now: the one it had, or would have. None: another one has it."""
+        """The ID of an entity that may be missing now: the one it had, or would have. None: another relayed one has it.
+
+        A local entity with that ID can be the very one: the remote relays it from here.
+        """
         if (entity_id := self.entity_id(source)) is not None:
             return entity_id
         entity_id = self.automatic_id(source).lower()
@@ -157,11 +160,8 @@ class RelayedIds:
             self._registry.async_get_entity_id(source.partition(".")[0], DOMAIN, self._unique_id(source)) or "")
         if entry is not None and GIVEN in (options := _options(entry)) and options.get(SOURCE, source) == source:
             return entry.entity_id
-        if self._registry.async_get(entity_id) is not entry:
-            return None
-        # Without an entry, the state can still be its own: the user deleted the entry
-        state = None if entry else self._hass.states.get(entity_id)
-        return entity_id if state is None or state.attributes.get("unique_id") == self._unique_id(source) else None
+        holder = self._registry.async_get(entity_id)
+        return None if holder is not None and holder is not entry and _is_relayed(holder) else entity_id
 
     def source_id(self, source):
         """What the remote told of it before: the id of its registry entry there."""

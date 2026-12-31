@@ -2117,6 +2117,7 @@ async def test_decimals_asked_for_do_not_hold_actions(hass, remote, config_entry
     remote.available = True
     await wait_for(lambda: state_of(hass, "switch.garage_pump") == "on")
     await _settled(hass, config_entry)
+    await wait_for(lambda: any("entity_registry_updated" in events for events in remote._subscriptions.values()))
     go = _slow_registry(monkeypatch, remote, "sensor.power")
     await remote.push_event({"action": "update", "entity_id": "sensor.power", "changes": {"options": {}}},
                             "entity_registry_updated")
@@ -2372,3 +2373,14 @@ async def test_a_large_group_whose_members_come_late(hass, remote, config_entry,
     assert len(asked) < 2500
     assert len(checked) < 5000
     assert len(hass.states.get("group.all").attributes["entity_id"]) == 100
+
+
+async def test_a_group_with_an_entity_of_this_instance(hass, remote, config_entry):
+    """The remote relays it from here, and has it in a group: that member is the entity here."""
+    er.async_get(hass).async_get_or_create("switch", "demo", "gate", suggested_object_id="gate")
+    hass.states.async_set("switch.gate", "on")
+    _has(remote, switch__lamp="1", group__all=None)
+    remote.states["group.all"]["attributes"]["entity_id"] = ["switch.gate", "switch.lamp"]
+    await _start(hass, config_entry, remote, "switch.lamp", "group.all", prefix="")
+    await _settled(hass, config_entry)
+    assert hass.states.get("group.all").attributes["entity_id"] == ["switch.gate", "switch.lamp"]
