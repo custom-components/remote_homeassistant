@@ -95,7 +95,7 @@ rules:
   entity-device-class: done
   entity-disabled-by-default:
     status: exempt
-    comment: Three sensors per remote, the most active one changes once a minute at most.
+    comment: Three sensors per remote. Data received changes once a minute at most, the two others with the link.
   entity-translations: done
   exception-translations: done
   icon-translations: done
