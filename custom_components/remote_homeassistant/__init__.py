@@ -154,6 +154,15 @@ def async_yaml_to_config_entry(instance_conf):
     return conf, options
 
 
+def yaml_applies(entry, position):
+    """Whether the YAML sets this entry up. Else it would replace what the user chose in the UI, the entity IDs included."""
+    if entry.source == SOURCE_IMPORT:
+        return True
+    _LOGGER.warning("YAML remote instance #%s is ignored: this remote was not set up from YAML, its options are in the UI. "
+                    "Remove it from configuration.yaml", position)
+    return False
+
+
 async def _async_update_config_entry_if_from_yaml(hass, entries_by_id, conf, position):
     """Update a config entry with the latest yaml."""
     try:
@@ -169,7 +178,7 @@ async def _async_update_config_entry_if_from_yaml(hass, entries_by_id, conf, pos
         _LOGGER.error("YAML reload of remote instance #%s failed: %s", position, describe_error(err, conf[CONF_HOST]))
     else:
         entry = entries_by_id.get(info["uuid"])
-        if entry:
+        if entry and yaml_applies(entry, position):
             data, options = async_yaml_to_config_entry(conf)
             if NOTED_PREFIX in entry.data:
                 data[NOTED_PREFIX] = entry.data[NOTED_PREFIX]

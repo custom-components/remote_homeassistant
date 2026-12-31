@@ -26,6 +26,7 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 - **`homeassistant.toggle` on a relayed entity works.** The remote received it twice, and the second one undid the first. `homeassistant.turn_on` and `turn_off` are sent once too.
 - **No more `_2` lines that stay `unavailable`** next to an entity that works: the entity and its line in the entity registry are one again (#363).
 - **Removing a remote removes its entities** from the entity registry (#302). Lines left by remotes removed before stay: remove them in Settings → Devices & services → Entities.
+- **A remote added from the interface keeps its options when it is also in `configuration.yaml`.** The YAML replaced them, the entity prefix included, at each start and at each `remote_homeassistant.reload`. It is ignored now, and the log says so: remove it from the file.
 - With only labels or areas under Only, and no entity in them yet, the remote sent every state, for nothing. It sends none now.
 - Updating from 4.6 with capitals in the entity prefix moved the cameras you had renamed to another ID.
 - **Two instances that relay each other no longer multiply their entities.** Each one leaves out its own entities when they come back from the other, cameras included, instead of copying them again and again with one more prefix (#294). An instance relayed through another one still works. The main instance alone needs this version, whatever 4.x the other one runs. Copies made before stay in the entity registry, `unavailable`: remove them in Settings → Devices & services → Entities.
@@ -34,6 +35,7 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 
 - **Two remotes with the same entity ID** wrote to it in turn. The one that has it in the entity registry keeps it, the entity of the other gets a new ID such as `sensor.temperature_2`. A repair lists the old and new IDs: update the automations and dashboards that use them. An entity prefix per remote avoids this.
 - **Entities you renamed before 4.9** keep the ID their state has always had, not the name you chose, which had no effect. A repair lists them: you can rename them again.
+- **A remote added from the interface and also in `configuration.yaml`** now follows the interface only: check its options there if you were changing them in the file.
 - **To change the address or the token of a remote, use ⋮ → Reconfigure, never remove it and add it again.** Removing a remote now also removes the names, areas and labels of its entities.
 - **Going back to 4.8** keeps the IDs and the settings, with three exceptions. An entity you renamed in 4.9 is back under its ID without the new name, until you update again. Two remotes that used the same ID write to it in turn again. Filters by integration and hidden entities are ignored: replace them first, and remove these keys from the YAML, which 4.8 refuses. Make a backup before updating, as for any update.
 
