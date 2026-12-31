@@ -157,8 +157,15 @@ class RelayedIds:
             self._registry.async_get_entity_id(source.partition(".")[0], DOMAIN, self._unique_id(source)) or "")
         if entry is not None and GIVEN in (options := _options(entry)) and options.get(SOURCE, source) == source:
             return entry.entity_id
-        holder = self._registry.async_get(entity_id)
-        return entity_id if holder is entry and (entry or self._hass.states.get(entity_id) is None) else None
+        if self._registry.async_get(entity_id) is not entry:
+            return None
+        # Without an entry, the state can still be its own: the user deleted the entry
+        state = None if entry else self._hass.states.get(entity_id)
+        return entity_id if state is None or state.attributes.get("unique_id") == self._unique_id(source) else None
+
+    def sources_of(self, entry_ids):
+        """The entities attached to these registry entries now."""
+        return {source for source, entry_id in self._entries.items() if entry_id in entry_ids}
 
     def source_id(self, source):
         """What the remote told of it before: the id of its registry entry there."""
