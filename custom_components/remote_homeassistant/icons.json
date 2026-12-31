@@ -1,0 +1,20 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "default": "mdi:lan-pending",
+        "state": {
+          "connected": "mdi:lan-connect",
+          "disconnected": "mdi:lan-disconnect",
+          "auth_invalid": "mdi:lock-alert",
+          "auth_required": "mdi:lock-alert"
+        }
+      }
+    }
+  },
+  "services": {
+    "reload": {
+      "service": "mdi:reload"
+    }
+  }
+}

@@ -7,6 +7,7 @@ The remote instance does almost nothing: it answers one small page that says who
 - [The path of a state](#the-path-of-a-state)
 - [The path of an action](#the-path-of-an-action)
 - [When the link drops](#when-the-link-drops)
+- [Known limitations](#known-limitations)
 - [Under the hood](#under-the-hood)
 
 ## The big picture
@@ -168,6 +169,17 @@ triggers:
 ```
 
 The relayed entities becoming `unavailable` can be watched too. A trigger on any state change of a relayed entity fires on the drop and on the return: add `not_from: unavailable` and `not_to: unavailable` where that matters.
+
+## Known limitations
+
+- **Not relayed:** camera video streams (images only), action responses (weather forecasts, to-do items, calendar events), areas and labels, the history of an outage.
+- **Actions need their domain here.** `vacuum.start` on a relayed vacuum works once the main instance has the `vacuum` domain: see [Missing components](configuration.md#missing-components).
+- **Only entities cross the link in an action.** An area, a device, a label or a floor is one of the main instance. An action without an entity needs a [proxy action](configuration.md#proxy-actions).
+- **An action during an outage is lost**, and one in the first moments after it goes by the name the entity had before: see [When the link drops](#when-the-link-drops).
+- **A chatty sensor cannot be slowed down from here**, only left out: see [Data usage](filtering.md#data-usage-on-a-metered-link).
+- **An entity without a unique ID on the remote** is a new one here once renamed there, and filters by integration or hidden entities do not see it.
+- **Disabling a relayed entity here does not stop its state**, except for cameras: leave it out under Never.
+- **Three or more instances relaying each other in a circle** still copy each other's entities: see [Thousands of entities](troubleshooting.md#thousands-of-entities-with-repeated-prefixes).
 
 ## Under the hood
 

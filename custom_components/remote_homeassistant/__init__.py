@@ -273,6 +273,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry):
     forget(hass, entry)
 
 
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device_entry):
+    """Delete on the page of a device: by hand, as Home Assistant removes its entities and their settings with it."""
+    remote = getattr(entry, "runtime_data", None)
+    return remote is not None and remote.registry_metadata.removable(device_entry)
+
+
 @callback
 def _async_import_options_from_yaml(hass: HomeAssistant, entry: ConfigEntry):
     """Import options from YAML into options section of config entry."""

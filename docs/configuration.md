@@ -264,6 +264,10 @@ Local names, areas and other user customizations are not copied from the remote;
 rename entities locally through Home Assistant as usual. No device-control
 commands are issued.
 
+A device removed from the remote stays here with its entities and their settings, in case it
+comes back. To remove it for good, open its page, then ⋮ → Delete: its entities go with it.
+Home Assistant refuses while the remote still has the device and entities here use it.
+
 ## Removal
 
 On the main instance:

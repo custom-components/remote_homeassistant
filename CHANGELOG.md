@@ -18,6 +18,10 @@ Entities keep the IDs your automations and dashboards use, their settings and th
 - **Keep the device and the category of remote entities.** Choose the entities under "Copy device grouping and categories for these remote entities" in the options, or `registry_metadata_entities` in YAML: they are grouped under their device and marked as configuration or diagnostic, as on the remote. Entity IDs do not change. Deselecting an entity puts back what it had. It takes entity IDs only, not patterns such as `sensor.*_battery`. See [configuration](https://github.com/custom-components/remote_homeassistant/blob/master/docs/configuration.md#copy-device-grouping-and-categories).
 - **A Connectivity sensor per remote**, on while the link is up and off otherwise, for automations and alerts (#221). The connection sensor, which tells why, stays as it is.
 
+- **Errors in your language.** When a camera control or a proxy action fails because the remote is not connected, does not answer or refuses it, the message is in the language of the interface and names the remote.
+- **A copied device the remote no longer has can be deleted** from its page (⋮ → Delete), with its entities.
+- The connection sensor has an icon for each state, and the documentation has [examples](https://github.com/custom-components/remote_homeassistant/blob/master/docs/examples.md) and the [known limitations](https://github.com/custom-components/remote_homeassistant/blob/master/docs/how-it-works.md#known-limitations).
+
 ### Fixes
 
 - **No more `_2` lines that stay `unavailable`** next to an entity that works: the entity and its line in the entity registry are one again (#363).

@@ -288,5 +288,16 @@
       "title": "{remote}: premenovanie entít už funguje",
       "description": "Tieto entity ste premenovali, ale ich stav zostával pod predchádzajúcim ID. Toto ID sa zachováva, aby vaše automatizácie fungovali ďalej. Môžete ich znova premenovať. S iným názvom než prvýkrát sa presunie aj história, s rovnakým zostane pod starým ID. V zátvorkách je názov, ktorý ste zvolili:\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} nie je pripojený: akcia nebola odoslaná."
+    },
+    "no_answer": {
+      "message": "{remote} neodpovedal. Akcia sa tam ešte môže vykonať."
+    },
+    "action_refused": {
+      "message": "{remote} odmietol akciu: {error}"
+    }
   }
 }

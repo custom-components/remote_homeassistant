@@ -66,27 +66,46 @@ rules:
   test-coverage: done
 
   # Gold
-  devices: todo
+  devices:
+    status: done
+    comment: One per remote, with its installation type and version; those of the remote on request.
   diagnostics: done
   discovery: done
-  discovery-update-info: todo
-  docs-data-update: todo
-  docs-examples: todo
-  docs-known-limitations: todo
-  docs-supported-devices: todo
-  docs-supported-functions: todo
+  discovery-update-info:
+    status: todo
+    comment: >
+      To decide. The announcement on the network is not authenticated: following it would send the
+      access token to whoever announces the ID of the remote, and replace an address that goes
+      through a VPN or HTTPS by the local one. Reconfigure changes the address by hand.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: exempt
+    comment: No physical device. The versions of Home Assistant it works with are in the README.
+  docs-supported-functions: done
   docs-troubleshooting: done
-  docs-use-cases: todo
-  dynamic-devices: todo
-  entity-category: todo
-  entity-device-class: todo
-  entity-disabled-by-default: todo
-  entity-translations: todo
-  exception-translations: todo
-  icon-translations: todo
+  docs-use-cases: done
+  dynamic-devices:
+    status: done
+    comment: New entities and copied devices of the remote come in without a reload.
+  entity-category:
+    status: done
+    comment: Connectivity and data received are diagnostic; the connection sensor is the main entity.
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: exempt
+    comment: Three sensors per remote, the most active one changes once a minute at most.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
   reconfiguration-flow: done
-  repair-issues: todo
-  stale-devices: todo
+  repair-issues: done
+  stale-devices:
+    status: done
+    comment: >
+      Deleted by hand from the page of the device. Doing it automatically would remove its entities
+      too, whose settings are kept in case they come back.
 
   # Platinum
   async-dependency:

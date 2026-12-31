@@ -288,5 +288,16 @@
       "title": "{remote}: entitateak berrizendatzeak badabil orain",
       "description": "Entitate hauek berrizendatu zenituen, baina haien egoerak aurreko IDarekin jarraitzen zuen. ID hori mantendu da, zure automatizazioek funtzionatzen jarrai dezaten. Berriro berrizendatu ditzakezu. Lehen aldian ez bezalako izen batekin, historiak jarraituko die; izen berarekin, ID zaharrean geratuko da. Parentesi artean, aukeratu zenuen izena:\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} ez dago konektatuta: ekintza ez da bidali."
+    },
+    "no_answer": {
+      "message": "{remote} instantziak ez du erantzun. Baliteke ekintza han oraindik exekutatzea."
+    },
+    "action_refused": {
+      "message": "{remote} instantziak ekintza ukatu du: {error}"
+    }
   }
 }

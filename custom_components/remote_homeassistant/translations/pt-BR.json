@@ -288,5 +288,16 @@
       "title": "{remote}: renomear entidades agora funciona",
       "description": "Você havia renomeado estas entidades, mas o estado delas continuava no ID anterior. Esse ID foi mantido para que suas automações continuem funcionando. Você pode renomeá-las de novo. Com um nome diferente do da primeira vez, o histórico acompanha; com o mesmo, ele fica no ID antigo. Entre parênteses, o nome que você havia escolhido:\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} não está conectado: a ação não foi enviada."
+    },
+    "no_answer": {
+      "message": "{remote} não respondeu. A ação ainda pode ser executada lá."
+    },
+    "action_refused": {
+      "message": "{remote} recusou a ação: {error}"
+    }
   }
 }

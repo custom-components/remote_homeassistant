@@ -63,6 +63,17 @@ class RegistryMetadata:
         self.local_devices[remote_id] = device.id
         return device.id
 
+    def removable(self, device):
+        """A copied device the remote no longer has, or that groups nothing here: never the remote's own."""
+        prefix = f"{self.entry.unique_id}:device:"
+        remote_id = next((i[1].removeprefix(prefix) for i in device.identifiers
+                          if i[0] == DOMAIN and i[1].startswith(prefix)), None)
+        if remote_id is None:
+            return False
+        if self.devices is not None and remote_id not in self.devices:
+            return True
+        return not er.async_entries_for_device(er.async_get(self.hass), device.id, include_disabled_entities=True)
+
     def apply(self, source_id, local):
         """Update metadata only: never names, entity IDs, state values or controls."""
         source = self.entities.get(source_id)

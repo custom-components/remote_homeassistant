@@ -355,7 +355,17 @@ class RemoteConnection:
         message = await self.call("call_service", timeout=SERVICE_CALL_LIMIT, domain=domain, service=service,
                                   service_data={"entity_id": entity_id})
         if not message.get("success", True):
-            raise HomeAssistantError((message.get("error") or {}).get("message") or "refused by the remote")
+            raise self.refused(message)
+
+    def refused(self, message):
+        """The error for an action the remote refused, with its reason."""
+        reason = (message.get("error") or {}).get("message") or "refused by the remote"
+        return HomeAssistantError(reason, **self._translated("action_refused", error=str(reason)))
+
+    def _translated(self, key, **placeholders):
+        """What the frontend shows instead of the English message, which stays in the logs."""
+        return {"translation_domain": DOMAIN, "translation_key": key,
+                "translation_placeholders": {"remote": self._entry.title, **placeholders}}
 
     @callback
     def _update_camera(self, remote_entity_id, unique_id, state, attr):
@@ -724,7 +734,7 @@ class RemoteConnection:
         """
         connection = self._connection
         if connection is None or connection.closed:
-            raise HomeAssistantError(f"{self.log_name} is not connected")
+            raise HomeAssistantError(f"{self.log_name} is not connected", **self._translated("not_connected"))
 
         _id = self._next_id()
         future = self._pending[_id] = self._hass.loop.create_future()
@@ -737,9 +747,10 @@ class RemoteConnection:
             async with asyncio.timeout(timeout or CALL_TIMEOUT):
                 return await future
         except (aiohttp.ClientError, ConnectionError) as err:
-            raise HomeAssistantError(f"{self.log_name} is not connected: {self._describe(err)}") from err
+            raise HomeAssistantError(f"{self.log_name} is not connected: {self._describe(err)}",
+                                     **self._translated("no_answer")) from err  # it can have left before the cut
         except TimeoutError as err:
-            raise NoAnswer(f"{self.log_name} did not answer") from err
+            raise NoAnswer(f"{self.log_name} did not answer", **self._translated("no_answer")) from err
         finally:
             self._pending.pop(_id, None)
             self._on_answer.pop(_id, None)

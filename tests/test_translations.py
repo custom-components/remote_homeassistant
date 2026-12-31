@@ -1,6 +1,7 @@
 """Every language says the same things: a missing key shows as a raw key or in English."""
 import json
 from pathlib import Path
+from string import Formatter
 from types import SimpleNamespace
 
 import pytest
@@ -61,3 +62,16 @@ def test_first_screen_choices_are_translated(language):
 def test_the_hint_names_the_choice_as_the_first_screen_shows_it(language):
     data = _load(language)
     assert data["selector"]["instance_type"]["options"]["remote"] in data["config"]["error"]["missing_endpoint"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_errors_have_the_placeholders_the_code_gives(language):
+    names = {key: {name for _, name, _, _ in Formatter().parse(error["message"]) if name}
+             for key, error in _load(language)["exceptions"].items()}
+    assert names == {"not_connected": {"remote"}, "no_answer": {"remote"}, "action_refused": {"remote", "error"}}
+
+
+def test_every_icon_is_for_a_state_or_an_action_that_exists():
+    icons = json.loads((FOLDER.parent / "icons.json").read_text(encoding="utf-8"))
+    assert set(icons["entity"]["sensor"]["connection"]["state"]) <= _sensor_states()
+    assert set(icons["services"]) == {"reload"}

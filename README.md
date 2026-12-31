@@ -32,7 +32,7 @@ The main instance shows the entities of one or more remote instances as its own,
 | Device grouping and configuration/diagnostic categories | Optional, for [selected ordinary entities](docs/configuration.md#copy-device-grouping-and-categories); local entity IDs are kept |
 | Areas, labels, history recorded during an outage | Not relayed; areas and labels of the remote can choose what is relayed |
 
-Each remote also has a **Connectivity** sensor, on while the link is up, for your automations.
+Each remote also has three sensors of its own: **Connectivity**, on while the link is up, for your automations; **Connection**, which tells why it is not (connecting, token refused…); **Data received**, how much data came in since the link started.
 
 During an outage, actions are not kept for later: an action called while the link is down is written to the log and dropped.
 
@@ -64,7 +64,8 @@ Details, YAML and every option: [Configuration](docs/configuration.md).
 
 | Page | What is in it |
 |---|---|
-| [How it works](docs/how-it-works.md) | The link, a connection step by step, the path of a state and of an action, outages. With diagrams |
+| [How it works](docs/how-it-works.md) | The link, a connection step by step, the path of a state and of an action, outages, known limitations. With diagrams |
+| [Examples](docs/examples.md) | What it is for, automations to copy |
 | [Configuration](docs/configuration.md) | Setup on both instances, options, changing the address or the token, a dedicated user, YAML, proxy actions, removal |
 | [Choosing what is relayed](docs/filtering.md) | Only and Never (domains, integrations, labels, areas, patterns, hidden entities), filters above / below, subscribed events, data usage on a metered link |
 | [Troubleshooting](docs/troubleshooting.md) | The common problems and their fixes, and what to attach to a bug report |
