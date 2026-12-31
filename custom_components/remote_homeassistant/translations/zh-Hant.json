@@ -288,5 +288,16 @@
       "title": "{remote}：現在可以重新命名實體了",
       "description": "您曾重新命名這些實體，但它們的狀態仍保留在先前的 ID 下。為了讓您的自動化繼續運作，該 ID 被保留。您可以再次重新命名它們。若使用與第一次不同的名稱，歷史記錄會隨之移轉；若使用相同的名稱，歷史記錄會留在舊 ID 下。括號中是您當時選擇的名稱：\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} 未連線：動作未送出。"
+    },
+    "no_answer": {
+      "message": "{remote} 未回應。該動作可能仍會在該處執行。"
+    },
+    "action_refused": {
+      "message": "{remote} 拒絕了該動作：{error}"
+    }
   }
 }

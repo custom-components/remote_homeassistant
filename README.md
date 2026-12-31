@@ -11,10 +11,19 @@ _Link several Home Assistant instances together._
 
 The main instance shows the entities of one or more remote instances as its own, and sends them its actions. A remote can be another house, a garage, a Raspberry Pi next to a Z-Wave or Zigbee stick: you keep one dashboard and one set of automations.
 
-- States, attributes and cameras of the remote, under a prefix you choose.
-- Actions on these entities are sent to the remote.
-- You choose what is relayed: by domain, integration, label, area, entity or pattern.
-- The link heals by itself; during an outage the entities stay, `unavailable`.
+**What it does**
+
+- **One dashboard, several servers:** states, attributes and cameras of each remote, under a prefix you choose. Actions on these entities are sent to the remote.
+- **Only what you want:** choose by domain, integration, label, area, entity or pattern. On a metered link, what you leave out is not even sent (remote on Home Assistant 2024.9 or later).
+- **Made for links that drop:** it reconnects by itself, and the entities stay, `unavailable`, until it does.
+- **Yours to arrange:** rename the entities, set their area, icon or labels; it all survives restarts and outages.
+- **All in the interface:** setup, options and a new address or token, in 14 languages. YAML works too.
+
+**How it is kept reliable**
+
+- Follows the [Gold rules](custom_components/remote_homeassistant/quality_scale.yaml) of Home Assistant's [quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Our own assessment, with the exemptions explained: Home Assistant only grades its built-in integrations.
+- Each change runs over 600 tests, on the oldest supported Home Assistant and the current one, then links real instances of different versions. At least 95 % of the code is covered.
+- No cloud service needed, and the diagnostics leave out tokens and addresses.
 
 ## What is relayed
 
@@ -32,7 +41,7 @@ The main instance shows the entities of one or more remote instances as its own,
 | Device grouping and configuration/diagnostic categories | Optional, for [selected ordinary entities](docs/configuration.md#copy-device-grouping-and-categories); local entity IDs are kept |
 | Areas, labels, history recorded during an outage | Not relayed; areas and labels of the remote can choose what is relayed |
 
-Each remote also has a **Connectivity** sensor, on while the link is up, for your automations.
+Each remote also has three sensors of its own: **Connectivity**, on while the link is up, for your automations; **Connection**, which tells why it is not (connecting, token refused…); **Data received**, how much data came in since the link started.
 
 During an outage, actions are not kept for later: an action called while the link is down is written to the log and dropped.
 
@@ -64,7 +73,8 @@ Details, YAML and every option: [Configuration](docs/configuration.md).
 
 | Page | What is in it |
 |---|---|
-| [How it works](docs/how-it-works.md) | The link, a connection step by step, the path of a state and of an action, outages. With diagrams |
+| [How it works](docs/how-it-works.md) | The link, a connection step by step, the path of a state and of an action, outages, known limitations. With diagrams |
+| [Examples](docs/examples.md) | What it is for, automations to copy |
 | [Configuration](docs/configuration.md) | Setup on both instances, options, changing the address or the token, a dedicated user, YAML, proxy actions, removal |
 | [Choosing what is relayed](docs/filtering.md) | Only and Never (domains, integrations, labels, areas, patterns, hidden entities), filters above / below, subscribed events, data usage on a metered link |
 | [Troubleshooting](docs/troubleshooting.md) | The common problems and their fixes, and what to attach to a bug report |

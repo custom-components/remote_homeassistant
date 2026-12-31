@@ -288,5 +288,16 @@
       "title": "{remote}: varlıkları yeniden adlandırma artık çalışıyor",
       "description": "Bu varlıkları yeniden adlandırmıştınız, ancak durumları önceki kimlik altında kalıyordu. Otomasyonlarınız çalışmaya devam etsin diye o kimlik korundu. Varlıkları yeniden adlandırabilirsiniz. İlk seferkinden farklı bir ad verirseniz geçmişleri de taşınır; aynı adı verirseniz geçmiş eski kimlik altında kalır. Parantez içinde, seçmiş olduğunuz ad:\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} bağlı değil: eylem gönderilmedi."
+    },
+    "no_answer": {
+      "message": "{remote} yanıt vermedi. Eylem orada yine de çalışabilir."
+    },
+    "action_refused": {
+      "message": "{remote} eylemi reddetti: {error}"
+    }
   }
 }

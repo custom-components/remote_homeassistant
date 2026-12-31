@@ -58,8 +58,10 @@ async def test_proxy_service_runs_on_the_remote(hass, remote, config_entry):
     assert (call["domain"], call["service"], call["service_data"]) == ("script", "restart_pump", {"delay": 5})
 
     remote.refuse_calls = "Script is already running"
-    with pytest.raises(HomeAssistantError, match="already running"):
+    with pytest.raises(HomeAssistantError, match="already running") as refusal:
         await hass.services.async_call("script", "garage_restart_pump", {}, blocking=True)
+    assert refusal.value.translation_key == "action_refused"
+    assert refusal.value.translation_placeholders == {"remote": "Garage", "error": "Script is already running"}
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert not hass.services.has_service("script", "garage_restart_pump")
@@ -117,8 +119,22 @@ async def test_proxy_service_during_an_outage_fails_at_once(hass, remote, config
     await wait_for(lambda: hass.states.get("light.garage_desk").state == "unavailable")
 
     async with asyncio.timeout(2):  # not after SERVICE_CALL_LIMIT
-        with pytest.raises(HomeAssistantError, match="not connected"):
+        with pytest.raises(HomeAssistantError, match="not connected") as error:
             await hass.services.async_call("script", "garage_restart_pump", {}, blocking=True)
+    assert error.value.translation_key == "not_connected"
+
+
+async def test_a_link_cut_after_an_action_left_does_not_say_it_was_not_sent(hass, remote, config_entry):
+    remote.services = {"script": {"restart_pump": {"name": "Restart pump", "fields": {}}}}
+    await _connected(hass, remote, config_entry, services=["script.restart_pump"])
+    await wait_for(lambda: hass.services.has_service("script", "garage_restart_pump"))
+    remote.answer_calls = False
+    action = hass.async_create_task(hass.services.async_call("script", "garage_restart_pump", {}, blocking=True))
+    await wait_for(lambda: remote.service_calls)
+    await remote.drop()
+    with pytest.raises(HomeAssistantError) as error:
+        await action
+    assert error.value.translation_key == "no_answer"
 
 
 async def test_only_the_entities_of_an_action_reach_the_remote(hass, remote, config_entry):

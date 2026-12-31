@@ -4,6 +4,7 @@ import json
 import pytest
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
+from custom_components.remote_homeassistant import async_remove_config_entry_device
 from custom_components.remote_homeassistant.diagnostics import async_get_config_entry_diagnostics
 from .conftest import REMOTE_UUID, connection_state, setup_entry, state_of, wait_for
 
@@ -126,6 +127,39 @@ async def test_new_entity_and_registry_updates_without_reconnect(hass, remote, c
     await wait_for(lambda: dr.async_get(hass).async_get(registered(hass).device_id).model == "Updated while connected")
     assert remote.connection_count == 1
     assert remote.service_calls == []
+
+
+async def test_only_a_copied_device_gone_from_the_remote_can_be_deleted(hass, remote, config_entry):
+    configure(hass, remote, config_entry)
+    await setup_entry(hass, config_entry)
+    await imported(hass)
+    devices, entities = dr.async_get(hass), er.async_get(hass)
+    copied = devices.async_get(registered(hass).device_id)
+    own = devices.async_get(entities.async_get("sensor.garage_connection").device_id)
+    assert config_entry.supports_remove_device
+    assert not await async_remove_config_entry_device(hass, config_entry, own)
+    assert not await async_remove_config_entry_device(hass, config_entry, copied)
+
+    # The device leaves the remote with its entity: the entry here keeps its settings until deleted by hand.
+    remote.devices, remote.registry_entities = [], []
+    await remote.remove_state("number.timer")
+    await remote.push_event({"action": "remove", "entity_id": "number.timer"}, "entity_registry_updated")
+    await wait_for(lambda: config_entry.runtime_data.registry_metadata.devices == {})
+    assert registered(hass).device_id == copied.id
+    assert await async_remove_config_entry_device(hass, config_entry, copied)
+    assert not await async_remove_config_entry_device(hass, config_entry, own)
+
+
+async def test_a_copied_device_left_empty_can_be_deleted(hass, remote, config_entry):
+    configure(hass, remote, config_entry)
+    await setup_entry(hass, config_entry)
+    await imported(hass)
+    copied = dr.async_get(hass).async_get(registered(hass).device_id)
+    hass.config_entries.async_update_entry(config_entry, options={
+        **config_entry.options, "registry_metadata_entities": []})
+    await wait_for(lambda: registered(hass).device_id is None)
+    await hass.async_block_till_done()
+    assert await async_remove_config_entry_device(hass, config_entry, copied)
 
 
 async def test_selected_camera_keeps_camera_platform_behavior(hass, remote, config_entry):

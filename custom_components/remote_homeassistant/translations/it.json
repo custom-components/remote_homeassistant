@@ -288,5 +288,16 @@
       "title": "{remote}: ora è possibile rinominare le entità",
       "description": "Avevi rinominato queste entità, ma il loro stato restava sotto l'ID precedente. Quell'ID viene mantenuto, così le tue automazioni continuano a funzionare. Puoi rinominarle di nuovo. Con un nome diverso dalla prima volta, lo storico le segue; con lo stesso, resta sotto il vecchio ID. Tra parentesi, il nome che avevi scelto:\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} non è connesso: l'azione non è stata inviata."
+    },
+    "no_answer": {
+      "message": "{remote} non ha risposto. L'azione potrebbe essere ancora eseguita lì."
+    },
+    "action_refused": {
+      "message": "{remote} ha rifiutato l'azione: {error}"
+    }
   }
 }

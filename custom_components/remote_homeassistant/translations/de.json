@@ -288,5 +288,16 @@
       "title": "{remote}: Entitäten umbenennen funktioniert jetzt",
       "description": "Du hattest diese Entitäten umbenannt, aber ihr Zustand blieb unter der vorherigen ID. Diese ID bleibt, damit deine Automatisierungen weiter funktionieren. Du kannst sie erneut umbenennen. Mit einem anderen Namen als beim ersten Mal wird der Verlauf übernommen, mit demselben bleibt er unter der alten ID. In Klammern der Name, den du gewählt hattest:\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} ist nicht verbunden: Die Aktion wurde nicht gesendet."
+    },
+    "no_answer": {
+      "message": "{remote} hat nicht geantwortet. Die Aktion wird dort möglicherweise noch ausgeführt."
+    },
+    "action_refused": {
+      "message": "{remote} hat die Aktion abgelehnt: {error}"
+    }
   }
 }

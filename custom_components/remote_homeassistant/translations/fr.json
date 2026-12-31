@@ -288,5 +288,16 @@
       "title": "{remote} : renommer les entités fonctionne maintenant",
       "description": "Vous aviez renommé ces entités, mais leur état restait sous leur ancien identifiant. C'est lui qui est gardé, pour que vos automatisations continuent de fonctionner. Vous pouvez les renommer à nouveau. Avec un autre nom que la première fois, l'historique suit ; avec le même, il reste sous l'ancien identifiant. Entre parenthèses, le nom que vous aviez choisi :\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} n'est pas connecté : l'action n'a pas été envoyée."
+    },
+    "no_answer": {
+      "message": "{remote} n'a pas répondu. L'action peut encore s'y exécuter."
+    },
+    "action_refused": {
+      "message": "{remote} a refusé l'action : {error}"
+    }
   }
 }

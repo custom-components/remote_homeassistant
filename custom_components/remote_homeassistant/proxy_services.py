@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import voluptuous as vol
 from homeassistant.core import valid_entity_id
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 
 from .const import CONF_SERVICE_PREFIX, CONF_SERVICES, LIST_TIMEOUT, SERVICE_CALL_LIMIT
@@ -104,4 +103,4 @@ class ProxyServices:
             service_data=event.data.copy(),
         )
         if not message.get("success", True):
-            raise HomeAssistantError((message.get("error") or {}).get("message") or "refused by the remote")
+            raise self.remote.refused(message)

@@ -288,5 +288,16 @@
       "title": "{remote}: renaming entities now works",
       "description": "You had renamed these entities, but their state stayed under the ID they had before. That ID is kept, so your automations go on working. You can rename them again. With another name than the first time, their history follows; with the same one, it stays under the old ID. In brackets, the name you had chosen:\n\n{entities}"
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "{remote} is not connected: the action was not sent."
+    },
+    "no_answer": {
+      "message": "{remote} did not answer. The action may still run there."
+    },
+    "action_refused": {
+      "message": "{remote} refused the action: {error}"
+    }
   }
 }
