@@ -178,7 +178,7 @@ The relayed entities becoming `unavailable` can be watched too. A trigger on any
 - **An action during an outage is lost**, and one in the first moments after it goes by the name the entity had before: see [When the link drops](#when-the-link-drops).
 - **A chatty sensor cannot be slowed down from here**, only left out: see [Data usage](filtering.md#data-usage-on-a-metered-link).
 - **An entity without a unique ID on the remote** is a new one here once renamed there, and filters by integration or hidden entities do not see it.
-- **`homeassistant.reload_config_entry` on a relayed entity** reloads the link to its remote, not an integration of the remote.
+- **`homeassistant.reload_config_entry` on a relayed entity** reloads the link to its remote, and the integration that provides the entity on the remote.
 - **Disabling a relayed entity here does not stop its state**, except for cameras: leave it out under Never.
 - **Three or more instances relaying each other in a circle** still copy each other's entities: see [Thousands of entities](troubleshooting.md#thousands-of-entities-with-repeated-prefixes).
 

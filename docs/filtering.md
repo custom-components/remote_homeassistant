@@ -121,7 +121,7 @@ On a link paid by volume, three things decide what the link costs:
 
 **Measure it.** Each remote has a **Data received** sensor, on the remote's device next to the connection sensor: what the link brought in since it started, the remote's messages and the camera images. It goes back to 0 when Home Assistant restarts or the remote is reloaded; its statistics (the history graph, a utility meter) give the data per day or per month. The diagnostics split it under `bytes_received`: `messages` and `camera_images`. It counts what Home Assistant received: the network adds a few percent (TLS, TCP), and your operator counts those too.
 
-The forms cost something too: adding a remote, or opening its options, asks for the whole list of states once, and the sensor does not count it.
+The forms cost something too: adding a remote, or opening its options, asks for the whole list of states once. The sensor counts it for the options, not when adding a remote.
 
 **Camera images.** Set "Seconds between camera images", for example to 30: each camera then asks the remote for one image every 30 seconds at most, and in between every card and live view shows the last image again. Left empty, a live view takes one image per second and a picture card one every 10 seconds. In YAML: `camera_interval: 30`.
 

@@ -401,8 +401,7 @@ class RemoteConnection:
         """Free an ID this link wrote to, or that only has the state Home Assistant restored. Returns ours."""
         state = self._hass.states.get(entity_id)
         ours = entity_id in self._entities
-        # None: it can be reserved, see reserve_ids
-        if state is None or ours or entity_id in self._written or state.attributes.get("restored"):
+        if state is not None and (ours or entity_id in self._written or state.attributes.get("restored")):
             self._hass.states.async_remove(entity_id)
         self.leave_id(entity_id)
         return state if ours else None
@@ -805,14 +804,23 @@ class RemoteConnection:
         if not self._is_stopping and not self._failing:
             self.set_connection_state(STATE_DISCONNECTED)
 
-    def _is_split_here(self, source, service):
-        """Whether homeassistant.toggle calls light.toggle for this light: that one is forwarded, both would cancel out."""
-        entity_id = self.ids.last_id(source)
-        members = [entity_id]
-        if source.startswith("group.") and (state := self._hass.states.get(entity_id)) is not None:
-            members = state.attributes.get("entity_id") or members  # Home Assistant calls them one by one
-        return all(member in self._entities and self._hass.services.has_service(split_entity_id(member)[0], service)
-                   for member in members)
+    def _not_split_here(self, sources, service):
+        """What is left to forward of homeassistant.toggle: Home Assistant calls light.toggle for the lights, groups included.
+
+        That one is forwarded too: both would cancel out.
+        """
+        left, seen, sources = set(), set(), list(sources)
+        while sources:
+            source = sources.pop()
+            if source in seen:
+                continue
+            seen.add(source)
+            if source in self._groups:
+                sources += [member for member in self._groups[source] if isinstance(member, str)]
+            elif self.ids.last_id(source) not in self._entities or not self._hass.services.has_service(
+                    source.partition(".")[0], service):
+                left.add(source)
+        return left
 
     async def _forward_call(self, event):
         """Send a local action to the remote instance.
@@ -841,7 +849,7 @@ class RemoteConnection:
             source for entity_id in self._entities.intersection(entity_ids) if (source := self.ids.source_at(entity_id))
         }
         if event_data["domain"] == "homeassistant" and event_data["service"] in ("turn_on", "turn_off", "toggle"):
-            entity_ids = {source for source in entity_ids if not self._is_split_here(source, event_data["service"])}
+            entity_ids = self._not_split_here(entity_ids, event_data["service"])
         if not entity_ids:
             return
 

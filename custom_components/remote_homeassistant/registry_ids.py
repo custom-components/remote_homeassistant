@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import logging
 import re
+from contextlib import contextmanager
 
 from homeassistant.components.homeassistant import exposed_entities
 from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import slugify
 
 from .const import CONF_ENTITY_PREFIX, DOMAIN
 
@@ -87,16 +90,26 @@ def forget(hass, config_entry):
             registry.async_remove(entry.entity_id)
 
 
-def reserve_ids(hass):
-    """Before the sensors of this integration get their IDs: not one where a renamed entity from before 4.9 has its state.
-
-    Until that entity is there, or Home Assistant restarts: several remotes are set up at the same time.
-    """
-    for entry in er.async_get(hass).entities.values():
-        if _is_relayed(entry) and not {GIVEN, GONE} & _options(entry).keys():
-            entity_id = RelayedIds._first_id(entry)
-            if hass.states.async_available(entity_id) and entity_id.startswith(("sensor.", "binary_sensor.")):
-                hass.states.async_reserve(entity_id)
+@contextmanager
+def ids_in_use(hass, config_entry):
+    """While the Connectivity sensor gets its ID, once: not one where a renamed entity from before 4.9 has its state."""
+    registry, held = er.async_get(hass), []
+    if registry.async_get_entity_id("binary_sensor", DOMAIN, f"{config_entry.unique_id}_connectivity") is None:
+        device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"remote_{config_entry.unique_id}")})
+        name = device and (device.name_by_user or device.name) or config_entry.title
+        for entry in registry.entities.values():
+            if _is_relayed(entry) and not {GIVEN, GONE} & _options(entry).keys():
+                entity_id = RelayedIds._first_id(entry)
+                if (entity_id.startswith(f"binary_sensor.{slugify(name)}_") and registry.async_get(entity_id) is None
+                        and hass.states.async_available(entity_id)):
+                    hass.states.async_reserve(entity_id)
+                    held.append(entity_id)
+    try:
+        yield
+    finally:
+        for entity_id in held:
+            if hass.states.get(entity_id) is None:  # else another remote came up in the meantime
+                hass.states.async_remove(entity_id)
 
 
 def delete_issues(hass, config_entry):

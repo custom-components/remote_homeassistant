@@ -174,6 +174,21 @@ async def test_the_connectivity_sensor_leaves_the_id_in_use(hass, remote, config
     assert registry_ids._options(er.async_get(hass).async_get("binary_sensor.garage_connectivity"))["source"] == "binary_sensor.connectivity"
 
 
+async def test_the_ids_in_use_stay_free_for_other_integrations(hass, remote, config_entry):
+    """Held only while the new sensor is added: an entity whose ID is held is refused by Home Assistant."""
+    registry = er.async_get(hass)
+    for name in ("door", "window"):
+        _as_4_8(hass, "garage_", f"binary_sensor.{name}")
+        registry.async_update_entity(f"binary_sensor.garage_{name}", new_entity_id=f"binary_sensor.my_{name}")
+    registry.async_get_or_create("binary_sensor", "demo", "d", suggested_object_id="garage_door")
+    held, reserve = [], type(hass.states).async_reserve
+    with patch.object(type(hass.states), "async_reserve", lambda self, entity_id: (held.append(entity_id), reserve(self, entity_id))):
+        remote.available = False
+        await setup_entry(hass, config_entry)
+    assert "binary_sensor.garage_window" in held and "binary_sensor.garage_door" not in held
+    assert hass.states.async_available("binary_sensor.garage_window")
+
+
 async def test_the_entry_with_the_id_in_use_keeps_its_settings(hass, remote, config_entry):
     """Imported once without the prefix, or a remote reinstalled: a dead line has the ID in use, and what the user set."""
     registry = er.async_get(hass)

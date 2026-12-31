@@ -41,7 +41,8 @@ async def test_call_on_a_relayed_entity_goes_to_the_remote(hass, remote, config_
 @pytest.mark.parametrize("target, sent", [
     ("light.garage_desk", [("light", ["light.desk"])]),
     ("group.garage_all", [("light", ["light.desk"])]),  # Home Assistant calls its members
-    ("group.garage_partly", [("homeassistant", ["group.partly"])]),  # one is not relayed: only the remote knows it
+    ("group.garage_house", [("light", ["light.desk"])]),  # a group in a group
+    ("group.garage_partly", [("homeassistant", ["light.hidden"]), ("light", ["light.desk"])]),  # one is not relayed
     ("vacuum.garage_robot", [("homeassistant", ["vacuum.robot"])]),  # no such action here
 ])
 async def test_homeassistant_toggle_reaches_the_remote_once(hass, remote, config_entry, target, sent):
@@ -49,6 +50,7 @@ async def test_homeassistant_toggle_reaches_the_remote_once(hass, remote, config
     await async_setup_component(hass, "homeassistant", {})
     remote.states["vacuum.robot"] = {"state": "docked", "attributes": {}}
     remote.states["group.all"] = {"state": "on", "attributes": {"entity_id": ["light.desk"]}}
+    remote.states["group.house"] = {"state": "on", "attributes": {"entity_id": ["group.all", "group.house"]}}
     remote.states["group.partly"] = {"state": "on", "attributes": {"entity_id": ["light.desk", "light.hidden"]}}
     await _connected(hass, remote, config_entry)
     async_mock_service(hass, "light", "toggle")
@@ -57,10 +59,7 @@ async def test_homeassistant_toggle_reaches_the_remote_once(hass, remote, config
     await remote.set_state("light.desk", "unknown")  # round trip: earlier messages are handled
     await wait_for(lambda: state_of(hass, "light.garage_desk") == "unknown")
     calls = [(call["domain"], call["service_data"]["entity_id"]) for call in remote.service_calls]
-    if target == "group.garage_partly":
-        assert sent[0] in calls
-    else:
-        assert calls == sent
+    assert sorted(calls) == sent
 
 
 async def test_call_on_local_entities_stays_local(hass, remote, config_entry):
