@@ -163,10 +163,6 @@ class RelayedIds:
         state = None if entry else self._hass.states.get(entity_id)
         return entity_id if state is None or state.attributes.get("unique_id") == self._unique_id(source) else None
 
-    def sources_of(self, entry_ids):
-        """The entities attached to these registry entries now."""
-        return {source for source, entry_id in self._entries.items() if entry_id in entry_ids}
-
     def source_id(self, source):
         """What the remote told of it before: the id of its registry entry there."""
         return _options(entry).get(SOURCE_ID) if (entry := self.entry(source)) else None
