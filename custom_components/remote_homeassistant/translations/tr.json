@@ -83,7 +83,8 @@
           "load_components": "Bileşeni yükle (yüklü değilse)",
           "service_prefix": "Hizmet ön eki",
           "services": "Uzak Hizmetler",
-          "camera_interval": "Kamera görüntüleri arasındaki süre (saniye)"
+          "camera_interval": "Kamera görüntüleri arasındaki süre (saniye)",
+          "relay_repairs": "Uzak örneğin onarımlarını göster"
         },
         "data_description": {
           "entity_prefix": "Bu uzak örnekten aktarılan varlık kimliklerinin başına eklenir (örneğin garage_).",
@@ -91,7 +92,8 @@
           "load_components": "Aktarılan varlıkların eylemlerinin burada da kullanılabilmesi için bu örnekte yüklenecek entegrasyonlar.",
           "service_prefix": "Burada kullanıma sunulan uzak eylemlerin başına eklenir.",
           "services": "Bu örnekte kullanıma sunulacak uzak eylemler.",
-          "camera_interval": "Uzak örnekten istenen iki kamera görüntüsü arasındaki en az saniye; bu süre boyunca son görüntü tekrar gösterilir. Kotalı bağlantılarda (4G) veri tasarrufu sağlar. Boş bırakılırsa canlı görünümde saniyede en fazla bir görüntü alınır."
+          "camera_interval": "Uzak örnekten istenen iki kamera görüntüsü arasındaki en az saniye; bu süre boyunca son görüntü tekrar gösterilir. Kotalı bağlantılarda (4G) veri tasarrufu sağlar. Boş bırakılırsa canlı görünümde saniyede en fazla bir görüntü alınır.",
+          "relay_repairs": "Bu örneğin Ayarlar → Onarımlar bölümünde uzak örneğin adıyla gösterilir. Kapalı: yalnızca uzak örnekte kalır."
         }
       },
       "domain_entity_filters": {

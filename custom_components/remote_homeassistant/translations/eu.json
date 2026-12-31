@@ -83,7 +83,8 @@
           "load_components": "Kargatu osagaia (kargatuta ez badago)",
           "service_prefix": "Ekintzen aurrizkia",
           "services": "Urruneko ekintzak",
-          "camera_interval": "Kameraren irudien arteko segundoak"
+          "camera_interval": "Kameraren irudien arteko segundoak",
+          "relay_repairs": "Erakutsi urruneko instantziaren konponketak"
         },
         "data_description": {
           "entity_prefix": "Urruneko instantzia honetatik birtransmititutako entitate-IDen aurrean gehitzen da, adibidez garage_.",
@@ -91,7 +92,8 @@
           "load_components": "Instantzia honetan kargatu beharreko integrazioak, birtransmititutako entitateek haien ekintzak izan ditzaten.",
           "service_prefix": "Hemen erabilgarri jartzen diren urruneko instantziaren ekintzen aurrean gehitzen da.",
           "services": "Instantzia honetan erabilgarri jarri beharreko urruneko instantziaren ekintzak.",
-          "camera_interval": "Urruneko instantziari eskatutako kamera bateko bi irudiren arteko gutxieneko segundoak; bitartean, azken irudia erakusten da berriro. Datuak aurrezten ditu kontsumoaren araberako konexio batean (4G). Hutsik: gehienez irudi bat segundoko zuzeneko ikuspegian."
+          "camera_interval": "Urruneko instantziari eskatutako kamera bateko bi irudiren arteko gutxieneko segundoak; bitartean, azken irudia erakusten da berriro. Datuak aurrezten ditu kontsumoaren araberako konexio batean (4G). Hutsik: gehienez irudi bat segundoko zuzeneko ikuspegian.",
+          "relay_repairs": "Instantzia honetako Ezarpenak → Konponketak atalean erakusten dira, urruneko instantziaren izenarekin. Desaktibatuta: urruneko instantzian bakarrik geratzen dira."
         }
       },
       "domain_entity_filters": {

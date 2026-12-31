@@ -66,6 +66,7 @@ Settings → Devices & services → Remote Home-Assistant → **Configure**. Fou
 | 1 | Load component | Integrations to load here so that the actions of relayed entities exist (see [Missing components](#missing-components)) |
 | 1 | Service prefix, Remote Services | [Proxy actions](#proxy-actions) |
 | 1 | Seconds between camera images | Each camera asks the remote for one image at most this often; meanwhile the last image is shown again. Empty: one per second in a live view. See [Data usage](filtering.md#data-usage-on-a-metered-link) |
+| 1 | Show the remote's repairs | On by default: they show under Settings → Repairs, named after the remote. Off: they stay on the remote only (from 4.8.2). Not available in YAML |
 | 2 | Only / Never | What is relayed, by domain, label, area, entity or pattern. Only empty: everything. Never wins over Only. See [Choosing what is relayed](filtering.md#only-and-never) |
 | 3 | Filters | Ignore numeric states above or below a value, for entities matching a pattern (`sensor.*_power`) and a unit. See [filters](filtering.md#ignore-outliers-filters-above--below) |
 | 4 | Subscribed events | Event types of the remote fired here as well. See [subscribed events](filtering.md#subscribed-events) |
